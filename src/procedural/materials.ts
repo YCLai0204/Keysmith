@@ -1,0 +1,127 @@
+import * as THREE from 'three';
+import { TEX } from '../config';
+import { makeNoise, type Noise } from './noise';
+import { paint, type Rgb } from './paint';
+import { hash } from './random';
+
+/** 木紋：年輪 + 纖維，回傳高度 */
+function woodColor(n: Noise, u: number, v: number, base: Rgb, col: Rgb): number {
+  const warp = n(u * 2, v * 8) * 6;
+  const ring = 0.5 + 0.5 * Math.sin((v * 45 + warp) * Math.PI);
+  const fiber = n(u * 3, v * 300, 2);
+  const k = 0.72 + 0.2 * ring * ring + 0.14 * (fiber - 0.5);
+  col[0] = base[0] * k;
+  col[1] = base[1] * k;
+  col[2] = base[2] * k;
+  return 0.5 + 0.25 * ring + 0.2 * (fiber - 0.5);
+}
+
+/** 木地板：交錯拼接的木條，每條色調略有不同 */
+export function floorMaterial(): THREE.MeshStandardMaterial {
+  // 地板 6m 深切成 22 條 ≈ 27cm 寬；8m 寬每段 0.15 ≈ 1.2m 長，接近真實木地板比例
+  const n = makeNoise(11), rows = 22, plankLen = 0.15;
+  const t = paint(TEX, (u, v, col) => {
+    const row = Math.floor(v * rows), lv = v * rows - row;
+    const su = (u + hash(row + 1) * plankLen) / plankLen, seg = Math.floor(su), fu = su - seg;
+    const id = row * 37 + seg, tone = 0.8 + 0.35 * hash(id);
+    let h = woodColor(n, u * 2 + id * 3.1, lv * 0.15 + id * 0.7, [150 * tone, 98 * tone, 60 * tone], col);
+    if (lv < 0.03 || lv > 0.97 || fu < 0.012) {
+      col[0] *= 0.35; col[1] *= 0.35; col[2] *= 0.35;
+      h = 0;
+    }
+    return h;
+  });
+  return new THREE.MeshStandardMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 1.5, roughness: 0.55 });
+}
+
+/** 灰泥牆面：大面積色差 + 細微顆粒 + 靠近地面的髒污 */
+export function plasterMaterial(base: Rgb = [218, 208, 190]): THREE.MeshStandardMaterial {
+  const n = makeNoise(23);
+  const t = paint(TEX, (u, v, col) => {
+    const big = n(u * 6, v * 6), fine = n(u * 80, v * 80, 2);
+    const dirt = v > 0.8 ? (v - 0.8) * 0.4 : 0;
+    const k = 0.9 + 0.08 * big + 0.05 * (fine - 0.5) - dirt;
+    col[0] = base[0] * k; col[1] = base[1] * k; col[2] = base[2] * k;
+    return 0.5 + 0.5 * (fine - 0.5) + 0.2 * big;
+  });
+  return new THREE.MeshStandardMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 0.6, roughness: 0.95 });
+}
+
+/** 有分格的木板（護牆板、門板） */
+export function panelWoodMaterial(seed: number, base: Rgb, panels: number, vertical: boolean): THREE.MeshStandardMaterial {
+  const n = makeNoise(seed);
+  const t = paint(TEX / 2, (u, v, col) => {
+    const gu = vertical ? v : u, gv = vertical ? u : v;
+    let h = woodColor(n, gu, gv * 0.4, base, col);
+    const pu = u * panels - Math.floor(u * panels);
+    const edge = Math.min(pu, 1 - pu, v, 1 - v) * 10;
+    if (edge < 0.25) {
+      const k = 0.7 + edge;
+      col[0] *= k; col[1] *= k; col[2] *= k;
+      h *= edge * 4;
+    }
+    return h;
+  });
+  return new THREE.MeshStandardMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 2, roughness: 0.6 });
+}
+
+/** 箱子、桌子用的木材；可在中央刻上文字（例如密碼線索） */
+export function chestWoodMaterial(
+  seed: number,
+  { text, base = [122, 74, 40] }: { text?: string; base?: Rgb } = {},
+): THREE.MeshStandardMaterial {
+  const n = makeNoise(seed);
+  const carve = text
+    ? (gm: CanvasRenderingContext2D, gb: CanvasRenderingContext2D, s: number) => {
+        for (const g of [gm, gb]) {
+          g.font = `bold ${s * 0.26}px Georgia, serif`;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+        }
+        gm.fillStyle = 'rgba(28,16,8,.85)';
+        gm.fillText(text, s / 2, s / 2);
+        gb.fillStyle = '#000';
+        gb.fillText(text, s / 2, s / 2);
+      }
+    : undefined;
+  const t = paint(TEX / 2, (u, v, col) => woodColor(n, u, v * 0.6, base, col), carve);
+  return new THREE.MeshStandardMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 2.5, roughness: 0.7 });
+}
+
+/** 波斯風地毯：外框 + 金色飾邊 + 中央圓形紋樣 */
+export function rugMaterial(): THREE.MeshStandardMaterial {
+  const n = makeNoise(41);
+  const t = paint(TEX / 2, (u, v, col) => {
+    const edge = Math.min(u, 1 - u, v, 1 - v);
+    const fiber = n(u * 400, v * 400, 1), mottle = n(u * 10, v * 10);
+    let c: Rgb;
+    if (edge < 0.06) c = [32, 40, 70];
+    else if (edge < 0.085) c = [176, 140, 72];
+    else {
+      const dx = (u - 0.5) * 1.5, dy = v - 0.5, d = Math.sqrt(dx * dx + dy * dy);
+      const p = 0.5 + 0.5 * Math.sin(d * 42 + n(u * 4, v * 4) * 4);
+      c = d < 0.18 ? [176, 140, 72] : [128 + 30 * p, 30 + 10 * p, 34];
+    }
+    const k = 0.82 + 0.18 * fiber + 0.1 * (mottle - 0.5);
+    col[0] = c[0] * k; col[1] = c[1] * k; col[2] = c[2] * k;
+    return fiber;
+  });
+  return new THREE.MeshStandardMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 1, roughness: 1 });
+}
+
+/** 帶鏽斑與刮痕的鐵件 */
+export function ironMaterial(): THREE.MeshStandardMaterial {
+  const n = makeNoise(57);
+  const t = paint(TEX / 4, (u, v, col) => {
+    const rust = n(u * 6, v * 6), scratch = n(u * 2, v * 200, 2);
+    const r = Math.max(0, rust - 0.55) * 2;
+    col[0] = 55 + 90 * r + 20 * scratch;
+    col[1] = 52 + 35 * r + 20 * scratch;
+    col[2] = 50 + 10 * r + 20 * scratch;
+    return scratch;
+  });
+  return new THREE.MeshStandardMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 1, metalness: 0.75, roughness: 0.5 });
+}
+
+export const brass = new THREE.MeshStandardMaterial({ color: 0xb08d57, metalness: 1, roughness: 0.3 });
+export const paintedWhite = new THREE.MeshStandardMaterial({ color: 0xe8e2d6, roughness: 0.55 });
