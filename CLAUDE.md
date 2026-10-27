@@ -1,0 +1,49 @@
+## 語言
+
+- 回覆、程式裡的 UI 文字、註解、README、commit 訊息一律使用**繁體中文**。
+- 使用者不是工程背景：回覆時避免術語，非用不可時用一句白話解釋（例如「貼圖 = 包在 3D 物件表面的圖片」）。
+
+## 修改範圍
+
+- **所有改動只能在這個專案資料夾（`PuzzleBuilder/`，專案名稱為「鑰匠工坊 Keysmith」）裡面。** 不要建立、修改或刪除專案外的檔案。
+- 暫存檔、測試腳本、截圖等放在專案內的 `.tmp/`（已被 git 忽略），不要放到系統暫存目錄或其他地方。
+- 安裝或移除軟體、修改登錄檔、改全域 git 設定、改系統設定這類專案外的變更，**一律先詢問**。
+- 新增 npm 套件（`dependencies` / `devDependencies`）前先說明用途並詢問；只在 `.tmp/` 裡為測試安裝的工具不用問。
+- 不要手動修改 `dist/`、`node_modules/`、`package-lock.json`。
+- 例外：Claude 的記憶檔（`~/.claude/projects/<此專案>/memory/`）可以新增與更新。
+
+## 架構規則
+
+- `src/core/` 是純邏輯（規則引擎、資料格式），**不可以 import three.js 或碰 DOM**，未來編輯器與播放器會共用。
+- 謎題內容一律是資料（`Project` JSON：場景、物件、道具、規則），不要把特定謎題的流程寫死在播放器裡。
+- 新的物件種類要在 `src/objects/registry.ts` 註冊，並在 `src/core/types.ts` 補上型別。
+- 素材（貼圖、模型）用程式生成，不使用外部圖片或模型檔；字型以外不要依賴外部網址。
+- 前端專用，目前不做後端；分享方式是匯出 HTML。
+
+## 效能
+
+- 以 **Intel UHD Graphics 770 內顯**為基準，畫面靜止時「畫面更新」應為 0 次/秒。
+- 維持「需要時才重畫」：有東西變化才設定 `needsRender` / `needsShadow`，不要改回每幀都畫。
+- 不要使用 CSS `backdrop-filter`；關閉的視窗要 `visibility: hidden`。
+- 低畫質（`?q=low`）與原畫質兩種模式都要能正常運作。
+
+## 測試與驗證
+
+- 改完程式後先跑 `npx tsc --noEmit`，確認沒有型別錯誤才算完成。
+- 使用者固定開著 `http://localhost:5173` 一個分頁，改完只請他**重新整理**，**不要開新的瀏覽器分頁或視窗**。
+- 開發伺服器已經在跑時不要重複啟動。
+- 不做實體手機測試，手機版只用電腦瀏覽器的模擬模式。
+- 自動測試可以用無頭瀏覽器（Edge + puppeteer-core，放在 `.tmp/`）跑完整流程並截圖；`window.__pb` 是只在開發模式存在的測試入口。
+
+## 文件
+
+- 新增或搬移 `src/` 裡的檔案時，同步更新 README 的「專案結構」。
+- 完成路線圖項目或做出新決定時，同步更新 `PROJECT_PLAN.md`（勾選項目、決策紀錄）。
+
+## Commit 規範
+
+- 訊息開頭一定要有 Conventional Commits 類型前綴：`feat:`、`fix:`、`refactor:`、`docs:`、`style:`、`test:`、`build:`、`chore:` 等。
+- 標題與內文用繁體中文，內文用條列說明改了什麼、為什麼。
+- Claude 參與的 commit，訊息最後加上署名行：`Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`。
+- 中文訊息先寫成檔案再用 `git commit -F <檔案>`；直接把中文放在 PowerShell 5.1 的參數裡可能會變亂碼。
+- 只在使用者要求時才 commit；不要 push、不要改寫已有的歷史。
