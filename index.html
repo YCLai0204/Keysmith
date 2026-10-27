@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>鑰匠工坊 Keysmith</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg transform='rotate(-35 32 32)' fill='none' stroke='%23d9ae5f' stroke-width='7' stroke-linecap='round'%3E%3Ccircle cx='17' cy='32' r='10'/%3E%3Cpath d='M27 32h30M49 32v9M56 32v7'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- 載入畫面 -->
+  <div id="loading">
+    <div class="loader">
+      <div class="ring"></div>
+      <h1>鑰匠工坊</h1>
+      <small class="brand-en">Keysmith</small>
+      <p>正在用程式生成素材…</p>
+    </div>
+  </div>
+
+  <!-- 左上：場景名稱 / 3D 檢視時的返回鍵 -->
+  <header id="topbar">
+    <div class="chip main-only">
+      <small id="projectTitle"></small>
+      <strong id="sceneName"></strong>
+    </div>
+    <div class="chip inspect-head inspect-only">
+      <button id="btnBack" class="ghost">← 返回</button>
+      <strong id="inspectName"></strong>
+    </div>
+  </header>
+
+  <!-- 右上：顯示設定 -->
+  <button id="settingsBtn" class="icon-btn" aria-label="顯示設定">⚙</button>
+  <aside id="settings">
+    <h4>顯示設定</h4>
+    <div class="field main-only">
+      <label>時間</label>
+      <div class="seg"><button data-time="day">白天</button><button data-time="dusk">黃昏</button><button data-time="night">夜晚</button></div>
+    </div>
+    <div class="field">
+      <label>畫質</label>
+      <div class="seg"><button data-q="low">低畫質</button><button data-q="high">原畫質</button></div>
+    </div>
+    <div class="field">
+      <label>亮度 <span id="brightVal">0.8</span></label>
+      <input id="bright" type="range" min="0.5" max="3" step="0.1" value="0.8">
+    </div>
+    <small id="stats"></small><br>
+    <small id="perf"></small>
+  </aside>
+
+  <div id="toast"></div>
+  <button id="btnUnlock" class="primary inspect-only">🔒 輸入密碼</button>
+  <div id="hint"></div>
+  <div id="inventory"></div>
+  <div id="fade"></div>
+
+  <!-- 數字密碼鎖 -->
+  <div id="lockDialog" class="dialog">
+    <div class="lock-card">
+      <h3 class="lock-title"></h3>
+      <div class="lock">
+        <div class="shackle"></div>
+        <div class="lock-body">
+          <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
+          <div class="drums"></div>
+        </div>
+      </div>
+      <p class="msg"></p>
+      <div class="actions">
+        <button class="ghost cancel">取消</button>
+        <button class="primary ok">確定</button>
+      </div>
+      <small class="tip">上下拖曳或滾動轉盤，也可以直接用鍵盤輸入數字</small>
+    </div>
+  </div>
+
+  <!-- 通關畫面 -->
+  <div id="ending" class="dialog">
+    <div class="confetti"></div>
+    <div class="ending-card">
+      <div class="seal">✦</div>
+      <h2></h2>
+      <p></p>
+      <button class="primary">再玩一次</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
