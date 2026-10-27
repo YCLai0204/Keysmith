@@ -1,0 +1,52 @@
+import type { TimeKey } from '../core/types';
+import type { Room } from './room';
+
+interface TimePreset {
+  sky: [top: string, bottom: string];
+  sunColor: number;
+  sunIntensity: number;
+  sunPos: [number, number, number];
+  hemi: number;
+  lamp: number;
+  ceil: number;
+  exposure: number;
+}
+
+export const TIMES: Record<TimeKey, TimePreset> = {
+  day: {
+    sky: ['#6fa3d8', '#cfe3f2'], sunColor: 0xfff2dd, sunIntensity: 6, sunPos: [-2.6, 4.6, -7],
+    hemi: 2.6, lamp: 0, ceil: 0, exposure: 1.3,
+  },
+  dusk: {
+    sky: ['#3b2d5c', '#f39a5b'], sunColor: 0xff9a52, sunIntensity: 4.5, sunPos: [-3.5, 2.6, -7],
+    hemi: 1.4, lamp: 7, ceil: 10, exposure: 1.35,
+  },
+  night: {
+    sky: ['#05070f', '#1b2440'], sunColor: 0x8fa8ff, sunIntensity: 0.6, sunPos: [-2, 5, -7],
+    hemi: 0.5, lamp: 10, ceil: 17, exposure: 1.4,
+  },
+};
+
+/** 套用時間設定，回傳該時段的基準曝光值 */
+export function applyTime(room: Room, key: TimeKey): number {
+  const t = TIMES[key];
+
+  const g = room.skyCanvas.getContext('2d')!;
+  const grad = g.createLinearGradient(0, 0, 0, room.skyCanvas.height);
+  grad.addColorStop(0, t.sky[0]);
+  grad.addColorStop(1, t.sky[1]);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, room.skyCanvas.width, room.skyCanvas.height);
+  room.skyTexture.needsUpdate = true;
+
+  room.sun.color.setHex(t.sunColor);
+  room.sun.intensity = t.sunIntensity;
+  room.sun.position.set(...t.sunPos);
+  room.hemi.intensity = t.hemi;
+  room.lampLight.intensity = t.lamp;
+  room.lampShade.emissiveIntensity = t.lamp ? 0.8 : 0;
+  room.ceilLight.intensity = t.ceil;
+  room.ceilFixture.emissiveIntensity = t.ceil ? 1.2 : 0;
+
+  return t.exposure;
+}
