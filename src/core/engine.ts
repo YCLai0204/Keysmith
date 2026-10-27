@@ -1,0 +1,117 @@
+import { checkAnswer } from './locks';
+import type { Action, Condition, ItemDef, ObjectDef, Project, Trigger } from './types';
+
+/** 引擎通知畫面的事件 */
+export type GameEvent =
+  | { type: 'message'; text: string }
+  | { type: 'state'; target: string; state: string }
+  | { type: 'inventory' }
+  | { type: 'scene'; scene: string }
+  | { type: 'end'; text: string };
+
+/**
+ * 規則引擎：保存遊戲狀態（所在場景、物件狀態、背包、已解開的鎖），
+ * 收到觸發後找出符合的規則並執行動作。不碰任何畫面。
+ */
+export class GameEngine {
+  scene: string;
+  readonly inventory: string[] = [];
+  private readonly states = new Map<string, string>();
+  private readonly solved = new Set<string>();
+  private readonly objects = new Map<string, ObjectDef>();
+  private readonly listeners = new Set<(e: GameEvent) => void>();
+
+  constructor(readonly project: Project) {
+    this.scene = project.meta.startScene;
+    for (const s of project.scenes) {
+      for (const o of s.objects) {
+        this.objects.set(o.id, o);
+        this.states.set(o.id, o.initialState);
+      }
+    }
+  }
+
+  on(fn: (e: GameEvent) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  object(id: string): ObjectDef | undefined {
+    return this.objects.get(id);
+  }
+
+  item(id: string): ItemDef | undefined {
+    return this.project.items.find(i => i.id === id);
+  }
+
+  stateOf(id: string): string {
+    return this.states.get(id) ?? '';
+  }
+
+  isSolved(lockOwnerId: string): boolean {
+    return this.solved.has(lockOwnerId);
+  }
+
+  /** 觸發事件；回傳是否有任何規則被執行 */
+  trigger(t: Trigger): boolean {
+    // 先找出全部符合的規則再執行，避免前一條規則改了狀態影響後一條的判斷
+    const matched = this.project.rules.filter(r => matches(r.when, t) && (r.if ?? []).every(c => this.check(c)));
+    for (const rule of matched) for (const a of rule.then) this.run(a);
+    return matched.length > 0;
+  }
+
+  /** 提交密碼；正確則記錄為已解開並觸發 lock.solved */
+  submitLock(objectId: string, input: string): boolean {
+    const lock = this.objects.get(objectId)?.lock;
+    if (!lock || this.solved.has(objectId) || !checkAnswer(lock, input)) return false;
+    this.solved.add(objectId);
+    this.trigger({ event: 'lock.solved', target: objectId });
+    return true;
+  }
+
+  private check(c: Condition): boolean {
+    switch (c.type) {
+      case 'hasItem': return this.inventory.includes(c.item);
+      case 'objectState': return this.stateOf(c.target) === c.state;
+    }
+  }
+
+  private run(a: Action) {
+    switch (a.action) {
+      case 'object.setState':
+        this.states.set(a.target, a.state);
+        this.emit({ type: 'state', target: a.target, state: a.state });
+        break;
+      case 'inventory.add':
+        if (!this.inventory.includes(a.item)) this.inventory.push(a.item);
+        this.emit({ type: 'inventory' });
+        break;
+      case 'inventory.remove': {
+        const i = this.inventory.indexOf(a.item);
+        if (i >= 0) this.inventory.splice(i, 1);
+        this.emit({ type: 'inventory' });
+        break;
+      }
+      case 'ui.message':
+        this.emit({ type: 'message', text: a.text });
+        break;
+      case 'scene.goto':
+        this.scene = a.scene;
+        this.emit({ type: 'scene', scene: a.scene });
+        break;
+      case 'game.end':
+        this.emit({ type: 'end', text: a.text });
+        break;
+    }
+  }
+
+  private emit(e: GameEvent) {
+    for (const fn of this.listeners) fn(e);
+  }
+}
+
+/** 規則的 when 裡寫到的欄位都要和觸發相同 */
+function matches(when: Trigger, t: Trigger): boolean {
+  const w = when as Record<string, unknown>, x = t as Record<string, unknown>;
+  return Object.keys(w).every(k => w[k] === x[k]);
+}
