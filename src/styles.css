@@ -537,6 +537,69 @@ button { font-family: inherit; }
 }
 .text-mode .lock-text::placeholder { color: rgba(243, 230, 200, .3); }
 .text-mode .lock-text:focus { outline: 2px solid var(--gold); }
+/* ---------- 顏色轉盤 ---------- */
+.face.swatch {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .25)),
+    var(--swatch);
+}
+.face.swatch::after {     /* 色塊中間一圈細邊，像烤漆按鈕 */
+  content: "";
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, .35), 0 1px 0 rgba(255, 255, 255, .3);
+}
+
+/* ---------- 方向鎖 ---------- */
+.lock-seq { display: none; }
+.seq-mode .drums { display: none; }
+.seq-mode .lock-seq { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.seq-slots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 340px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #1b130b, #2a1c10 50%, #1b130b);
+  box-shadow: inset 0 4px 12px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 255, 255, .35);
+}
+.seq-slot {
+  width: 28px;
+  height: 34px;
+  border-radius: 6px;
+  background: #0b0b0b;
+  color: #f3e6c8;
+  font: 700 20px/34px var(--font-serif);
+  text-align: center;
+}
+.seq-slot.next { box-shadow: 0 0 0 2px var(--gold); }
+.unlocked .seq-slot { color: var(--success); }
+.seq-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 52px);
+  grid-template-rows: repeat(3, 52px);
+  gap: 6px;
+}
+.seq-btn {
+  border: 1px solid rgba(243, 210, 141, .35);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #4a3a26, #2a1f14);
+  color: #f3e6c8;
+  font-size: 24px;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #140e08;
+  transition: transform .08s, box-shadow .08s;
+}
+.seq-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #140e08; }
+.seq-btn.up { grid-area: 1 / 2; }
+.seq-btn.left { grid-area: 2 / 1; }
+.seq-btn.right { grid-area: 2 / 3; }
+.seq-btn.down { grid-area: 3 / 2; }
+.seq-btn.back { grid-area: 3 / 3; font-size: 18px; opacity: .75; }
+
 @media (max-width: 600px) {
   .drum-group-row { gap: 3px; }
   .drum-sep { margin-bottom: 18px; font-size: 16px; }

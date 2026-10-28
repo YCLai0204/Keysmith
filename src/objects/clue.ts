@@ -10,6 +10,34 @@ export const CLUE_COLORS: Record<string, { name: string; css: string }> = {
 };
 export const DEFAULT_CLUE_SIZE = 0.2;
 
+/**
+ * 隱藏的字（手電筒照到才看得到）共用的設定：光照到的位置（世界座標）、光圈半徑、
+ * 沒照到時看得到幾成（編輯器設成半透明，讓製作者看得到；遊戲裡是 0）。
+ */
+export const REVEAL = {
+  point: { value: new THREE.Vector3(0, -100, 0) },
+  radius: { value: 0.35 },
+  base: { value: 0 },
+};
+
+/** 讓材質變成「螢光墨水」：離光照點越近越清楚，還會微微發出藍白色的光 */
+function hiddenInk(mat: THREE.MeshStandardMaterial) {
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uRevealPoint = REVEAL.point;
+    shader.uniforms.uRevealRadius = REVEAL.radius;
+    shader.uniforms.uRevealBase = REVEAL.base;
+    shader.vertexShader = 'varying vec3 vRevealPos;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvRevealPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = 'uniform vec3 uRevealPoint;\nuniform float uRevealRadius;\nuniform float uRevealBase;\nvarying vec3 vRevealPos;\n'
+      + shader.fragmentShader.replace('#include <alphatest_fragment>', `
+        float reveal = 1.0 - smoothstep(uRevealRadius * 0.55, uRevealRadius, distance(vRevealPos, uRevealPoint));
+        diffuseColor.a *= max(uRevealBase, reveal);
+        totalEmissiveRadiance += vec3(0.45, 0.75, 1.0) * max(uRevealBase * 0.4, reveal) * 0.8;
+        #include <alphatest_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'keysmith-hidden-ink';
+}
+
 /** 從貼上去的表面浮起一點點，避免和表面閃爍重疊 */
 export const CLUE_LIFT = 0.002;
 
@@ -39,6 +67,7 @@ export function buildClue(def: ObjectDef): THREE.Group {
     map: tex, transparent: true, alphaTest: 0.35, roughness: 0.85,
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   });
+  if (def.props?.hidden === 'light') hiddenInk(mat);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size * canvas.width / canvas.height, size), mat);
   mesh.receiveShadow = true;
   const g = new THREE.Group();

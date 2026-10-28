@@ -1,6 +1,7 @@
 import type { ItemDef, ObjectDef, ObjectKind, Project, SceneDef, Vec3 } from '../core/types';
 import { newId } from '../core/ids';
 import { formatAnswer } from '../core/locks';
+import { describeStep, solveProject, type SolveResult, type SolveStep } from '../core/solver';
 import { issueKey, parseProject, validateProject, type Issue } from '../core/validate';
 import { TEMPLATES } from '../data/templates';
 import { saveProject } from '../data/storage';
@@ -13,6 +14,7 @@ import { renderRoomMap } from './roomMap';
 import { moveInto, renderObjectInspector, renderSceneInspector, type EditOptions, type EditorContext } from './inspector';
 import { findTraySpot, freeSpotNear, freeTraySpot, isContainable, overlapPairs } from './layout';
 import { Stage } from './stage';
+import { SymbolPicker } from './symbolPicker';
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -37,6 +39,8 @@ export class Editor implements EditorContext {
   private stageTimer = 0;
   private dragSnapshot = '';
   private issues: Issue[] = [];
+  /** 可通關檢查的結果；謎題的設定（不含位置）沒變就不重算 */
+  private solve: { signature: string; result: SolveResult | null } = { signature: '', result: null };
   /** 「點表面貼上線索」模式 */
   private placing = false;
   /** 正在從左側清單拖曳的物件 */
@@ -55,6 +59,7 @@ export class Editor implements EditorContext {
   private readonly saveState = h('span', { className: 'ed-save' });
   private readonly issueBtn = h('button', { className: 'ed-issues-btn' });
   private readonly issuePanel = h('div', { className: 'ed-issues' });
+  private symbols!: SymbolPicker;
   private readonly sceneList = h('div', { className: 'ed-list' });
   private readonly objectList = h('div', { className: 'ed-list' });
   private readonly inspector = h('div', { className: 'ed-inspector' });
@@ -67,7 +72,8 @@ export class Editor implements EditorContext {
     if (!project.scenes.some(s => s.id === this.sceneId)) this.sceneId = project.scenes[0].id;
 
     const stageEl = h('main', { className: 'ed-stage' }, this.stageHint, this.focusBar);
-    root.append(this.buildTopBar(), this.buildLeft(), stageEl, h('aside', { className: 'ed-right' }, this.inspector), this.issuePanel);
+    this.symbols = new SymbolPicker(root);
+    root.append(this.buildTopBar(), this.buildLeft(), stageEl, h('aside', { className: 'ed-right' }, this.inspector), this.issuePanel, this.symbols.panel);
     // 編輯器需要滑鼠和寬螢幕；手機上只顯示提醒（遊玩畫面和匯出的遊戲才有手機版）
     root.append(h('div', { className: 'ed-mobile-note' }, '編輯器請用電腦操作比較順手；做好的謎題「匯出遊戲」後可以用手機玩。'));
 
@@ -457,13 +463,18 @@ export class Editor implements EditorContext {
     this.titleInput.oninput = () => this.edit(() => { this.project.meta.title = this.titleInput.value; }, { merge: 'title' });
     this.undoBtn.onclick = () => this.undo();
     this.redoBtn.onclick = () => this.redo();
-    this.issueBtn.onclick = () => this.issuePanel.classList.toggle('open');
+    // 檢查結果和特殊符號放在同一個位置，一次只開一個
+    this.issueBtn.onclick = () => { this.symbols.toggle(false); this.issuePanel.classList.toggle('open'); };
 
     const fileBtn = (label: string, title: string, fn: () => void) => h('button', { className: 'ghost small', textContent: label, title, onclick: fn });
     return h('header', { className: 'ed-top' },
       h('div', { className: 'ed-brand' }, h('strong', {}, '鑰匠工坊'), h('small', {}, 'KEYSMITH')),
       this.titleInput,
-      h('div', { className: 'ed-row' }, this.undoBtn, this.redoBtn),
+      h('div', { className: 'ed-row' }, this.undoBtn, this.redoBtn,
+        h('button', {
+          className: 'ghost small', textContent: '✦ 符號', title: '特殊符號：點一下就插進文字欄位，或複製起來',
+          onclick: () => { this.issuePanel.classList.remove('open'); this.symbols.toggle(); },
+        })),
       this.saveState,
       h('div', { className: 'ed-spacer' }),
       this.issueBtn,
@@ -672,18 +683,24 @@ export class Editor implements EditorContext {
 
   /** 謎題檢查 + 物件重疊提醒；按過「知道了」的提醒不顯示（會卡關的問題不能關掉） */
   private renderIssues() {
-    const all = [...validateProject(this.project), ...this.overlapIssues()];
+    const checked = validateProject(this.project);
+    const solved = this.solveIssues(checked);
+    const all = [...checked, ...solved, ...this.overlapIssues()];
     const dismissed = new Set(this.project.meta.dismissedIssues ?? []);
     this.issues = all.filter(i => i.level === 'error' || !dismissed.has(issueKey(i)));
     const hidden = all.length - this.issues.length;
     const errors = this.issues.filter(i => i.level === 'error').length;
     const warnings = this.issues.length - errors;
     this.issueBtn.className = `ed-issues-btn ${errors ? 'error' : warnings ? 'warning' : 'ok'}`;
-    this.issueBtn.textContent = errors ? `⛔ ${errors} 個問題` : warnings ? `⚠ ${warnings} 個提醒` : '✓ 可以試玩';
-    if (!this.issues.length && !hidden) this.issuePanel.classList.remove('open');
+    const result = this.solve.result;
+    const canFinish = !errors && result?.status === 'solvable';
+    this.issueBtn.textContent = errors ? `⛔ ${errors} 個問題` : warnings ? `⚠ ${warnings} 個提醒` : canFinish ? '✓ 可以通關' : '✓ 可以試玩';
 
     this.issuePanel.replaceChildren(h('div', {},
       h('h4', {}, '檢查結果'),
+      canFinish && h('div', { className: 'ed-solve' },
+        h('span', {}, `🧭 電腦自己玩過一遍：${result!.steps.length} 步就能通關。`),
+        h('button', { className: 'ghost small', textContent: '看破關步驟', onclick: () => this.openWalkthrough(result!.steps) })),
       ...this.issues.map(i => h('div', { className: `ed-issue ${i.level}` },
         h('button', {
           className: 'ed-issue-text',
@@ -698,11 +715,63 @@ export class Editor implements EditorContext {
             this.project.meta.dismissedIssues = [...(this.project.meta.dismissedIssues ?? []), issueKey(i)];
           }),
         }))),
-      !this.issues.length && h('p', { className: 'help' }, '沒有需要處理的問題。'),
+      !this.issues.length && !canFinish && h('p', { className: 'help' }, '沒有需要處理的問題。'),
       hidden > 0 && h('button', {
         className: 'ed-issue-restore', textContent: `已關閉 ${hidden} 個提醒，全部重新顯示`,
         onclick: () => this.edit(() => { delete this.project.meta.dismissedIssues; }),
       })));
+  }
+
+  /**
+   * 可通關檢查：電腦自己把謎題玩一遍（core/solver.ts）。
+   * 還有其他會卡住的問題、或還沒設定通關方式時不跑（那些問題要先修）。
+   */
+  private solveIssues(checked: Issue[]): Issue[] {
+    const p = this.project;
+    const hasEnding = p.scenes.some(s => s.objects.some(o => o.ending)) || p.rules.some(r => r.then.some(a => a.action === 'game.end'));
+    if (checked.some(i => i.level === 'error') || !hasEnding) {
+      this.solve = { signature: '', result: null };
+      return [];
+    }
+    // 只有影響玩法的設定才算進去：拖曳物件換位置不用重算
+    const signature = JSON.stringify([p.meta.startScene, p.items, p.rules, p.scenes.map(s => [s.id, s.exits,
+      s.objects.map(o => [o.id, o.parent, o.lock, o.requires, o.gives, o.goto, o.message, o.ending, o.initialState])])]);
+    if (signature !== this.solve.signature) this.solve = { signature, result: solveProject(p) };
+    const r = this.solve.result!;
+    if (r.status === 'stuck') return r.reasons.map(x => ({ level: 'error', text: `沒辦法通關：${x.text}`, scene: x.scene, object: x.object }));
+    if (r.status === 'tooBig') return [{ level: 'warning', text: '謎題太大，電腦沒辦法試完所有走法，請自己試玩確認能通關', key: 'solve:tooBig' }];
+    if (r.deadEnd) {
+      const last = r.deadEnd[r.deadEnd.length - 1];
+      const path = r.deadEnd.map(st => describeStep(p, st)).join(' → ');
+      return [{ level: 'warning', text: `有一種走法會卡住、再也沒辦法通關：${path}`, scene: last.scene, object: 'object' in last ? last.object : undefined, key: `solve:dead:${path}` }];
+    }
+    return [];
+  }
+
+  /** 破關步驟：照房間分段，點一步就跳到那個物件 */
+  private openWalkthrough(steps: SolveStep[]) {
+    const close = () => { dialog.classList.remove('show'); setTimeout(() => dialog.remove(), 300); };
+    const rows: HTMLElement[] = [];
+    let room = '';
+    steps.forEach((st, i) => {
+      if (st.scene !== room) {
+        room = st.scene;
+        rows.push(h('div', { className: 'ed-walk-room' }, `📍 ${this.project.scenes.find(s => s.id === room)?.name ?? ''}`));
+      }
+      rows.push(h('button', {
+        className: 'ed-walk-step',
+        onclick: () => { close(); this.openScene(st.scene); if ('object' in st) this.select(st.object); },
+      }, h('span', { className: 'ed-walk-num' }, `${i + 1}`), h('span', {}, describeStep(this.project, st))));
+    });
+    const dialog = h('div', { className: 'dialog ed-export' },
+      h('div', { className: 'ed-export-card ed-walk-card' },
+        h('h3', {}, '破關步驟'),
+        h('p', { className: 'help' }, '電腦找到的最短走法（假設玩家已經知道所有密碼）。讀信、看線索這些不會改變進度的動作不會列出來。點一步可以跳到那個物件。'),
+        h('div', { className: 'ed-walk' }, ...rows),
+        h('div', { className: 'ed-row ed-export-actions' }, h('button', { className: 'ghost', textContent: '關閉', onclick: close }))));
+    dialog.addEventListener('pointerdown', e => { if (e.target === dialog) close(); });
+    document.body.append(dialog);
+    requestAnimationFrame(() => dialog.classList.add('show'));
   }
 
   /** 每個房間裡疊在一起的物件 */

@@ -3,6 +3,7 @@ import { DEFAULT_BRIGHTNESS, LOW, TEX } from '../config';
 import { GameEngine, type GameEvent } from '../core/engine';
 import type { ItemDef, Project, SceneDef, TimeKey } from '../core/types';
 import { InspectView } from '../inspect3d/inspectView';
+import { REVEAL } from '../objects/clue';
 import { attachTarget, buildObject, findObjectId, isDecor, isVisible, syncObjects } from '../objects/registry';
 import { applyMetalEnvironment, createMetalEnvironment } from '../scene/environment';
 import { onImageLoaded } from '../scene/imageTexture';
@@ -21,7 +22,19 @@ interface LoadedScene {
   room: Room;
   nodes: Map<string, THREE.Object3D>;   // 物件 id → 3D 模型
   roots: THREE.Object3D[];              // 直接放在場景裡的物件（可被點擊）
+  /** 手電筒的光（謎題裡有手電筒才會建立；平常亮度 0） */
+  spot?: THREE.SpotLight;
 }
+
+/** 手電筒打開時房間變多暗、光圈多大（公尺；3D 檢視裡物件比較近，光圈小一點） */
+const FLASHLIGHT_DIM = 0.25;
+const REVEAL_RADIUS = { room: 0.4, inspect: 0.16 };
+/**
+ * 光圈邊緣淡出的比例：和隱藏的字一樣，半徑 55% 以內全亮、到半徑處完全暗
+ * （對應 objects/clue.ts 的 smoothstep(radius * 0.55, radius)）
+ */
+const BEAM_PENUMBRA = 0.45;
+const FAR_AWAY = new THREE.Vector3(0, -100, 0);
 
 /** 按下到放開移動超過這個距離（px）視為拖曳，不算點擊；手指比滑鼠寬鬆 */
 const TAP_TOLERANCE = { mouse: 6, touch: 14 };
@@ -38,6 +51,10 @@ export class Player {
   private inspected: { id: string; node: THREE.Object3D } | null = null;
   private selectedItem: string | null = null;
   private transitioning = false;
+
+  /** 最後一次滑鼠 / 手指的位置，手電筒照這裡 */
+  private readonly pointer = { x: innerWidth / 2, y: innerHeight / 2 };
+  private readonly hasFlashlight: boolean;
 
   private baseExposure = 1;
   private brightness = DEFAULT_BRIGHTNESS;
@@ -71,6 +88,9 @@ export class Player {
     document.body.appendChild(this.renderer.domElement);
 
     this.engine = new GameEngine(project);
+    this.hasFlashlight = project.items.some(i => i.icon === 'flashlight');
+    REVEAL.base.value = 0;
+    REVEAL.point.value.copy(FAR_AWAY);
     this.engine.on(e => this.onGameEvent(e));
     this.inspectView = new InspectView(this.renderer.domElement, aspect());
 
@@ -116,7 +136,14 @@ export class Player {
       else { view.scene.add(node); roots.push(node); }
     }
     room.setWindows(def.objects.filter(o => o.kind === 'window' && !o.parent).map(o => ({ x: o.position[0], y: o.position[1] })));
-    return { def, view, room, nodes, roots };
+    // 光源一開始就放好（亮度 0），打開手電筒時才不會因為多了一盞燈讓畫面卡一下
+    let spot: THREE.SpotLight | undefined;
+    if (this.hasFlashlight) {
+      spot = new THREE.SpotLight(0xfff1d6, 0, 14, 0.2, BEAM_PENUMBRA, 1.2);
+      spot.castShadow = false;
+      view.scene.add(spot, spot.target);
+    }
+    return { def, view, room, nodes, roots, spot };
   }
 
   private enterScene(id: string) {
@@ -126,6 +153,7 @@ export class Player {
     this.panel.setSceneTitle(this.engine.project.meta.title, this.active.def.name);
     this.refreshNav();
     this.refreshHint();
+    this.refreshFlashlight();
   }
 
   /** 這個房間有設定往左 / 往右轉的話，畫面邊緣顯示箭頭（3D 檢視中不顯示） */
@@ -138,7 +166,7 @@ export class Player {
   private turn(side: 'left' | 'right') {
     const to = this.active.def.exits?.[side];
     if (!to || this.transitioning || this.inspected || this.lockDialog.isOpen) return;
-    this.selectItem(null);
+    if (!this.flashlightOn) this.selectItem(null);   // 手電筒開著就繼續開著
     this.engine.goto(to);
   }
 
@@ -150,7 +178,46 @@ export class Player {
   }
 
   private updateExposure() {
-    this.renderer.toneMappingExposure = this.baseExposure * this.brightness;
+    const dim = this.flashlightOn && !this.inspected ? FLASHLIGHT_DIM : 1;
+    this.renderer.toneMappingExposure = this.baseExposure * this.brightness * dim;
+  }
+
+  // ---------- 手電筒 ----------
+
+  /** 背包裡選取的是手電筒 = 手電筒打開 */
+  private get flashlightOn(): boolean {
+    return !!this.selectedItem && this.engine.item(this.selectedItem)?.icon === 'flashlight';
+  }
+
+  /** 開關手電筒、換房間、進出 3D 檢視時更新燈光與房間亮度 */
+  private refreshFlashlight() {
+    const on = this.flashlightOn;
+    for (const s of this.scenes.values()) if (s.spot) s.spot.intensity = on && s === this.active && !this.inspected ? 60 : 0;
+    REVEAL.radius.value = this.inspected ? REVEAL_RADIUS.inspect : REVEAL_RADIUS.room;
+    this.updateExposure();
+    if (on) this.aimFlashlight();
+    else REVEAL.point.value.copy(FAR_AWAY);
+    this.needsRender = true;
+  }
+
+  /** 手電筒照向滑鼠 / 手指的位置：找出那裡的表面，讓光和隱藏的字都對準那一點 */
+  private aimFlashlight() {
+    if (!this.flashlightOn || !this.active) return;
+    const camera = this.inspected ? this.inspectView.camera : this.active.view.camera;
+    const root = this.inspected ? this.inspected.node : this.active.view.scene;
+    this.ndc.set(this.pointer.x / innerWidth * 2 - 1, -(this.pointer.y / innerHeight) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, camera);
+    const hit = this.raycaster.intersectObject(root, true).find(h => (h.object as THREE.Mesh).isMesh && isVisible(h.object));
+    REVEAL.point.value.copy(hit ? hit.point : FAR_AWAY);
+    const spot = this.active.spot;
+    if (spot && !this.inspected) {
+      spot.position.copy(camera.position);
+      // 依照到的距離調整光的角度，讓牆上的光圈剛好等於隱藏的字會出現的範圍
+      if (hit) spot.angle = Math.atan(REVEAL_RADIUS.room / hit.distance);
+      spot.target.position.copy(hit ? hit.point : this.raycaster.ray.at(5, new THREE.Vector3()));
+      spot.target.updateMatrixWorld();
+    }
+    this.needsRender = true;
   }
 
   private frame(time: number) {
@@ -162,7 +229,11 @@ export class Player {
 
     if (this.inspected) {
       const moved = syncObjects(this.inspected.node, stateOf);
-      if (this.inspectView.update() || moved) this.needsRender = true;
+      if (this.inspectView.update() || moved) {
+        this.needsRender = true;
+        // 物件轉動時，手電筒照到的地方也跟著變
+        if (this.flashlightOn) this.aimFlashlight();
+      }
       if (!this.needsRender) return;
       this.renderer.render(this.inspectView.scene, this.inspectView.camera);
     } else {
@@ -197,6 +268,7 @@ export class Player {
     this.needsRender = true;
     this.refreshInspectPanel();
     this.refreshHint();
+    this.refreshFlashlight();
   }
 
   private exitInspect() {
@@ -206,6 +278,7 @@ export class Player {
     this.panel.setInspecting(false);
     this.refreshNav();
     this.refreshHint();
+    this.refreshFlashlight();
   }
 
   private refreshInspectPanel() {
@@ -227,6 +300,7 @@ export class Player {
     this.selectedItem = id === this.selectedItem ? null : id;
     this.renderInventory();
     this.refreshHint();
+    this.refreshFlashlight();
   }
 
   private renderInventory() {
@@ -242,7 +316,11 @@ export class Player {
 
     // 滑鼠：視差 + 滑過物件時顯示手指游標（觸控沒有「滑過」，不需要）
     addEventListener('pointermove', e => {
-      if (e.pointerType !== 'mouse' || !this.active) return;
+      if (!this.active) return;
+      this.pointer.x = e.clientX;
+      this.pointer.y = e.clientY;
+      if (this.flashlightOn) this.aimFlashlight();
+      if (e.pointerType !== 'mouse') return;
       this.parallax.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
       canvas.style.cursor = this.pickAt(e.clientX, e.clientY, false) ? 'pointer' : 'default';
     });
@@ -250,9 +328,10 @@ export class Player {
     // 用 pointerdown / pointerup 判斷點擊，直接使用這次點擊的座標（不依賴先前的移動事件）
     canvas.addEventListener('pointerdown', e => {
       if (!e.isPrimary) return;
-      downX = e.clientX;
-      downY = e.clientY;
+      downX = this.pointer.x = e.clientX;
+      downY = this.pointer.y = e.clientY;
       downId = e.pointerId;
+      if (this.flashlightOn) this.aimFlashlight();
     });
     canvas.addEventListener('pointerup', e => {
       // 只接受左鍵 / 手指；切換場景的淡入淡出期間不接受點擊
@@ -262,7 +341,7 @@ export class Player {
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > TAP_TOLERANCE[touch ? 'touch' : 'mouse']) return;
       const id = this.pickAt(e.clientX, e.clientY, touch);
       if (id) this.onObjectClicked(id);
-      else if (this.selectedItem) this.selectItem(null);
+      else if (this.selectedItem && !this.flashlightOn) this.selectItem(null);
     });
 
     $('navLeft').onclick = () => this.turn('left');
@@ -315,7 +394,10 @@ export class Player {
     const def = this.engine.object(id);
     if (!def) return;
 
-    if (this.selectedItem) {
+    // 手電筒開著時照樣可以點東西；有規則用到手電筒才算「使用」
+    if (this.flashlightOn) {
+      if (this.engine.trigger({ event: 'item.used', item: this.selectedItem!, target: id })) return;
+    } else if (this.selectedItem) {
       const item = this.selectedItem;
       this.selectItem(null);
       if (!this.engine.trigger({ event: 'item.used', item, target: id })) toast('好像沒有作用…');
@@ -347,7 +429,8 @@ export class Player {
 
   private refreshHint() {
     const item = this.selectedItem && this.engine.item(this.selectedItem);
-    if (item) this.panel.setHint(`已選取「${item.name}」— 點擊要使用的物件`);
+    if (item && item.icon === 'flashlight') this.panel.setHint(`🔦 手電筒打開了：${matchMedia('(pointer: coarse)').matches ? '手指按住拖曳' : '移動滑鼠'}照照看，有些字只有照到才看得到｜再點一次背包裡的手電筒關掉`);
+    else if (item) this.panel.setHint(`已選取「${item.name}」— 點擊要使用的物件`);
     else if (this.inspected) this.panel.setHint(matchMedia('(pointer: coarse)').matches ? '拖曳旋轉、兩指縮放｜點一下互動' : '拖曳旋轉、滾輪縮放｜點擊物件互動');
     else this.panel.setHint(matchMedia('(pointer: coarse)').matches ? '點一下物件互動' : '點擊物件互動｜移動滑鼠感受景深');
   }

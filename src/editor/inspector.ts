@@ -1,4 +1,4 @@
-import { LOCK_LABEL, answerProblem, formatAnswer } from '../core/locks';
+import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, formatAnswer } from '../core/locks';
 import type { Color, FloorKind, LockDef, LockType, ObjectDef, Project, SceneDef, TimeKey, WallKind } from '../core/types';
 import { h } from '../ui/dom';
 import { CLUE_COLORS, DEFAULT_CLUE_SIZE } from '../objects/clue';
@@ -215,7 +215,7 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
       h('span', { className: 'ed-kind' }, KIND_ICON[o.kind]),
       h('div', {}, h('small', {}, KIND_LABEL[o.kind]), title)),
     section('基本',
-      field('名稱', text(o.name, rename), o.kind === 'key' ? '玩家撿起來後，背包裡顯示的就是這個名稱' : undefined),
+      field('名稱', text(o.name, rename), o.kind === 'key' || o.kind === 'flashlight' ? '玩家撿起來後，背包裡顯示的就是這個名稱' : undefined),
       o.kind !== 'door' && o.kind !== 'window' && field(o.kind === 'clue' ? '文字方向' : '方向', rotation(ctx, o)),
       isContainer(o.kind) && check('點一下可以拿起來 360° 查看', !!o.inspectable,
         v => ctx.edit(() => { o.inspectable = v || undefined; })),
@@ -229,7 +229,9 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
     (isContainer(o.kind) || o.kind === 'door' || o.kind === 'stairs') && lockSection(ctx, o),
     o.kind === 'clock' && clockSection(ctx, o),
     o.kind === 'painting' && paintingSection(ctx, o),
-    (o.kind === 'key' || o.kind === 'letter' || o.kind === 'note') && placeSection(ctx, o, parent),
+    (o.kind === 'key' || o.kind === 'flashlight' || o.kind === 'letter' || o.kind === 'note') && placeSection(ctx, o, parent),
+    o.kind === 'flashlight' && section('手電筒',
+      h('small', { className: 'help' }, '玩家撿起來後，點一下背包裡的手電筒就會打開：房間變暗，照到的地方會亮起來，「隱藏的字」只有被照到才看得到。要做隱藏的字：貼一個線索文字，勾選「只有手電筒照到才看得到」。')),
     (o.kind === 'door' || o.kind === 'stairs') && doorSection(ctx, o),
     o.kind === 'letter' && letterSection(ctx, o),
     o.kind === 'note' && noteSection(ctx, o),
@@ -281,6 +283,11 @@ function clueSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | undef
       v => setProp('color', v, { rebuildInspector: true }))),
     field('大小', seg(CLUE_SIZES, nearestSize(Number(props.size) || DEFAULT_CLUE_SIZE),
       v => setProp('size', v, { rebuildInspector: true }))),
+    field('隱藏', check('只有手電筒照到才看得到', props.hidden === 'light', v => ctx.edit(() => {
+      const p = { ...o.props };
+      if (v) p.hidden = 'light'; else delete p.hidden;
+      o.props = p;
+    }, { rebuildInspector: true })), '像螢光墨水：平常看不到，玩家要拿手電筒照這裡才會浮現。編輯器裡會顯示成半透明。'),
     h('p', { className: 'ed-badge' }, `📍 ${where}`),
     h('small', { className: 'help' }, '在畫面上按住文字拖曳，可以移到任何表面：牆、地板、窗框、箱子的任何一面。要貼在箱底或箱子裡，先選箱子按「特寫編輯」。'),
   );
@@ -292,7 +299,73 @@ const NEW_LOCK: Record<LockType, () => LockDef> = {
   date: () => ({ type: 'date', format: 'md', answer: '0315', wrongMessage: '日期不對…' }),
   letters: () => ({ type: 'letters', length: 4, answer: 'LOVE', wrongMessage: '字母不對…' }),
   text: () => ({ type: 'text', answer: '生日快樂', wrongMessage: '答案不對…' }),
+  colors: () => ({ type: 'colors', length: 4, answer: 'RGBY', wrongMessage: '顏色不對…' }),
+  symbols: () => ({ type: 'symbols', length: 3, answer: '★♥▲', wrongMessage: '符號不對…' }),
+  directions: () => ({ type: 'directions', length: 4, answer: 'UDLR', wrongMessage: '方向不對…' }),
 };
+
+/**
+ * 顏色 / 符號密碼的答案：上面一排是每一格目前的答案（點一格選取），
+ * 下面是可以用的顏色 / 符號，點一下就填進選取的那一格並跳到下一格。
+ */
+function faceSlots(lock: LockDef & { length: number }, faces: { value: string; label: string; hex?: string }[], save: (fn: () => void) => void, refresh: () => void) {
+  let cur = 0;
+  const wrap = h('div', { className: 'ed-faces' });
+  const paint = (el: HTMLElement, value: string) => {
+    const f = faces.find(x => x.value === value);
+    el.textContent = f?.hex ? '' : (f?.label ?? '?');
+    el.style.background = f?.hex ?? '';
+    el.title = f ? (f.hex ? f.label : f.value) : '';
+  };
+  const render = () => {
+    const chars = [...lock.answer];
+    const slots = h('div', { className: 'ed-face-slots' }, ...Array.from({ length: lock.length }, (_, i) => {
+      const b = h('button', { className: `ed-face${i === cur ? ' on' : ''}`, onclick: () => { cur = i; render(); } });
+      paint(b, chars[i] ?? '');
+      return b;
+    }));
+    const palette = h('div', { className: 'ed-face-palette' }, ...faces.map(f => {
+      const b = h('button', {
+        className: 'ed-face small',
+        onclick: () => {
+          const next = [...lock.answer];
+          while (next.length < lock.length) next.push(faces[0].value);
+          next[cur] = f.value;
+          save(() => { lock.answer = next.join(''); });
+          cur = (cur + 1) % lock.length;
+          refresh();
+          render();
+        },
+      });
+      paint(b, f.value);
+      return b;
+    }));
+    wrap.replaceChildren(slots, palette);
+  };
+  render();
+  return wrap;
+}
+
+/** 方向密碼：按箭頭依序加上去，⌫ 退一格 */
+function directionInput(lock: LockDef & { type: 'directions' }, save: (fn: () => void) => void, refresh: () => void) {
+  const shown = h('div', { className: 'ed-dir-seq' });
+  const render = () => { shown.textContent = formatAnswer(lock) || '（還沒有設定）'; };
+  const set = (answer: string) => {
+    save(() => { lock.answer = answer; lock.length = answer.length; });
+    render();
+    refresh();
+  };
+  render();
+  return h('div', {},
+    shown,
+    h('div', { className: 'ed-row ed-dir-pad' },
+      ...Object.entries(DIRECTIONS).map(([code, arrow]) => h('button', {
+        className: 'ghost small', textContent: arrow,
+        onclick: () => { if (lock.answer.length < 10) set(lock.answer + code); },
+      })),
+      h('button', { className: 'ghost small', textContent: '⌫', title: '退一格', onclick: () => set(lock.answer.slice(0, -1)) }),
+      h('button', { className: 'ghost small', textContent: '清除', onclick: () => set('') })));
+}
 
 function lockSection(ctx: EditorContext, o: ObjectDef) {
   const mode = lockModeOf(o);
@@ -394,6 +467,27 @@ function lockFields(ctx: EditorContext, o: ObjectDef, lock: LockDef) {
         field('正確日期', picker, ymd ? '例如生日、紀念日（年月日都要對）' : '例如生日（只要月和日，4 位數）'));
       break;
     }
+    case 'colors':
+    case 'symbols': {
+      const isColor = lock.type === 'colors';
+      const faces = isColor
+        ? COLORS.map(c => ({ value: c.code, label: c.name, hex: c.hex }))
+        : SYMBOLS.map(s => ({ value: s, label: s }));
+      answerField = h('div', {},
+        field('格數', choose<string>(['2', '3', '4', '5', '6'].map(d => [d, `${d} 格`] as [string, string]), String(lock.length), v => ctx.edit(() => {
+          lock.length = Number(v);
+          const chars = [...lock.answer].slice(0, lock.length);
+          while (chars.length < lock.length) chars.push(faces[0].value);
+          lock.answer = chars.join('');
+        }, { rebuildInspector: true }))),
+        field('正確答案', faceSlots(lock, faces, fn => save(fn), refresh),
+          isColor ? '先點上面的一格，再點下面的顏色。可以搭配同色的線索，例如四本不同顏色的書。' : '先點上面的一格，再點下面的符號。可以把符號畫在牆上或箱子上當線索。'));
+      break;
+    }
+    case 'directions': {
+      answerField = field('正確答案（依序按）', directionInput(lock, fn => save(fn), refresh), '3~10 下。玩家會看到要按幾下，可以用畫面上的按鈕或鍵盤方向鍵輸入。');
+      break;
+    }
     case 'text': {
       answerField = h('div', {},
         field('正確答案', text(lock.answer, v => { save(() => { lock.answer = v; }); refresh(); }), '可以是中文或英文；比對時不分大小寫、全形半形和空格'),
@@ -457,7 +551,7 @@ function placeSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | unde
   const help = parent && isLocked(parent)
     ? `「${parent.name}」打開後才拿得到`
     : onWall ? '在畫面上按住紙條，可以沿著牆左右、上下移動'
-      : o.kind === 'key' ? '玩家點一下就會放進背包' : '也可以在左邊清單把它拖進箱子裡';
+      : o.kind === 'key' || o.kind === 'flashlight' ? '玩家點一下就會放進背包' : '也可以在左邊清單把它拖進箱子裡';
   const options: [string, string][] = [['', '地上'], ...(o.kind === 'note' ? [[WALL, '牆上'] as [string, string]] : []),
     ...boxes.map(c => [c.id, `${c.name}裡面`] as [string, string])];
   return section('位置',

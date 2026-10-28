@@ -58,6 +58,39 @@ body.mode-edit #playUI { display: none; }
 }
 .danger:hover { background: rgba(232, 135, 122, .18); }
 
+/* ---------- 特殊符號 ---------- */
+.ed-symbols {
+  position: fixed;
+  top: 60px;
+  right: 330px;
+  z-index: 5;
+  width: 340px;
+  max-height: calc(100vh - 80px);
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: #1c1610;
+  box-shadow: var(--shadow);
+  visibility: hidden;
+}
+.ed-symbols.open { visibility: visible; }
+.ed-symbols-head { display: flex; align-items: center; justify-content: space-between; }
+.ed-symbols-head h4 { margin: 0; font: 700 14px var(--font-serif); color: var(--gold-light); }
+.ed-symbols-target { display: block; margin: 6px 0 2px; color: var(--gold-light); font-size: 12px; }
+.ed-symbol-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 4px; }
+.ed-symbol {
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .05);
+  color: var(--text);
+  font: 18px var(--font-serif);
+  cursor: pointer;
+}
+.ed-symbol:hover { border-color: var(--gold); background: rgba(255, 255, 255, .1); }
+
 /* ---------- 檢查結果 ---------- */
 .ed-issues-btn {
   padding: 5px 12px;
@@ -68,7 +101,7 @@ body.mode-edit #playUI { display: none; }
   white-space: nowrap;
   cursor: pointer;
 }
-.ed-issues-btn.ok { border-color: rgba(159, 217, 154, .4); color: var(--success); cursor: default; }
+.ed-issues-btn.ok { border-color: rgba(159, 217, 154, .4); color: var(--success); }
 .ed-issues-btn.warning { border-color: rgba(243, 210, 141, .45); color: var(--gold-light); }
 .ed-issues-btn.error { border-color: rgba(232, 135, 122, .6); background: rgba(232, 135, 122, .1); color: var(--danger); }
 .ed-issues {
@@ -128,6 +161,16 @@ body.mode-edit #playUI { display: none; }
 .ed-issue-dismiss { flex: none; margin-right: 8px; padding: 3px 10px; }
 .ed-issue-dismiss:hover, .ed-issue-restore:hover { color: var(--text); background: rgba(255, 255, 255, .08); }
 .ed-issue-restore { width: 100%; margin-top: 6px; padding: 6px; }
+.ed-solve { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; padding: 10px; border-radius: 8px; background: rgba(159, 217, 154, .08); color: var(--success); font-size: 13px; }
+.ed-solve button { align-self: flex-start; }
+/* 破關步驟 */
+.ed-walk-card { width: min(520px, 100%); }
+.ed-walk { max-height: 55vh; margin: 12px 0; overflow: auto; }
+.ed-walk-room { margin: 10px 0 4px; color: var(--gold-light); font: 700 14px var(--font-serif); }
+.ed-walk-room:first-child { margin-top: 0; }
+.ed-walk-step { display: flex; gap: 10px; align-items: center; width: 100%; margin-bottom: 4px; padding: 8px 10px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .04); color: var(--text); font-size: 13px; text-align: left; cursor: pointer; }
+.ed-walk-step:hover { background: rgba(255, 255, 255, .09); }
+.ed-walk-num { flex: none; width: 22px; height: 22px; border-radius: 50%; background: rgba(214, 170, 92, .2); color: var(--gold-light); font-size: 12px; line-height: 22px; text-align: center; }
 .ed-issue.error { border-left: 3px solid var(--danger); }
 .ed-issue.warning { border-left: 3px solid var(--gold); }
 
@@ -266,6 +309,25 @@ body.mode-edit #playUI { display: none; }
 .ed-field input.ed-date { width: 100%; padding: 7px 10px; border: 1px solid var(--glass-border); border-radius: 8px; background: rgba(0, 0, 0, .35); color: var(--text); font: inherit; color-scheme: dark; }
 .ed-field .ed-row select { flex: 1; }
 .ed-field input.ed-code { font: 700 20px var(--font-serif); letter-spacing: .4em; }
+/* 顏色 / 符號 / 方向密碼的答案 */
+.ed-faces { display: flex; flex-direction: column; gap: 8px; }
+.ed-face-slots, .ed-face-palette { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-face {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: #0f0c09;
+  color: var(--text);
+  font: 700 20px var(--font-serif);
+  cursor: pointer;
+}
+.ed-face.on { box-shadow: 0 0 0 2px var(--gold); }
+.ed-face.small { width: 30px; height: 30px; font-size: 16px; }
+.ed-face:hover { border-color: var(--gold); }
+.ed-dir-seq { padding: 8px 10px; border-radius: 8px; background: #0f0c09; color: var(--gold-light); font: 700 22px var(--font-serif); letter-spacing: .3em; }
+.ed-dir-pad { flex-wrap: wrap; margin-top: 6px; }
 .ed-field input[type="color"] {
   width: 48px;
   height: 30px;
@@ -398,7 +460,7 @@ body.mode-edit #playUI { display: none; }
 /* 螢幕較窄時把側欄縮窄 */
 @media (max-width: 1100px) {
   #editor { grid-template-columns: 210px 1fr 280px; }
-  .ed-issues { right: 290px; }
+  .ed-issues, .ed-symbols { right: 290px; }
   .ed-row .ghost.small { padding: 5px 9px; }
 }
 

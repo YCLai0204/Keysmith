@@ -10,10 +10,10 @@ export type TimeKey = 'day' | 'dusk' | 'night';
 
 /**
  * 可互動物件 + 擺飾（窗戶、邊桌、地毯、線索文字）；擺飾也能移動，但玩家點了不會有反應。
- * letter = 信封（劇情、通關），note = 提示紙條（給玩家的提示）。
+ * letter = 信封（劇情、通關），note = 提示紙條（給玩家的提示），flashlight = 手電筒（撿起來後可以照出隱藏的字）。
  */
 export type ObjectKind =
-  | 'chest' | 'safe' | 'cabinet' | 'key' | 'door' | 'stairs' | 'letter' | 'note'
+  | 'chest' | 'safe' | 'cabinet' | 'key' | 'flashlight' | 'door' | 'stairs' | 'letter' | 'note'
   | 'window' | 'table' | 'rug' | 'clue' | 'bookshelf' | 'painting' | 'clock' | 'plant';
 
 /** 所有鎖共用的欄位 */
@@ -34,15 +34,22 @@ export interface DateLock extends LockBase { type: 'date'; format: 'md' | 'ymd' 
 export interface LetterLock extends LockBase { type: 'letters'; length: number }
 /** 文字密碼：玩家自己打字（不分大小寫、全形半形、空格） */
 export interface TextLock extends LockBase { type: 'text'; placeholder?: string }
+/** 顏色轉盤（每格是色塊，2~6 格）；answer 存顏色代號，例如 RGBY（見 core/locks.ts 的 COLORS） */
+export interface ColorLock extends LockBase { type: 'colors'; length: number }
+/** 符號轉盤（★ ● ▲ ■…，2~6 格）；answer 直接存符號 */
+export interface SymbolLock extends LockBase { type: 'symbols'; length: number }
+/** 方向鎖：依序按上下左右（3~10 下）；answer 存 U / D / L / R，length 要和答案一樣長（匯出後答案被藏起來，靠它決定要按幾下） */
+export interface DirectionLock extends LockBase { type: 'directions'; length: number }
 
-export type LockDef = NumberLock | DateLock | LetterLock | TextLock;
+export type LockDef = NumberLock | DateLock | LetterLock | TextLock | ColorLock | SymbolLock | DirectionLock;
 export type LockType = LockDef['type'];
 
 export interface ItemDef {
   id: string;
   name: string;
   description: string;
-  icon: 'key';
+  /** 背包裡的圖示；flashlight 的道具選取時會變成「打開手電筒」 */
+  icon: 'key' | 'flashlight';
 }
 
 export interface ObjectDef {
@@ -75,7 +82,7 @@ export interface ObjectDef {
   message?: string;
   /** 點擊後通關，message 當作通關畫面的內容 */
   ending?: boolean;
-  /** 物件專屬設定，例如線索文字的內容；提示紙條的 mount: 'wall' 代表貼在後牆上；畫框的 image 是上傳的照片 */
+  /** 物件專屬設定，例如線索文字的內容（hidden: 'light' = 只有手電筒照到才看得到）；提示紙條的 mount: 'wall' 代表貼在後牆上；畫框的 image 是上傳的照片 */
   props?: Record<string, string>;
 }
 

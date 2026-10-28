@@ -26,6 +26,7 @@ export const FOOTPRINT: Partial<Record<ObjectKind, Footprint>> = {
   painting: { size: [1.0, 0.8, 0.05], center: [0, 0, 0.02] },
   clock: { size: [0.45, 0.45, 0.06], center: [0, 0, 0.03] },
   key: { size: [0.24, 0.02, 0.08], center: [-0.004, 0, 0] },
+  flashlight: { size: [0.21, 0.064, 0.064], center: [0, 0.032, 0] },
   letter: { size: [0.42, 0.012, 0.28], center: [0, 0.006, 0] },
   note: { size: [0.2, 0.006, 0.2], center: [0, 0.003, 0] },
   table: { size: [0.7, 1.23, 0.5], center: [0, 0.615, 0] },         // 桌面 + 檯燈
@@ -203,9 +204,9 @@ export function freeSpot(scene: SceneDef, def: ObjectDef): Vec3 {
 
 /** 哪些物件裡面可以放哪些東西 */
 const CONTAINS: Partial<Record<ObjectKind, ObjectKind[]>> = {
-  chest: ['key', 'letter', 'note'],
-  safe: ['key', 'letter', 'note'],
-  cabinet: ['key', 'letter', 'note'],
+  chest: ['key', 'flashlight', 'letter', 'note'],
+  safe: ['key', 'flashlight', 'letter', 'note'],
+  cabinet: ['key', 'flashlight', 'letter', 'note'],
 };
 export const canContain = (container: ObjectKind, item: ObjectKind) => CONTAINS[container]?.includes(item) ?? false;
 /** 這種物件能不能被放進別的東西裡 */
@@ -244,7 +245,7 @@ export function freeTraySpot(scene: SceneDef, def: ObjectDef): Vec3 {
 /** 從箱子拿出來、複製物件時，在某個位置附近找空位 */
 export function freeSpotNear(scene: SceneDef, def: ObjectDef, near: Vec3): Vec3 {
   const offsets = [[0.7, 0.5], [-0.7, 0.5], [0.9, 0], [-0.9, 0], [0, 0.7], [0.7, -0.5], [-0.7, -0.5], [1.4, 0], [-1.4, 0]];
-  const y = def.kind === 'letter' || def.kind === 'note' ? 0.005 : def.kind === 'key' ? 0.01 : near[1];
+  const y = def.kind === 'letter' || def.kind === 'note' ? 0.005 : def.kind === 'key' ? 0.01 : def.kind === 'flashlight' ? 0 : near[1];
   if (isOnWall(def)) return firstFree(scene, def, [0.3, -0.3, 1.3, -1.3, 2.4, -2.4].map(dx => [near[0] + dx, near[1], near[2]] as Vec3));
   const c = firstFree(scene, def, offsets.map(([dx, dz]) => [near[0] + dx, y, near[2] + dz] as Vec3));
   return fits(scene, def, c) ? c : freeSpot(scene, def);

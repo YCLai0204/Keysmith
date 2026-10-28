@@ -2,6 +2,14 @@ import { compileRules, initialStateOf } from './compile';
 import { checkAnswer } from './locks';
 import type { Action, Condition, ItemDef, ObjectDef, Project, Rule, Trigger } from './types';
 
+/** 遊戲進度：所在房間、背包、每個物件的狀態、已解開的鎖 */
+export interface EngineSnapshot {
+  scene: string;
+  inventory: string[];
+  states: [string, string][];
+  solved: string[];
+}
+
 /** 引擎通知畫面的事件 */
 export type GameEvent =
   | { type: 'message'; text: string }
@@ -22,7 +30,7 @@ export class GameEngine {
   private readonly objects = new Map<string, ObjectDef>();
   private readonly listeners = new Set<(e: GameEvent) => void>();
   /** 物件設定自動產生的規則 + 使用者自訂的規則 */
-  private readonly rules: Rule[];
+  readonly rules: Rule[];
 
   constructor(readonly project: Project) {
     const start = project.meta.startScene;
@@ -55,6 +63,20 @@ export class GameEngine {
 
   isSolved(lockOwnerId: string): boolean {
     return this.solved.has(lockOwnerId);
+  }
+
+  /** 目前的遊戲進度（可通關檢查器用來來回試不同的走法，之後也能用來存檔） */
+  snapshot(): EngineSnapshot {
+    return { scene: this.scene, inventory: [...this.inventory], states: [...this.states], solved: [...this.solved] };
+  }
+
+  restore(s: EngineSnapshot) {
+    this.scene = s.scene;
+    this.inventory.splice(0, this.inventory.length, ...s.inventory);
+    this.states.clear();
+    for (const [k, v] of s.states) this.states.set(k, v);
+    this.solved.clear();
+    for (const id of s.solved) this.solved.add(id);
   }
 
   /** 觸發事件；回傳是否有任何規則被執行 */

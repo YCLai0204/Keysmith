@@ -73,6 +73,12 @@ export function validateProject(p: Project): Issue[] {
     if (!reached.has(s.id)) issues.push({ level: 'warning', text: `沒有門通往「${sceneName(s.id)}」，玩家到不了`, scene: s.id });
   }
 
+  // 隱藏的字需要手電筒
+  const hidden = objects.find(o => o.kind === 'clue' && o.props?.hidden === 'light');
+  if (hidden && !objects.some(o => o.kind === 'flashlight' && o.gives)) {
+    issues.push({ level: 'warning', text: `有「只有手電筒照到才看得到」的字（${hidden.props?.text ?? ''}），但還沒有放手電筒`, scene: p.scenes.find(s => s.objects.includes(hidden))?.id, object: hidden.id });
+  }
+
   const hasEnding = objects.some(o => o.ending) || p.rules.some(r => r.then.some(a => a.action === 'game.end'));
   if (!hasEnding) issues.push({ level: 'warning', text: '還沒有設定通關方式（例如把信設成「讀完就通關」）' });
 

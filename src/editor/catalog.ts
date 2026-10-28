@@ -12,6 +12,7 @@ export const PALETTE: { group: string; items: { kind: ObjectKind; icon: string; 
       { kind: 'safe', icon: '🔐', label: '保險箱', desc: '鐵製，門往前開' },
       { kind: 'cabinet', icon: '🗄️', label: '櫃子', desc: '有門的木櫃，中間一層放東西' },
       { kind: 'key', icon: '🔑', label: '鑰匙', desc: '撿起來放進背包' },
+      { kind: 'flashlight', icon: '🔦', label: '手電筒', desc: '照出隱藏的字' },
       { kind: 'door', icon: '🚪', label: '門', desc: '通往其他房間' },
       { kind: 'stairs', icon: '🪜', label: '樓梯', desc: '上樓到另一個房間' },
       { kind: 'letter', icon: '✉️', label: '信封', desc: '劇情文字，或讀完就通關' },
@@ -34,11 +35,11 @@ export const PALETTE: { group: string; items: { kind: ObjectKind; icon: string; 
 ];
 
 export const KIND_LABEL: Record<ObjectKind, string> = {
-  chest: '木箱', safe: '保險箱', cabinet: '櫃子', key: '鑰匙', door: '門', stairs: '樓梯', letter: '信封', note: '提示紙條',
+  chest: '木箱', safe: '保險箱', cabinet: '櫃子', key: '鑰匙', flashlight: '手電筒', door: '門', stairs: '樓梯', letter: '信封', note: '提示紙條',
   window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字', bookshelf: '書櫃', painting: '畫框', clock: '時鐘', plant: '盆栽',
 };
 export const KIND_ICON: Record<ObjectKind, string> = {
-  chest: '📦', safe: '🔐', cabinet: '🗄️', key: '🔑', door: '🚪', stairs: '🪜', letter: '✉️', note: '📝',
+  chest: '📦', safe: '🔐', cabinet: '🗄️', key: '🔑', flashlight: '🔦', door: '🚪', stairs: '🪜', letter: '✉️', note: '📝',
   window: '🪟', table: '🛋️', rug: '🟥', clue: '🔢', bookshelf: '📚', painting: '🖼️', clock: '🕰️', plant: '🪴',
 };
 
@@ -64,7 +65,7 @@ export const WAINSCOT_PRESETS: { name: string; color: Color | null | undefined }
 export const DEFAULT_WALL: Color = [218, 208, 190];
 export const DEFAULT_WAINSCOT: Color = [92, 58, 34];
 
-/** 建立新物件的預設值（放在房間裡空的地方）；鑰匙會一起建立對應的背包道具 */
+/** 建立新物件的預設值（放在房間裡空的地方）；鑰匙、手電筒會一起建立對應的背包道具 */
 export function createObject(kind: Exclude<ObjectKind, 'clue'>, scene: SceneDef): { object: ObjectDef; item?: ItemDef } {
   const object: ObjectDef = { id: newId('obj'), kind, name: KIND_LABEL[kind], position: [0, 0, 0], rotationY: 0 };
   let item: ItemDef | undefined;
@@ -91,6 +92,10 @@ export function createObject(kind: Exclude<ObjectKind, 'clue'>, scene: SceneDef)
       break;
     case 'key':
       item = { id: newId('item'), name: object.name, description: '一把黃銅鑰匙。', icon: 'key' };
+      object.gives = item.id;
+      break;
+    case 'flashlight':
+      item = { id: newId('item'), name: object.name, description: '打開後可以照出隱藏的字。', icon: 'flashlight' };
       object.gives = item.id;
       break;
     case 'door':

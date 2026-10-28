@@ -1,0 +1,231 @@
+import { allObjects, isLockable } from './compile';
+import { GameEngine, type EngineSnapshot } from './engine';
+import { LOCK_LABEL, answerProblem, formatAnswer } from './locks';
+import type { ObjectDef, Project, Trigger } from './types';
+
+/**
+ * 可通關檢查器：電腦自己把謎題「玩一遍」。
+ * 從開始的狀態出發，試遍玩家能做的每一件事（點物件、輸入正確密碼、用道具、左右轉），
+ * 記下每一種遊戲進度，直到找到通關、或所有走法都試完。
+ * 假設玩家知道所有密碼（這裡檢查的是「流程走不走得通」，不是「線索夠不夠清楚」）。
+ */
+
+/** 玩家的一個動作 */
+export type SolveStep =
+  | { kind: 'click'; scene: string; object: string }
+  | { kind: 'lock'; scene: string; object: string }
+  | { kind: 'use'; scene: string; object: string; item: string }
+  | { kind: 'turn'; scene: string; side: 'left' | 'right'; to: string };
+
+export interface SolveResult {
+  /** solvable = 找到通關的走法；stuck = 怎麼走都沒辦法通關；tooBig = 謎題太大，沒有檢查完 */
+  status: 'solvable' | 'stuck' | 'tooBig';
+  /** 最短的破關步驟（solvable 時才有） */
+  steps: SolveStep[];
+  /** 有些走法會卡住、再也沒辦法通關時，到達卡住狀態的最短步驟 */
+  deadEnd?: SolveStep[];
+  /** 卡關的原因（stuck 時才有），給製作者看的說明 */
+  reasons: { text: string; scene?: string; object?: string }[];
+  /** 試過幾種遊戲進度 */
+  explored: number;
+}
+
+/** 最多試幾種遊戲進度；超過就當作「謎題太大」，避免編輯器卡住 */
+const MAX_STATES = 4000;
+
+interface Node {
+  snap: EngineSnapshot;
+  parent: number;
+  step: SolveStep | null;
+  /** 從這個進度做一個動作就會通關 */
+  wins: boolean;
+  next: number[];
+}
+
+export function solveProject(project: Project): SolveResult {
+  const engine = new GameEngine(project);
+  let ended = false;
+  engine.on(e => { if (e.type === 'end') ended = true; });
+  const objects = new Map(allObjects(project).map(o => [o.id, o]));
+  const sceneOf = new Map(project.scenes.flatMap(s => s.objects.map(o => [o.id, s.id] as const)));
+  const rules = engine.rules;
+
+  /** 玩家碰得到這個物件：沒被拿走，而且不在還鎖著的箱子裡 */
+  const reachable = (o: ObjectDef): boolean => {
+    if (engine.stateOf(o.id) === 'taken') return false;
+    const parent = o.parent ? objects.get(o.parent) : undefined;
+    if (!parent) return true;
+    if (isLockable(parent) && engine.stateOf(parent.id) !== 'open') return false;
+    return reachable(parent);
+  };
+
+  /** 在目前進度下玩家可以做的動作 */
+  const moves = (): { step: SolveStep; run: () => void }[] => {
+    const scene = project.scenes.find(s => s.id === engine.scene);
+    if (!scene) return [];
+    const list: { step: SolveStep; run: () => void }[] = [];
+    const fire = (t: Trigger) => () => { engine.trigger(t); };
+    for (const o of scene.objects) {
+      if (!reachable(o)) continue;
+      list.push({ step: { kind: 'click', scene: scene.id, object: o.id }, run: fire({ event: 'object.clicked', target: o.id }) });
+      if (o.lock && !engine.isSolved(o.id) && !o.lock.answerHash && !answerProblem(o.lock)) {
+        const answer = o.lock.answer;
+        list.push({ step: { kind: 'lock', scene: scene.id, object: o.id }, run: () => { engine.submitLock(o.id, answer); } });
+      }
+      // 只試有規則會用到的道具
+      for (const item of engine.inventory) {
+        const useful = rules.some(r => r.when.event === 'item.used' && r.when.target === o.id && (r.when.item === item || !r.when.item));
+        if (useful) list.push({ step: { kind: 'use', scene: scene.id, object: o.id, item }, run: fire({ event: 'item.used', item, target: o.id }) });
+      }
+    }
+    for (const side of ['left', 'right'] as const) {
+      const to = scene.exits?.[side];
+      if (to && project.scenes.some(s => s.id === to)) list.push({ step: { kind: 'turn', scene: scene.id, side, to }, run: () => engine.goto(to) });
+    }
+    return list;
+  };
+
+  const keyOf = (s: EngineSnapshot) =>
+    `${s.scene}|${[...s.inventory].sort().join(',')}|${s.states.map(([k, v]) => `${k}=${v}`).join(',')}|${[...s.solved].sort().join(',')}`;
+
+  const nodes: Node[] = [{ snap: engine.snapshot(), parent: -1, step: null, wins: false, next: [] }];
+  const seen = new Map<string, number>([[keyOf(nodes[0].snap), 0]]);
+  let winNode = -1, winStep: SolveStep | null = null, tooBig = false;
+  // 玩家拿到過的道具、打開過的物件、去過的房間（卡關時用來找原因）
+  const gotItems = new Set<string>(), opened = new Set<string>(), visited = new Set<string>([engine.scene]);
+
+  for (let i = 0; i < nodes.length; i++) {
+    if (nodes.length > MAX_STATES) { tooBig = true; break; }
+    engine.restore(nodes[i].snap);
+    for (const m of moves()) {
+      engine.restore(nodes[i].snap);
+      ended = false;
+      m.run();
+      if (ended) {
+        nodes[i].wins = true;
+        if (winNode < 0) { winNode = i; winStep = m.step; }
+        continue;
+      }
+      const snap = engine.snapshot();
+      const key = keyOf(snap);
+      let j = seen.get(key);
+      if (j === undefined) {
+        j = nodes.length;
+        seen.set(key, j);
+        nodes.push({ snap, parent: i, step: m.step, wins: false, next: [] });
+        for (const it of snap.inventory) gotItems.add(it);
+        for (const [id, st] of snap.states) if (st === 'open') opened.add(id);
+        visited.add(snap.scene);
+      }
+      if (j !== i) nodes[i].next.push(j);
+    }
+  }
+
+  const pathTo = (i: number): SolveStep[] => {
+    const steps: SolveStep[] = [];
+    for (let n = i; n > 0; n = nodes[n].parent) steps.unshift(nodes[n].step!);
+    return steps;
+  };
+
+  if (tooBig) {
+    return { status: winNode >= 0 ? 'solvable' : 'tooBig', steps: winNode >= 0 ? [...pathTo(winNode), winStep!] : [], reasons: [], explored: nodes.length };
+  }
+
+  if (winNode < 0) {
+    return { status: 'stuck', steps: [], reasons: explainStuck(project, objects, sceneOf, gotItems, opened, visited), explored: nodes.length };
+  }
+
+  // 找出「再也沒辦法通關」的進度：從通關的進度往回推，推不到的就是卡死了
+  const canWin = new Set<number>();
+  const prev = new Map<number, number[]>();
+  nodes.forEach((n, i) => { for (const j of n.next) prev.set(j, [...(prev.get(j) ?? []), i]); });
+  const queue = nodes.flatMap((n, i) => (n.wins ? [i] : []));
+  for (const i of queue) canWin.add(i);
+  while (queue.length) {
+    for (const p of prev.get(queue.pop()!) ?? []) if (!canWin.has(p)) { canWin.add(p); queue.push(p); }
+  }
+  const stuckAt = nodes.findIndex((_, i) => !canWin.has(i));
+  return {
+    status: 'solvable',
+    steps: [...pathTo(winNode), winStep!],
+    deadEnd: stuckAt >= 0 ? pathTo(stuckAt) : undefined,
+    reasons: [],
+    explored: nodes.length,
+  };
+}
+
+/** 怎麼走都沒辦法通關時，找出最可能的原因 */
+function explainStuck(
+  project: Project, objects: Map<string, ObjectDef>, sceneOf: Map<string, string>,
+  gotItems: Set<string>, opened: Set<string>, visited: Set<string>,
+): SolveResult['reasons'] {
+  // 根本原因（鑰匙鎖在自己箱子裡、同一把鑰匙要用兩次…）優先；它造成的連鎖結果（後面的門打不開）就不再重複說
+  const reasons: SolveResult['reasons'] = [];
+  const minor: (SolveResult['reasons'][number] & { need: string })[] = [];
+  const explained = new Set<string>();
+  const itemName = (id: string) => `「${project.items.find(i => i.id === id)?.name ?? '道具'}」`;
+  const sceneName = (id: string) => `「${project.scenes.find(s => s.id === id)?.name ?? '房間'}」`;
+  const at = (o: ObjectDef) => ({ scene: sceneOf.get(o.id), object: o.id });
+  /** 一路往外找，看物件被包在哪些箱子裡 */
+  const containers = (o: ObjectDef): ObjectDef[] => {
+    const list: ObjectDef[] = [];
+    for (let p = o.parent ? objects.get(o.parent) : undefined; p; p = p.parent ? objects.get(p.parent) : undefined) list.push(p);
+    return list;
+  };
+
+  for (const o of objects.values()) {
+    if (!isLockable(o) || opened.has(o.id) || !visited.has(sceneOf.get(o.id) ?? '')) continue;
+    // 自己還被鎖在別的箱子裡：原因在外面那個箱子
+    if (containers(o).some(c => isLockable(c) && !opened.has(c.id))) continue;
+    const need = o.requires;
+    if (!need) continue;
+    if (gotItems.has(need)) {
+      const others = [...objects.values()].filter(x => x !== o && x.requires === need);
+      if (others.length) {
+        reasons.push({ text: `${itemName(need)}用一次就會不見，但「${o.name}」和「${others[0].name}」都需要它。可以再做一把鑰匙給其中一個。`, ...at(o) });
+        explained.add(need);
+      }
+      continue;
+    }
+    const giver = [...objects.values()].find(x => x.gives === need);
+    if (!giver) continue;
+    if (containers(giver).includes(o)) {
+      reasons.push({ text: `${itemName(need)}被鎖在「${o.name}」裡面，但要先有${itemName(need)}才能打開「${o.name}」`, ...at(o) });
+      explained.add(need);
+    } else if (!visited.has(sceneOf.get(giver.id) ?? '')) {
+      minor.push({ text: `「${o.name}」需要${itemName(need)}，但它放在玩家去不了的${sceneName(sceneOf.get(giver.id) ?? '')}`, ...at(o), need });
+    } else {
+      minor.push({ text: `「${o.name}」需要${itemName(need)}，但玩家一直拿不到它`, ...at(o), need });
+    }
+  }
+  // 鑰匙問題已經說過的就跳過
+  for (const { need, ...m } of minor) if (!explained.has(need)) reasons.push(m);
+
+  // 通關的信在去不了的房間：只有找不到其他原因時才說
+  for (const o of reasons.length ? [] : objects.values()) {
+    if (!o.ending) continue;
+    const s = sceneOf.get(o.id) ?? '';
+    if (!visited.has(s)) reasons.push({ text: `通關的「${o.name}」在${sceneName(s)}，但玩家走不到那裡`, ...at(o) });
+  }
+  if (!reasons.length) reasons.push({ text: '照目前的設定，玩家沒辦法走到通關（可以看看是不是有東西一直打不開）' });
+  // 同一句話只說一次
+  return reasons.filter((r, i) => reasons.findIndex(x => x.text === r.text) === i);
+}
+
+/** 把動作寫成給人看的一句話，例如「輸入「木箱」的數字密碼 0315」 */
+export function describeStep(project: Project, step: SolveStep): string {
+  const obj = 'object' in step ? allObjects(project).find(o => o.id === step.object) : undefined;
+  const name = `「${obj?.name ?? '物件'}」`;
+  const sceneName = (id: string) => `「${project.scenes.find(s => s.id === id)?.name ?? '房間'}」`;
+  switch (step.kind) {
+    case 'turn': return `${step.side === 'left' ? '往左' : '往右'}轉到${sceneName(step.to)}`;
+    case 'lock': return `打開${name}的${LOCK_LABEL[obj!.lock!.type]}：${formatAnswer(obj!.lock!)}`;
+    case 'use': return `用「${project.items.find(i => i.id === step.item)?.name ?? '道具'}」打開${name}`;
+    case 'click':
+      if (obj?.ending) return `打開${name} → 通關！`;
+      if (obj?.gives) return `拿起${name}`;
+      if (obj?.goto) return `走${name}到${sceneName(obj.goto)}`;
+      if (obj?.message) return `讀${name}`;
+      return `點${name}`;
+  }
+}

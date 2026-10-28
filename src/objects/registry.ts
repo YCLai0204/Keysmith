@@ -3,6 +3,7 @@ import type { ObjectDef, ObjectKind } from '../core/types';
 import { LID_PIVOT, animateLid, buildChest } from './chest';
 import { buildClue, orientOnSurface } from './clue';
 import { DOOR_LEAF, animateDoor, buildDoor } from './door';
+import { buildFlashlight } from './flashlight';
 import { buildKey } from './key';
 import { SAFE_DOOR, animateHingedDoor, buildBookshelf, buildCabinet, buildClock, buildPainting, buildPlant, buildSafe, buildStairs } from './furniture';
 import { buildLetter } from './letter';
@@ -17,17 +18,18 @@ interface ObjectBehavior {
   update?(node: THREE.Object3D, state: string): boolean;
 }
 
+/** 撿起來的東西：被拿走後消失 */
+const hideWhenTaken = (n: THREE.Object3D, s: string) => {
+  const visible = s !== 'taken';
+  if (n.visible === visible) return false;
+  n.visible = visible;
+  return true;
+};
+
 const behaviors: Record<ObjectKind, ObjectBehavior> = {
   chest: { build: buildChest, update: (n, s) => animateLid(n, s === 'open') },
-  key: {
-    build: buildKey,
-    update: (n, s) => {
-      const visible = s !== 'taken';
-      if (n.visible === visible) return false;
-      n.visible = visible;
-      return true;
-    },
-  },
+  key: { build: buildKey, update: hideWhenTaken },
+  flashlight: { build: buildFlashlight, update: hideWhenTaken },
   door: { build: buildDoor, update: (n, s) => animateDoor(n, s === 'open') },
   safe: { build: buildSafe, update: (n, s) => animateHingedDoor(n, s === 'open') },
   cabinet: { build: buildCabinet, update: (n, s) => animateHingedDoor(n, s === 'open') },

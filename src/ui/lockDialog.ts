@@ -1,4 +1,4 @@
-import { drumLayout } from '../core/locks';
+import { COLORS, DIRECTIONS, drumLayout } from '../core/locks';
 import type { LockDef } from '../core/types';
 import { $ } from './dom';
 import { sound } from './sound';
@@ -10,7 +10,12 @@ const TIPS: Record<LockDef['type'], string> = {
   date: '轉到正確的日期，也可以直接用鍵盤輸入數字',
   letters: '上下拖曳或滾動轉盤，也可以直接用鍵盤輸入字母',
   text: '輸入答案後按確定（不分大小寫）',
+  colors: '上下拖曳或滾動轉盤，轉到正確的顏色',
+  symbols: '上下拖曳或滾動轉盤，轉到正確的符號',
+  directions: '依序按方向鍵（也可以用鍵盤的 ↑ ↓ ← →），按錯可以按 ⌫ 退一格',
 };
+
+const DIR_KEYS: Record<string, string> = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' };
 
 /** 一個轉盤：可以轉到的字、目前轉了幾格（可以超過一圈，讓動畫永遠往同方向轉） */
 interface Drum {
@@ -23,8 +28,8 @@ interface Drum {
 }
 
 /**
- * 密碼鎖視窗：數字、日期、字母都是可以轉動的 3D 圓柱轉盤（拖曳、滾輪、▲▼、鍵盤），
- * 文字密碼則是輸入框。submit 回傳 true 表示答對。
+ * 密碼鎖視窗：數字、日期、字母、顏色、符號都是可以轉動的 3D 圓柱轉盤（拖曳、滾輪、▲▼、鍵盤），
+ * 文字密碼是輸入框，方向鎖是上下左右四個按鈕。submit 回傳 true 表示答對。
  */
 export class LockDialog {
   private readonly el = $('lockDialog');
@@ -33,6 +38,11 @@ export class LockDialog {
   private readonly msgEl = this.el.querySelector<HTMLElement>('.msg')!;
   private readonly tipEl = this.el.querySelector<HTMLElement>('.tip')!;
   private readonly textInput: HTMLInputElement;
+  /** 方向鎖：已經按了哪些方向、要按幾下 */
+  private readonly seqEl: HTMLElement;
+  private readonly seqSlots: HTMLElement;
+  private seq: string[] = [];
+  private seqLength = 0;
   private lock: LockDef | null = null;
   private submit: ((input: string) => boolean) | null = null;
   private drums: Drum[] = [];
@@ -46,6 +56,22 @@ export class LockDialog {
     this.textInput.autocomplete = 'off';
     this.textInput.spellcheck = false;
     this.drumsEl.after(this.textInput);
+
+    this.seqEl = document.createElement('div');
+    this.seqEl.className = 'lock-seq';
+    this.seqSlots = document.createElement('div');
+    this.seqSlots.className = 'seq-slots';
+    const pad = document.createElement('div');
+    pad.className = 'seq-pad';
+    for (const [code, cls] of [['U', 'up'], ['L', 'left'], ['R', 'right'], ['D', 'down'], ['', 'back']] as const) {
+      const b = document.createElement('button');
+      b.className = `seq-btn ${cls}`;
+      b.textContent = code ? DIRECTIONS[code] : '⌫';
+      b.onclick = () => (code ? this.pushDir(code) : this.popDir());
+      pad.append(b);
+    }
+    this.seqEl.append(this.seqSlots, pad);
+    this.textInput.after(this.seqEl);
 
     this.el.querySelector<HTMLButtonElement>('.ok')!.onclick = () => this.confirm();
     this.el.querySelector<HTMLButtonElement>('.cancel')!.onclick = () => this.close();
@@ -68,16 +94,24 @@ export class LockDialog {
     this.tipEl.textContent = TIPS[lock.type];
     this.el.classList.remove('unlocked', 'shake');
     const layout = drumLayout(lock);
-    this.el.classList.toggle('text-mode', !layout);
+    this.el.classList.toggle('text-mode', lock.type === 'text');
+    this.el.classList.toggle('seq-mode', lock.type === 'directions');
+    this.el.classList.toggle('color-mode', lock.type === 'colors');
     if (layout) this.build(layout);
-    else {
+    else if (lock.type === 'directions') {
+      this.drums = [];
+      this.drumsEl.replaceChildren();
+      this.seqLength = lock.length;
+      this.seq = [];
+      this.renderSeq();
+    } else {
       this.drums = [];
       this.drumsEl.replaceChildren();
       this.textInput.value = '';
       this.textInput.placeholder = lock.type === 'text' ? lock.placeholder || '輸入答案' : '';
     }
     this.el.classList.add('show');
-    if (!layout) setTimeout(() => this.textInput.focus(), 50);
+    if (lock.type === 'text') setTimeout(() => this.textInput.focus(), 50);
   }
 
   close() {
@@ -85,6 +119,32 @@ export class LockDialog {
     this.submit = null;
     this.textInput.blur();
     this.el.classList.remove('show');
+  }
+
+  // ---------- 方向鎖 ----------
+
+  private pushDir(code: string) {
+    if (this.solving || this.seq.length >= this.seqLength) return;
+    this.seq.push(code);
+    this.msgEl.textContent = '';
+    sound.tick();
+    this.renderSeq();
+  }
+
+  private popDir() {
+    if (this.solving || !this.seq.length) return;
+    this.seq.pop();
+    sound.tick();
+    this.renderSeq();
+  }
+
+  private renderSeq() {
+    this.seqSlots.replaceChildren(...Array.from({ length: this.seqLength }, (_, i) => {
+      const slot = document.createElement('span');
+      slot.className = `seq-slot${i < this.seq.length ? ' filled' : ''}${i === this.seq.length ? ' next' : ''}`;
+      slot.textContent = this.seq[i] ? DIRECTIONS[this.seq[i]] : '';
+      return slot;
+    }));
   }
 
   // ---------- 轉盤 ----------
@@ -137,7 +197,13 @@ export class LockDialog {
     faces.forEach((f, k) => {
       const face = document.createElement('div');
       face.className = 'face';
-      face.textContent = f;
+      // 顏色轉盤：字面是色塊，不寫字
+      const color = this.lock?.type === 'colors' ? COLORS.find(c => c.code === f) : undefined;
+      if (color) {
+        face.classList.add('swatch');
+        face.style.setProperty('--swatch', color.hex);
+        face.title = color.name;
+      } else face.textContent = f;
       face.style.transform = `rotateX(${k * stepDeg}deg) translateZ(${radius}px)`;
       el.append(face);
     });
@@ -229,7 +295,8 @@ export class LockDialog {
 
   private confirm() {
     if (!this.lock || !this.submit || this.solving) return;
-    const input = this.drums.length ? this.drums.map(d => this.value(d)).join('') : this.textInput.value;
+    const input = this.lock.type === 'directions' ? this.seq.join('')
+      : this.drums.length ? this.drums.map(d => this.value(d)).join('') : this.textInput.value;
     if (this.submit(input)) {
       this.solving = true;
       this.msgEl.textContent = '喀噠——解開了！';
@@ -242,11 +309,22 @@ export class LockDialog {
       void this.el.offsetWidth;          // 重新觸發搖晃動畫
       this.el.classList.add('shake');
       sound.wrong();
+      // 方向鎖答錯就重來
+      if (this.lock.type === 'directions') { this.seq = []; this.renderSeq(); }
     }
   }
 
   private onKey(e: KeyboardEvent) {
     if (!this.lock || this.solving) return;
+    if (this.lock.type === 'directions') {
+      if (DIR_KEYS[e.key]) this.pushDir(DIR_KEYS[e.key]);
+      else if (e.key === 'Backspace') this.popDir();
+      else if (e.key === 'Enter') this.confirm();
+      else if (e.key === 'Escape') this.close();
+      else return;
+      e.preventDefault();
+      return;
+    }
     if (!this.drums.length) {
       // 文字密碼：輸入框自己處理打字，這裡只管 Enter / Esc
       if (e.key === 'Enter') this.confirm();

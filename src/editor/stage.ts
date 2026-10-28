@@ -4,7 +4,7 @@ import { initialStateOf } from '../core/compile';
 import type { ObjectDef, SceneDef, Vec3 } from '../core/types';
 import { InspectView } from '../inspect3d/inspectView';
 import { CONTAINERS, isContainer } from '../objects/containers';
-import { CLUE_LIFT, baseUp } from '../objects/clue';
+import { CLUE_LIFT, REVEAL, baseUp } from '../objects/clue';
 import { MOVING_PARTS, applyTransform, attachTarget, buildObject, findObjectId, isVisible, syncObjects } from '../objects/registry';
 import { disposeTree } from '../scene/dispose';
 import { applyMetalEnvironment, createMetalEnvironment } from '../scene/environment';
@@ -90,6 +90,7 @@ export class Stage {
     this.dropHelper.renderOrder = 10;
 
     onImageLoaded(() => { this.needsRender = true; });
+    REVEAL.base.value = 0.5;   // 隱藏的字在編輯器裡顯示成半透明
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
     this.bindInput();
@@ -540,7 +541,7 @@ export class Stage {
       if (!mesh.isMesh || !h.face || !isVisible(mesh) || mesh.userData.noPlace) continue;
       const ownerId = findObjectId(mesh);
       const owner = ownerId ? this.defs.get(ownerId) : undefined;
-      if (owner && (owner.kind === 'clue' || owner.kind === 'key')) continue;
+      if (owner && (owner.kind === 'clue' || owner.kind === 'key' || owner.kind === 'flashlight')) continue;
 
       const normal = h.face.normal.clone().transformDirection(mesh.matrixWorld);
       if (normal.dot(this.raycaster.ray.direction) > 0) normal.negate();   // 雙面材質（燈罩）的背面
