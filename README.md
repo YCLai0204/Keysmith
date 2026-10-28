@@ -13,7 +13,12 @@ npm run build    # 產出正式版到 dist/
 ```
 
 打開網址就是**編輯器**；按右上角「▶ 試玩」會切換到遊玩畫面（網址 `?play`），按「✎ 回到編輯」回來。
-編輯中的內容自動存在瀏覽器裡，重新整理也不會不見；「匯出」可以存成檔案備份。
+
+**分享給別人玩**：按「🌐 匯出遊戲」，選原畫質或低畫質，會下載一個 `.html` 檔。這個檔案就是完整的遊戲，
+傳給別人後直接用瀏覽器打開就能玩（電腦、手機都可以），不需要安裝任何東西。密碼只存雜湊值，打開原始碼看不到答案。
+「匯出專案」則是存成 `.json`，用來備份或給別人繼續編輯。
+編輯中的內容自動存在瀏覽器裡，重新整理也不會不見；「匯出專案」可以存成檔案備份。
+「新專案」可以從空白開始，或選模板（第一個謎題、生日驚喜盒、經典密室：午夜書房之謎）。
 
 網址後面加上 `?q=low` 可切換為低畫質。
 
@@ -24,6 +29,7 @@ npm run build    # 產出正式版到 dist/
 ```
 src/
 ├─ main.ts               # 進入點：依網址啟動編輯器或播放器（?play）
+├─ standalone.ts         # 匯出的遊戲檔的進入點（只有播放器，謎題資料寫在檔案裡）
 ├─ config.ts             # 畫質、預設亮度等全域設定
 ├─ styles.css
 ├─ core/                 # 純邏輯，不依賴畫面（未來編輯器與播放器共用）
@@ -33,9 +39,11 @@ src/
 │  ├─ validate.ts        #   謎題檢查（會卡關的問題、提醒）、匯入檔案檢查
 │  ├─ migrate.ts         #   舊版專案自動升級成新格式
 │  ├─ ids.ts             #   產生不重複的 id
-│  └─ locks.ts           #   密碼檢查
+│  ├─ locks.ts           #   密碼檢查、匯出時把密碼換成雜湊值
+│  └─ hash.ts            #   SHA-256 雜湊
 ├─ data/
 │  ├─ sampleProject.ts   # 範例謎題
+│  ├─ templates/         # 「新專案」可以選的模板（生日驚喜盒、午夜書房之謎）
 │  └─ storage.ts         # 把編輯中的專案存在瀏覽器裡
 ├─ editor/               # 編輯器
 │  ├─ editor.ts          #   版面、房間 / 物件管理、復原、自動儲存、匯入匯出
@@ -44,6 +52,10 @@ src/
 │  ├─ inspector.ts       #   右側屬性面板
 │  ├─ catalog.ts         #   物件庫、新物件預設值、顏色預設
 │  ├─ history.ts         #   復原 / 重做
+│  ├─ exportGame.ts      #   匯出遊戲：把謎題資料填進遊戲檔範本
+│  ├─ themes.ts          #   6 個房間主題（地板、牆面、時間）
+│  ├─ roomMap.ts         #   房間地圖（房間之間怎麼連）
+│  ├─ imageUpload.ts     #   上傳圖片：縮小、裁切成需要的比例
 │  └─ editor.css
 ├─ player/
 │  └─ player.ts          # 播放器：把點擊轉成引擎觸發，把結果顯示到畫面
@@ -51,17 +63,22 @@ src/
 │  ├─ random.ts          #   可重現的亂數
 │  ├─ noise.ts           #   雜訊演算法
 │  ├─ paint.ts           #   逐像素產生顏色 / 凹凸貼圖
-│  └─ materials.ts       #   木地板、灰泥、木材、地毯、鐵、黃銅…
+│  ├─ materials.ts       #   木地板、灰泥、木材、地毯、鐵、黃銅…
+│  └─ surfaces.ts        #   主題用的地板、牆面：磁磚、石板、金屬板、壁紙…
 ├─ scene/                # 2.5D 房間場景
 │  ├─ room.ts            #   房間結構：地板、牆（依窗戶位置挖洞）、天空、吸頂燈
 │  ├─ lighting.ts        #   白天 / 黃昏 / 夜晚 設定
 │  ├─ roomView.ts        #   固定鏡頭 + 滑鼠視差
 │  ├─ environment.ts     #   金屬反光用的環境（避免金屬發黑）
 │  ├─ dispose.ts         #   釋放不用的 3D 模型記憶體
+│  ├─ fov.ts             #   手機直拿時把鏡頭視野拉廣
+│  ├─ imageTexture.ts    #   上傳的圖片變成貼圖（載入完成時通知重畫）
 │  └─ helpers.ts         #   建立方塊、平面的小工具
 ├─ objects/              # 可互動物件的 3D 模型與動畫
 │  ├─ registry.ts        #   物件種類 → 建立方式、狀態對應的畫面變化
-│  ├─ chest.ts           #   中空木箱（可開蓋，箱底可刻線索）
+│  ├─ chest.ts           #   中空木箱（可開蓋）
+│  ├─ containers.ts      #   可以裝東西的物件（木箱、保險箱、櫃子）的內部空間與開口
+│  ├─ furniture.ts       #   保險箱、櫃子、書櫃、畫框、時鐘、盆栽、樓梯
 │  ├─ key.ts             #   鑰匙（2D 輪廓擠出成 3D）
 │  ├─ door.ts            #   門（鉸鏈開門）
 │  ├─ letter.ts          #   信封（劇情、讀完通關）
@@ -75,10 +92,13 @@ src/
 └─ ui/
    ├─ panel.ts           # 控制面板、提示文字
    ├─ inventoryBar.ts    # 背包欄
-   ├─ numberLockDialog.ts# 數字密碼鎖視窗
+   ├─ lockDialog.ts      # 密碼鎖視窗：數字 / 日期 / 字母轉盤、文字輸入框
    ├─ dom.ts             # 取得畫面元素的小工具
    ├─ overlays.ts        # 訊息、轉場、通關畫面
    └─ sound.ts           # 轉盤、解鎖等音效（程式合成）
+
+tools/
+└─ standalonePlugin.ts   # 產生「遊戲檔範本」（只有播放器、程式和樣式都寫在一個 HTML 裡）
 ```
 
 ## 謎題資料
@@ -86,6 +106,7 @@ src/
 編輯器產生的是一份 JSON 資料（格式見 [src/core/types.ts](src/core/types.ts)，範例見 [src/data/sampleProject.ts](src/data/sampleProject.ts)）：
 - `scenes`：每個房間的外觀與物件
 - 擺飾（`window`、`table`、`rug`）和線索文字（`clue`）也是物件，可以移動；線索用 `parent` / `part` / `normal` 記錄貼在哪個物件的哪一面
-- 物件設定：`lock`（數字密碼）、`requires`（需要的鑰匙）、`gives`（撿起來得到的道具）、`goto`（門通往的房間）、`message` / `ending`（信件內容 / 讀完通關）
+- 房間的 `exits.left` / `exits.right`：畫面左右轉向箭頭通往的房間；`room` 裡有地板、牆面材質與上傳的後牆圖片
+- 物件設定：`lock`（數字 / 日期 / 字母 / 文字密碼）、`requires`（需要的鑰匙）、`gives`（撿起來得到的道具）、`goto`（門通往的房間）、`message` / `ending`（信件內容 / 讀完通關）
 - `items`：可以放進背包的道具
 - `rules`：進階用的手寫規則「當（when）… 如果（if）… 就（then）…」；一般情況留空，規則會由物件設定自動產生（[src/core/compile.ts](src/core/compile.ts)）
