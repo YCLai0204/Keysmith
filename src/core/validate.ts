@@ -1,0 +1,87 @@
+import { allObjects } from './compile';
+import { migrateProject } from './migrate';
+import type { Project } from './types';
+
+/** 謎題資料的問題：error 會讓遊戲卡住或出錯，warning 只是提醒 */
+export interface Issue {
+  level: 'error' | 'warning';
+  text: string;
+  scene?: string;
+  object?: string;
+  /** 用來記住「知道了」的代號；沒有的話用 scene + object + 文字 */
+  key?: string;
+}
+
+export const issueKey = (i: Issue) => i.key ?? `${i.scene ?? ''}|${i.object ?? ''}|${i.text}`;
+
+/** 檢查謎題能不能正常遊玩，結果顯示在編輯器裡 */
+export function validateProject(p: Project): Issue[] {
+  const issues: Issue[] = [];
+  const sceneIds = new Set(p.scenes.map(s => s.id));
+  const itemIds = new Set(p.items.map(i => i.id));
+  const objects = allObjects(p);
+  const objectIds = new Set(objects.map(o => o.id));
+  const given = new Set(objects.flatMap(o => (o.gives ? [o.gives] : [])));
+  const sceneName = (id: string) => p.scenes.find(s => s.id === id)?.name ?? id;
+
+  if (!p.scenes.length) return [{ level: 'error', text: '至少需要一個房間' }];
+  if (!sceneIds.has(p.meta.startScene)) issues.push({ level: 'error', text: '沒有設定起始房間' });
+
+  for (const s of p.scenes) {
+    for (const o of s.objects) {
+      const at = { scene: s.id, object: o.id };
+      const name = `「${o.name}」`;
+      if (o.parent && !objectIds.has(o.parent)) issues.push({ level: 'error', text: `${name}放在一個已經不存在的物件裡`, ...at });
+      if (o.lock) {
+        const { digits, answer } = o.lock;
+        if (!/^\d+$/.test(answer) || answer.length !== digits) {
+          issues.push({ level: 'error', text: `${name}的密碼要是 ${digits} 位數字`, ...at });
+        }
+      }
+      if (o.requires === '') issues.push({ level: 'error', text: `${name}還沒選擇要用哪把鑰匙打開`, ...at });
+      else if (o.requires && !itemIds.has(o.requires)) issues.push({ level: 'error', text: `${name}需要的鑰匙已經被刪除`, ...at });
+      else if (o.requires && !given.has(o.requires)) issues.push({ level: 'error', text: `${name}需要的鑰匙沒有放在任何地方，玩家拿不到`, ...at });
+      if (o.gives && !itemIds.has(o.gives)) issues.push({ level: 'error', text: `${name}給的道具不存在`, ...at });
+      if (o.goto && !sceneIds.has(o.goto)) issues.push({ level: 'error', text: `${name}通往的房間已經被刪除`, ...at });
+      if (o.goto === s.id) issues.push({ level: 'warning', text: `${name}通往自己所在的房間`, ...at });
+      if (o.kind === 'door' && !o.goto) issues.push({ level: 'warning', text: `${name}還沒設定通往哪個房間`, ...at });
+    }
+  }
+
+  // 自訂規則裡的換場景
+  for (const r of p.rules) {
+    for (const a of r.then) {
+      if (a.action === 'scene.goto' && !sceneIds.has(a.scene)) issues.push({ level: 'error', text: `規則「${r.id}」通往的房間不存在` });
+    }
+  }
+
+  // 從起始房間走不到的房間
+  const links = new Map<string, string[]>();
+  for (const s of p.scenes) links.set(s.id, s.objects.flatMap(o => (o.goto ? [o.goto] : [])));
+  const customTargets = p.rules.flatMap(r => r.then.flatMap(a => (a.action === 'scene.goto' ? [a.scene] : [])));
+  const reached = new Set<string>([p.meta.startScene, ...customTargets]);
+  const queue = [...reached];
+  while (queue.length) {
+    for (const next of links.get(queue.pop()!) ?? []) if (!reached.has(next)) { reached.add(next); queue.push(next); }
+  }
+  for (const s of p.scenes) {
+    if (!reached.has(s.id)) issues.push({ level: 'warning', text: `沒有門通往「${sceneName(s.id)}」，玩家到不了`, scene: s.id });
+  }
+
+  const hasEnding = objects.some(o => o.ending) || p.rules.some(r => r.then.some(a => a.action === 'game.end'));
+  if (!hasEnding) issues.push({ level: 'warning', text: '還沒有設定通關方式（例如把信設成「讀完就通關」）' });
+
+  return issues;
+}
+
+/** 檢查匯入的檔案是不是謎題專案；可以是專案本身，或是匯出時包了一層的 { keysmith, project } */
+export function parseProject(data: unknown): Project | null {
+  const raw = (data && typeof data === 'object' && 'project' in data ? (data as { project: unknown }).project : data) as Partial<Project> | null;
+  if (!raw || typeof raw !== 'object') return null;
+  const ok = raw.meta && typeof raw.meta.title === 'string' && typeof raw.meta.startScene === 'string'
+    && Array.isArray(raw.scenes) && raw.scenes.every(s => s && typeof s.id === 'string' && Array.isArray(s.objects))
+    && (raw.items === undefined || Array.isArray(raw.items))
+    && (raw.rules === undefined || Array.isArray(raw.rules));
+  if (!ok) return null;
+  return migrateProject({ meta: raw.meta!, scenes: raw.scenes!, items: raw.items ?? [], rules: raw.rules ?? [] });
+}

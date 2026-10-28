@@ -1,0 +1,111 @@
+import { newId } from '../core/ids';
+import { defaultDecor } from '../core/migrate';
+import type { Color, ItemDef, ObjectDef, ObjectKind, SceneDef, Vec3 } from '../core/types';
+import { freeSpot } from './layout';
+
+/** 物件庫：編輯器左側可以加入的物件；clue 是「點表面貼上」，不是直接加入 */
+export const PALETTE: { group: string; items: { kind: ObjectKind; icon: string; label: string; desc: string }[] }[] = [
+  {
+    group: '互動物件',
+    items: [
+      { kind: 'chest', icon: '📦', label: '木箱', desc: '可以上鎖，裡面能放鑰匙' },
+      { kind: 'key', icon: '🔑', label: '鑰匙', desc: '撿起來放進背包' },
+      { kind: 'door', icon: '🚪', label: '門', desc: '通往其他房間' },
+      { kind: 'letter', icon: '✉️', label: '信封', desc: '劇情文字，或讀完就通關' },
+      { kind: 'note', icon: '📝', label: '提示紙條', desc: '點了會顯示給玩家的提示' },
+    ],
+  },
+  {
+    group: '線索與擺飾',
+    items: [
+      { kind: 'clue', icon: '🔢', label: '線索文字', desc: '貼在牆、地板、箱子任何表面' },
+      { kind: 'window', icon: '🪟', label: '窗戶', desc: '陽光會從窗戶照進來' },
+      { kind: 'table', icon: '🛋️', label: '邊桌檯燈', desc: '晚上檯燈會亮' },
+      { kind: 'rug', icon: '🟥', label: '地毯', desc: '其他東西可以放在上面' },
+    ],
+  },
+];
+
+export const KIND_LABEL: Record<ObjectKind, string> = {
+  chest: '木箱', key: '鑰匙', door: '門', letter: '信封', note: '提示紙條', window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字',
+};
+export const KIND_ICON: Record<ObjectKind, string> = {
+  chest: '📦', key: '🔑', door: '🚪', letter: '✉️', note: '📝', window: '🪟', table: '🛋️', rug: '🟥', clue: '🔢',
+};
+
+/** 牆面顏色預設（null = 預設的米白灰泥） */
+export const WALL_PRESETS: { name: string; color: Color | null }[] = [
+  { name: '米白', color: null },
+  { name: '灰綠', color: [150, 168, 148] },
+  { name: '霧藍', color: [150, 165, 185] },
+  { name: '鵝黃', color: [220, 200, 150] },
+  { name: '磚紅', color: [170, 110, 90] },
+  { name: '深灰', color: [105, 105, 110] },
+];
+
+/** 護牆板顏色預設（null = 不要護牆板，undefined = 預設深木色） */
+export const WAINSCOT_PRESETS: { name: string; color: Color | null | undefined }[] = [
+  { name: '深木', color: undefined },
+  { name: '胡桃', color: [70, 45, 30] },
+  { name: '淺木', color: [150, 110, 70] },
+  { name: '白漆', color: [215, 210, 200] },
+  { name: '不要', color: null },
+];
+
+export const DEFAULT_WALL: Color = [218, 208, 190];
+export const DEFAULT_WAINSCOT: Color = [92, 58, 34];
+
+/** 建立新物件的預設值（放在房間裡空的地方）；鑰匙會一起建立對應的背包道具 */
+export function createObject(kind: Exclude<ObjectKind, 'clue'>, scene: SceneDef): { object: ObjectDef; item?: ItemDef } {
+  const object: ObjectDef = { id: newId('obj'), kind, name: KIND_LABEL[kind], position: [0, 0, 0], rotationY: 0 };
+  let item: ItemDef | undefined;
+  switch (kind) {
+    case 'chest':
+      Object.assign(object, {
+        inspectable: true, rotationY: -0.3,
+        lock: { type: 'number', digits: 4, answer: '1234', wrongMessage: '密碼不對…' },
+        openMessage: '喀噠！箱子打開了。',
+      });
+      break;
+    case 'key':
+      item = { id: newId('item'), name: object.name, description: '一把黃銅鑰匙。', icon: 'key' };
+      object.gives = item.id;
+      break;
+    case 'door':
+      object.openMessage = '門打開了！';
+      break;
+    case 'letter':
+      object.message = '信裡寫著：「……」';
+      break;
+    case 'note':
+      object.message = '提示：……';
+      break;
+  }
+  object.position = freeSpot(scene, object);
+  return { object, item };
+}
+
+/** 貼在表面上的線索文字；placement 由 3D 畫面點到的表面算出 */
+export interface Placement {
+  parent?: string;
+  part?: string;
+  position: Vec3;
+  normal: Vec3;
+  /** 文字在表面上的旋轉，自動算成從目前的鏡頭看是正的 */
+  rotationY: number;
+}
+
+export function createClue(placement: Placement, text = '1234'): ObjectDef {
+  return {
+    id: newId('obj'), kind: 'clue', name: `線索 ${text}`,
+    ...placement,
+    props: { text, color: 'ink', size: '0.2' },
+  };
+}
+
+export function createScene(index: number): SceneDef {
+  return { id: newId('scene'), name: `房間 ${index}`, time: 'day', room: {}, objects: defaultDecor() };
+}
+
+export const toHex = (c: Color) => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+export const fromHex = (hex: string): Color => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) as Color;

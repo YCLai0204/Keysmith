@@ -2,23 +2,25 @@ import * as THREE from 'three';
 import { brass, chestWoodMaterial, ironMaterial } from '../procedural/materials';
 import { addBox } from '../scene/helpers';
 
-const LID_PIVOT = 'lidPivot';
+export const LID_PIVOT = 'lidPivot';
 const LID_OPEN_ANGLE = -1.25;
 
 /** 箱內托盤表面的高度；放進箱子的物件 y 座標用這個值 */
 export const TRAY_TOP = 0.35;
 
-/** 中空木箱：底板 + 四面箱壁 + 可開啟的箱蓋 + 鐵條 + 黃銅鎖扣；箱底可刻線索 */
-export function buildChest(clue?: string): THREE.Group {
+/** 箱身的寬、高、深（箱口就在這個高度） */
+export const CHEST_W = 0.8, CHEST_H = 0.42, CHEST_D = 0.5;
+
+/** 中空木箱：底板 + 四面箱壁 + 可開啟的箱蓋 + 鐵條 + 黃銅鎖扣（線索文字另外用 clue 物件貼上） */
+export function buildChest(): THREE.Group {
   const g = new THREE.Group();
-  const W = 0.8, H = 0.42, D = 0.5, LH = 0.14, T = 0.03;   // T = 板材厚度
+  const W = CHEST_W, H = CHEST_H, D = CHEST_D, LH = 0.14, T = 0.03;   // T = 板材厚度
   const wood = chestWoodMaterial(3);
   const inner = chestWoodMaterial(4, { base: [70, 42, 24] });
-  const bottomOutside = clue ? chestWoodMaterial(3, { text: clue }) : wood;
   const iron = ironMaterial();
 
   // BoxGeometry 面的順序：+x, -x, +y, -y, +z, -z；朝向箱內的那一面用較深的內側木色
-  addBox(g, [wood, wood, inner, bottomOutside, wood, wood], W - 2 * T, T, D - 2 * T, 0, T / 2, 0);  // 底板
+  addBox(g, [wood, wood, inner, wood, wood, wood], W - 2 * T, T, D - 2 * T, 0, T / 2, 0);  // 底板
   addBox(g, [wood, wood, wood, wood, wood, inner], W, H, T, 0, H / 2, D / 2 - T / 2);                // 前板
   addBox(g, [wood, wood, wood, wood, inner, wood], W, H, T, 0, H / 2, -D / 2 + T / 2);               // 後板
   addBox(g, [inner, wood, wood, wood, wood, wood], T, H, D - 2 * T, -W / 2 + T / 2, H / 2, 0);       // 左板

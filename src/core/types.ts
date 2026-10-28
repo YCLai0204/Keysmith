@@ -8,7 +8,11 @@ export type Color = [r: number, g: number, b: number];
 
 export type TimeKey = 'day' | 'dusk' | 'night';
 
-export type ObjectKind = 'chest' | 'key' | 'door' | 'letter';
+/**
+ * 可互動物件 + 擺飾（窗戶、邊桌、地毯、線索文字）；擺飾也能移動，但玩家點了不會有反應。
+ * letter = 信封（劇情、通關），note = 提示紙條（給玩家的提示）。
+ */
+export type ObjectKind = 'chest' | 'key' | 'door' | 'letter' | 'note' | 'window' | 'table' | 'rug' | 'clue';
 
 export interface NumberLock {
   type: 'number';
@@ -34,11 +38,29 @@ export interface ObjectDef {
   rotationY?: number;
   /** 放在另一個物件裡（例如鑰匙在箱子裡），position 會變成相對於該物件 */
   parent?: string;
-  initialState: string;
+  /** 貼在父物件的會動的部分上（例如箱蓋 lidPivot、門板 doorLeaf），跟著一起動 */
+  part?: string;
+  /** 線索文字貼在表面上時，表面朝外的方向（相對於父物件）；rotationY 則是文字在表面上的旋轉 */
+  normal?: Vec3;
+  /** 一般不用填，會依下面的設定自動決定（有鎖 → locked，否則 open），見 core/compile.ts */
+  initialState?: string;
   /** 點擊後進入 3D 檢視 */
   inspectable?: boolean;
+  /** 數字密碼鎖 */
   lock?: LockDef;
-  /** 物件專屬設定，例如箱底刻的線索文字 */
+  /** 需要先對它使用這個道具才能打開；空字串表示「要鑰匙但還沒選哪一把」 */
+  requires?: string;
+  /** 打開時顯示的訊息 */
+  openMessage?: string;
+  /** 點擊後拿到這個道具，物件本身消失（鑰匙） */
+  gives?: string;
+  /** 打開後點擊，前往這個場景（門） */
+  goto?: string;
+  /** 打開後點擊時顯示的文字（信） */
+  message?: string;
+  /** 點擊後通關，message 當作通關畫面的內容 */
+  ending?: boolean;
+  /** 物件專屬設定，例如線索文字的內容；提示紙條的 mount: 'wall' 代表貼在後牆上 */
   props?: Record<string, string>;
 }
 
@@ -84,7 +106,14 @@ export interface Rule {
 }
 
 export interface Project {
-  meta: { title: string; startScene: string };
+  /** version：資料格式版本，舊版專案讀取時會自動升級（core/migrate.ts） */
+  meta: {
+    title: string;
+    startScene: string;
+    version?: number;
+    /** 編輯器裡按過「知道了」、不再顯示的提醒（提醒的 key） */
+    dismissedIssues?: string[];
+  };
   items: ItemDef[];
   scenes: SceneDef[];
   rules: Rule[];

@@ -1,0 +1,662 @@
+import type { ItemDef, ObjectDef, ObjectKind, Project, SceneDef, Vec3 } from '../core/types';
+import { newId } from '../core/ids';
+import { issueKey, parseProject, validateProject, type Issue } from '../core/validate';
+import { sampleProject } from '../data/sampleProject';
+import { saveProject } from '../data/storage';
+import { h } from '../ui/dom';
+import { toast } from '../ui/overlays';
+import { KIND_ICON, PALETTE, createClue, createObject, createScene, type Placement } from './catalog';
+import { History } from './history';
+import { moveInto, renderObjectInspector, renderSceneInspector, type EditOptions, type EditorContext } from './inspector';
+import { findTraySpot, freeSpotNear, freeTraySpot, isContainable, overlapPairs } from './layout';
+import { Stage } from './stage';
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+/** 全新的空白專案：一個空房間 */
+export function blankProject(): Project {
+  const scene = createScene(1);
+  scene.name = '第一個房間';
+  return { meta: { title: '我的謎題', startScene: scene.id }, items: [], scenes: [scene], rules: [] };
+}
+
+/**
+ * 編輯器：左邊選房間與加入物件，中間 3D 畫面拖曳擺放，右邊設定屬性。
+ * 所有修改都經過 edit()，統一處理復原、自動儲存與畫面更新。
+ */
+export class Editor implements EditorContext {
+  project: Project;
+  private sceneId: string;
+  private selected: string | null = null;
+  private readonly history = new History();
+  private readonly stage: Stage;
+  private saveTimer = 0;
+  private stageTimer = 0;
+  private dragSnapshot = '';
+  private issues: Issue[] = [];
+  /** 「點表面貼上線索」模式 */
+  private placing = false;
+  /** 正在從左側清單拖曳的物件 */
+  private listDrag: string | null = null;
+  /** 左側欄（物件很多時可以捲動） */
+  private leftPanel!: HTMLElement;
+  /** 拖曳到左側欄上下邊緣時自動捲動的速度（px / 每幀），0 = 不捲 */
+  private scrollSpeed = 0;
+  private scrollFrame = 0;
+  /** 拖曳時出現的「拿出來放在地上」區域 */
+  private readonly floorDrop = h('div', { className: 'ed-drop-floor', textContent: '⬇ 拿出來放在地上' });
+
+  private readonly titleInput = h('input', { className: 'ed-title', type: 'text', title: '專案名稱' });
+  private readonly undoBtn = h('button', { className: 'ghost small', textContent: '↶ 復原', title: 'Ctrl+Z' });
+  private readonly redoBtn = h('button', { className: 'ghost small', textContent: '↷ 重做', title: 'Ctrl+Y' });
+  private readonly saveState = h('span', { className: 'ed-save' });
+  private readonly issueBtn = h('button', { className: 'ed-issues-btn' });
+  private readonly issuePanel = h('div', { className: 'ed-issues' });
+  private readonly sceneList = h('div', { className: 'ed-list' });
+  private readonly objectList = h('div', { className: 'ed-list' });
+  private readonly inspector = h('div', { className: 'ed-inspector' });
+  private readonly stageHint = h('div', { className: 'ed-stage-hint' });
+  private readonly focusBar = h('div', { className: 'ed-focus-bar' });
+
+  constructor(root: HTMLElement, project: Project) {
+    this.project = project;
+    this.sceneId = project.meta.startScene;
+    if (!project.scenes.some(s => s.id === this.sceneId)) this.sceneId = project.scenes[0].id;
+
+    const stageEl = h('main', { className: 'ed-stage' }, this.stageHint, this.focusBar);
+    root.append(this.buildTopBar(), this.buildLeft(), stageEl, h('aside', { className: 'ed-right' }, this.inspector), this.issuePanel);
+
+    this.stage = new Stage(stageEl, {
+      onSelect: id => this.select(id),
+      onDragStart: () => { this.dragSnapshot = JSON.stringify(this.project); },
+      onDrag: (id, p) => this.dragTo(id, p),
+      onSurfaceDrag: (id, placement) => this.stickTo(id, placement),
+      onDragEnd: () => this.edit(() => {}, { snapshot: this.dragSnapshot, rebuildInspector: true }),
+      onPlace: placement => this.placeClue(placement),
+    });
+
+    this.bindKeys();
+    this.bindFloorDrop();
+    this.bindAutoScroll();
+    this.renderAll();
+  }
+
+  get scene(): SceneDef {
+    return this.project.scenes.find(s => s.id === this.sceneId)!;
+  }
+
+  // ---------- 修改的統一入口 ----------
+
+  edit(fn: () => void, opts: EditOptions & { snapshot?: string } = {}) {
+    this.history.record(opts.snapshot ?? JSON.stringify(this.project), opts.snapshot ? '' : opts.merge);
+    fn();
+    this.afterChange(opts);
+  }
+
+  private afterChange(opts: EditOptions = {}) {
+    this.scheduleSave();
+    if (opts.deferStage) {
+      clearTimeout(this.stageTimer);
+      this.stageTimer = window.setTimeout(() => this.showStage(), 300);
+    } else {
+      this.showStage();
+    }
+    if (opts.rebuildInspector) this.renderInspector();
+    this.renderLists();
+  }
+
+  private scheduleSave() {
+    this.saveState.textContent = '儲存中…';
+    clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => this.saveNow(), 400);
+  }
+
+  saveNow(): boolean {
+    clearTimeout(this.saveTimer);
+    const ok = saveProject(this.project);
+    this.saveState.textContent = ok ? '✓ 已自動儲存' : '⚠ 無法儲存（瀏覽器不允許）';
+    this.saveState.classList.toggle('warn', !ok);
+    return ok;
+  }
+
+  private undo() { this.restore(this.history.undo(JSON.stringify(this.project))); }
+  private redo() { this.restore(this.history.redo(JSON.stringify(this.project))); }
+
+  private restore(snapshot: string | null) {
+    if (!snapshot) return;
+    this.project = JSON.parse(snapshot) as Project;
+    if (!this.project.scenes.some(s => s.id === this.sceneId)) this.sceneId = this.project.meta.startScene;
+    if (!this.project.scenes.some(s => s.id === this.sceneId)) this.sceneId = this.project.scenes[0].id;
+    if (this.selected && !this.scene.objects.some(o => o.id === this.selected)) this.selected = null;
+    this.stopPlacing();
+    this.scheduleSave();
+    this.renderAll();
+  }
+
+  /** 換一個全新的專案（新專案 / 範例 / 匯入），可以復原 */
+  replaceProject(next: Project) {
+    this.history.record(JSON.stringify(this.project));
+    this.project = next;
+    this.sceneId = next.meta.startScene;
+    if (!next.scenes.some(s => s.id === this.sceneId)) this.sceneId = next.scenes[0].id;
+    this.selected = null;
+    this.stopPlacing();
+    this.stage.focus(null);
+    this.scheduleSave();
+    this.renderAll();
+  }
+
+  // ---------- 選取與操作 ----------
+
+  select(id: string | null) {
+    if (id === this.selected) return;
+    // 特寫中選了別的物件（例如從左側清單）就回到房間
+    const focused = this.stage.focused;
+    if (focused && id && !this.isWithin(id, focused)) this.stage.focus(null);
+    this.selected = id;
+    this.showStage();
+    this.renderInspector();
+    this.renderLists();
+  }
+
+  /** id 是 ancestor 本身，或放在 / 貼在它上面的東西 */
+  private isWithin(id: string, ancestor: string): boolean {
+    for (let o = this.object(id); o; o = o.parent ? this.object(o.parent) : undefined) if (o.id === ancestor) return true;
+    return false;
+  }
+
+  private openScene(id: string) {
+    this.stage.focus(null);
+    this.stopPlacing();
+    if (id === this.sceneId) return this.select(null);
+    this.sceneId = id;
+    this.selected = null;
+    this.renderAll();
+  }
+
+  get focusedId() {
+    return this.stage.focused;
+  }
+
+  focus(id: string | null) {
+    this.stopPlacing();
+    if (id) this.selected = id;
+    this.stage.focus(id);
+    this.renderAll();
+  }
+
+  startPlacing(onObject?: string) {
+    if (onObject) {
+      this.selected = onObject;
+      this.stage.focus(onObject);
+    }
+    this.placing = true;
+    this.stage.setPlacing(true);
+    this.renderAll();
+  }
+
+  private stopPlacing() {
+    if (!this.placing) return;
+    this.placing = false;
+    this.stage.setPlacing(false);
+  }
+
+  /** 貼上新的線索；貼在有密碼鎖的箱子上時，預設文字就是那個密碼 */
+  private placeClue(placement: Placement) {
+    const owner = placement.parent ? this.object(placement.parent) : undefined;
+    const clue = createClue(placement, owner?.lock?.answer ?? '1234');
+    this.stopPlacing();
+    this.edit(() => {
+      this.scene.objects.push(clue);
+      this.selected = clue.id;
+    }, { rebuildInspector: true });
+  }
+
+  /** 線索拖到另一個表面（可能換貼到別的物件上） */
+  private stickTo(id: string, placement: Placement) {
+    const o = this.object(id);
+    if (!o) return;
+    delete o.parent;
+    delete o.part;
+    Object.assign(o, placement);
+    if (!placement.parent) delete o.parent;
+    if (!placement.part) delete o.part;
+    this.showStage();
+  }
+
+  private object(id: string): ObjectDef | undefined {
+    return this.scene.objects.find(o => o.id === id);
+  }
+
+  private dragTo(id: string, p: Vec3) {
+    const o = this.object(id);
+    if (!o) return;
+    o.position = p;
+    this.stage.moveNode(id, p);
+  }
+
+  private addObject(kind: ObjectKind) {
+    if (kind === 'clue') return this.startPlacing();
+    const { object, item } = createObject(kind, this.scene);
+    this.edit(() => {
+      this.scene.objects.push(object);
+      if (item) this.project.items.push(item);
+      this.selected = object.id;
+    }, { rebuildInspector: true });
+  }
+
+  addKeyInto(chestId: string) {
+    const { object, item } = createObject('key', this.scene);
+    this.edit(() => {
+      this.scene.objects.push(object);
+      this.project.items.push(item!);
+      moveInto(this.scene, object, chestId);
+      this.selected = object.id;
+    }, { rebuildInspector: true });
+  }
+
+  /** 在門通往的房間放一扇通回來的門 */
+  addReturnDoor(doorId: string) {
+    const door = this.object(doorId);
+    const target = door?.goto ? this.project.scenes.find(s => s.id === door.goto) : undefined;
+    if (!door || !target) return;
+    const { object } = createObject('door', target);
+    object.goto = this.scene.id;
+    delete object.openMessage;
+    this.edit(() => { target.objects.push(object); }, { rebuildInspector: true });
+    toast(`已在「${target.name}」加了一扇回到「${this.scene.name}」的門`);
+  }
+
+  duplicateObject(id: string) {
+    const src = this.object(id);
+    if (!src) return;
+    const copy = clone(src);
+    copy.id = newId('obj');
+    copy.name = `${src.name} 複本`;
+    let item: ItemDef | undefined;
+    if (src.gives) {
+      item = { ...this.project.items.find(i => i.id === src.gives)!, id: newId('item'), name: copy.name };
+      copy.gives = item.id;
+    }
+    if (copy.kind === 'clue') {
+      copy.position = slideAlongSurface(copy.position, copy.normal ?? [0, 0, 1], Number(copy.props?.size) || 0.1);
+    } else if (copy.parent) {
+      copy.position = freeTraySpot(this.scene, copy);
+    } else {
+      copy.position = freeSpotNear(this.scene, copy, src.position);
+    }
+    this.edit(() => {
+      this.scene.objects.push(copy);
+      if (item) this.project.items.push(item);
+      this.selected = copy.id;
+    }, { rebuildInspector: true });
+  }
+
+  deleteObject(id: string) {
+    const o = this.object(id);
+    if (!o) return;
+    if (this.stage.focused === id) this.stage.focus(null);
+    this.edit(() => {
+      // 箱子裡的東西改放到箱子旁邊的地上；貼在上面的線索一起刪除
+      const children = this.scene.objects.filter(x => x.parent === id);
+      for (const child of children) if (child.kind !== 'clue') moveInto(this.scene, child, undefined);
+      const removed = new Set([id, ...children.filter(c => c.kind === 'clue').map(c => c.id)]);
+      this.scene.objects = this.scene.objects.filter(x => !removed.has(x.id));
+      if (o.gives) this.removeItem(o.gives);
+      // 刪掉箱子裡（或貼在物件上）的東西後，選回它所在的物件，右側面板停在原本的箱子
+      if (this.selected && removed.has(this.selected)) this.selected = o.parent && !removed.has(o.parent) ? o.parent : null;
+    }, { rebuildInspector: true });
+  }
+
+  /** 刪掉道具，並把需要它的鎖改成「還沒選鑰匙」 */
+  private removeItem(itemId: string) {
+    this.project.items = this.project.items.filter(i => i.id !== itemId);
+    for (const s of this.project.scenes) for (const o of s.objects) if (o.requires === itemId) o.requires = '';
+  }
+
+  private addScene() {
+    const scene = createScene(this.project.scenes.length + 1);
+    this.edit(() => {
+      this.project.scenes.push(scene);
+      this.sceneId = scene.id;
+      this.selected = null;
+    }, { rebuildInspector: true });
+  }
+
+  deleteScene(id: string) {
+    const scene = this.project.scenes.find(s => s.id === id);
+    if (!scene || this.project.scenes.length < 2) return;
+    if (!confirm(`確定要刪除「${scene.name}」和裡面的 ${scene.objects.length} 個物件嗎？（可以按復原救回來）`)) return;
+    this.edit(() => {
+      this.project.scenes = this.project.scenes.filter(s => s.id !== id);
+      for (const o of scene.objects) if (o.gives) this.removeItem(o.gives);
+      for (const s of this.project.scenes) for (const o of s.objects) if (o.goto === id) delete o.goto;
+      if (this.project.meta.startScene === id) this.project.meta.startScene = this.project.scenes[0].id;
+      this.sceneId = this.project.scenes[0].id;
+      this.selected = null;
+    }, { rebuildInspector: true });
+  }
+
+  // ---------- 試玩、檔案 ----------
+
+  private playtest() {
+    const errors = this.issues.filter(i => i.level === 'error');
+    if (errors.length && !confirm(`還有 ${errors.length} 個問題會讓遊戲卡住，仍要試玩嗎？\n\n・${errors.map(e => e.text).join('\n・')}`)) return;
+    if (!this.saveNow()) return alert('瀏覽器不允許儲存，無法試玩。請關閉無痕模式後再試一次。');
+    const params = new URLSearchParams(location.search);
+    params.set('play', '');
+    location.search = params.toString();
+  }
+
+  private exportFile() {
+    const data = JSON.stringify({ keysmith: 1, project: this.project }, null, 2);
+    const a = h('a', { href: URL.createObjectURL(new Blob([data], { type: 'application/json' })), download: `${this.project.meta.title || '謎題'}.keysmith.json` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  private importFile() {
+    const input = h('input', { type: 'file', accept: '.json,application/json' });
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      let project: Project | null = null;
+      try { project = parseProject(JSON.parse(await file.text())); } catch { /* 下面統一提示 */ }
+      if (!project || !project.scenes.length) return alert('這個檔案不是鑰匠工坊的專案檔。');
+      this.replaceProject(project);
+      toast(`已匯入「${project.meta.title}」`);
+    };
+    input.click();
+  }
+
+  // ---------- 畫面 ----------
+
+  private buildTopBar() {
+    this.titleInput.oninput = () => this.edit(() => { this.project.meta.title = this.titleInput.value; }, { merge: 'title' });
+    this.undoBtn.onclick = () => this.undo();
+    this.redoBtn.onclick = () => this.redo();
+    this.issueBtn.onclick = () => this.issuePanel.classList.toggle('open');
+
+    const fileBtn = (label: string, title: string, fn: () => void) => h('button', { className: 'ghost small', textContent: label, title, onclick: fn });
+    return h('header', { className: 'ed-top' },
+      h('div', { className: 'ed-brand' }, h('strong', {}, '鑰匠工坊'), h('small', {}, 'KEYSMITH')),
+      this.titleInput,
+      h('div', { className: 'ed-row' }, this.undoBtn, this.redoBtn),
+      this.saveState,
+      h('div', { className: 'ed-spacer' }),
+      this.issueBtn,
+      h('div', { className: 'ed-row' },
+        fileBtn('新專案', '開一個空白的專案', () => confirm('要開始一個全新的空白專案嗎？（目前的內容可以按復原救回來）') && this.replaceProject(blankProject())),
+        fileBtn('載入範例', '載入內建的範例謎題', () => confirm('要載入範例謎題嗎？（目前的內容可以按復原救回來）') && this.replaceProject(clone(sampleProject))),
+        fileBtn('匯入', '從專案檔（.json）開啟', () => this.importFile()),
+        fileBtn('匯出', '把專案存成檔案，可以備份或給別人繼續編輯', () => this.exportFile())),
+      h('button', { className: 'primary', textContent: '▶ 試玩', onclick: () => this.playtest() }),
+    );
+  }
+
+  private buildLeft() {
+    const palettes = PALETTE.flatMap(group => [
+      h('h5', { className: 'ed-group' }, group.group),
+      h('div', { className: 'ed-palette' }, ...group.items.map(p => h('button', {
+        className: 'ed-card', title: p.desc, onclick: () => this.addObject(p.kind),
+      }, h('span', { className: 'ed-card-icon' }, p.icon), h('strong', {}, p.label), h('small', {}, p.desc)))),
+    ]);
+
+    return this.leftPanel = h('aside', { className: 'ed-left' },
+      h('section', { className: 'ed-section' }, h('h4', {}, '房間'), this.sceneList,
+        h('button', { className: 'ghost small wide', textContent: '＋ 新增房間', onclick: () => this.addScene() })),
+      h('section', { className: 'ed-section' }, h('h4', {}, '物件庫'), h('small', { className: 'help' }, '點一下加入目前的房間'), ...palettes),
+      h('section', { className: 'ed-section' }, h('h4', {}, '這個房間的物件'), this.objectList, this.floorDrop,
+        h('small', { className: 'help' }, '可以把鑰匙、信封拖到箱子上，直接放進箱子裡')),
+    );
+  }
+
+  renderAll() {
+    this.showStage();
+    this.renderInspector();
+    this.renderLists();
+  }
+
+  private showStage() {
+    clearTimeout(this.stageTimer);
+    this.stage.show(this.scene, this.selected);
+  }
+
+  private renderInspector() {
+    const o = this.selected ? this.object(this.selected) : undefined;
+    this.inspector.replaceChildren(o ? renderObjectInspector(this, o) : renderSceneInspector(this));
+  }
+
+  /** 左側清單、頂列狀態、問題清單（打字時也會更新，所以不能重畫右側面板） */
+  private renderLists() {
+    const { project, scene } = this;
+    if (document.activeElement !== this.titleInput) this.titleInput.value = project.meta.title;
+    this.undoBtn.disabled = !this.history.canUndo;
+    this.redoBtn.disabled = !this.history.canRedo;
+
+    this.sceneList.replaceChildren(...project.scenes.map(s => h('button', {
+      className: `ed-item${s.id === scene.id ? ' on' : ''}`,
+      onclick: () => this.openScene(s.id),
+    }, h('span', {}, s.id === project.meta.startScene ? '★' : '🏠'), h('span', { className: 'grow' }, s.name || '（未命名）'),
+    h('small', {}, `${s.objects.length}`))));
+
+    const roots = scene.objects.filter(o => !o.parent);
+    const row = (o: ObjectDef, depth: number): HTMLElement[] => [
+      this.listRow(o, depth),
+      ...scene.objects.filter(c => c.parent === o.id).flatMap(c => row(c, depth + 1)),
+    ];
+    this.objectList.replaceChildren(...(roots.length
+      ? roots.flatMap(o => row(o, 0))
+      : [h('p', { className: 'help' }, '還沒有物件，從上面的物件庫加入')]));
+
+    const focused = this.stage.focused ? this.object(this.stage.focused) : undefined;
+    this.stageHint.textContent = this.placing
+      ? '點一下要貼線索的地方（牆、地板、箱子的任何一面…）｜Esc 取消'
+      : focused
+        ? '拖曳旋轉、滾輪縮放｜按住線索或鑰匙可以拖曳｜Esc 回到房間'
+        : roots.length
+          ? (this.selected ? '拖曳移動｜Delete 刪除｜Ctrl+D 複製｜Esc 取消選取' : '點選物件來設定或拖曳移動｜Ctrl+Z 復原')
+          : '從左邊的物件庫加入物件';
+    this.stageHint.classList.toggle('placing', this.placing);
+    this.focusBar.replaceChildren(...(focused ? [
+      h('button', { className: 'ghost small', textContent: '← 回到房間', onclick: () => this.focus(null) }),
+      h('span', {}, `${KIND_ICON[focused.kind]} ${focused.name} 特寫`),
+      h('button', { className: 'ghost small', textContent: '＋ 貼線索', onclick: () => this.startPlacing() }),
+    ] : []));
+
+    this.renderIssues();
+  }
+
+  // ---------- 左側清單拖放：把東西放進箱子 / 拿出來 ----------
+
+  private listRow(o: ObjectDef, depth: number): HTMLElement {
+    const el = h('button', {
+      className: `ed-item${o.id === this.selected ? ' on' : ''}${depth ? ' child' : ''}`,
+      onclick: () => this.select(o.id),
+    }, h('span', {}, KIND_ICON[o.kind]), h('span', { className: 'grow' }, o.name || '（未命名）'), h('em', { className: 'ed-drop-label' }));
+    el.dataset.id = o.id;
+
+    if (isContainable(o.kind)) {
+      el.draggable = true;
+      el.ondragstart = e => {
+        this.listDrag = o.id;
+        e.dataTransfer?.setData('text/plain', o.id);
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+        el.classList.add('dragging');
+        this.floorDrop.classList.toggle('show', !!o.parent);
+      };
+      el.ondragend = () => this.endListDrag();
+    }
+
+    // 只有真的放得進去（種類可以、托盤還有空位）才接受，並顯示預覽
+    el.ondragover = e => {
+      const item = this.listDrag ? this.object(this.listDrag) : undefined;
+      if (!item || !findTraySpot(this.scene, item, o.id) || item.parent === o.id) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      this.previewDrop(el, o, item);
+    };
+    el.ondragleave = e => {
+      if (!el.contains(e.relatedTarget as Node | null)) this.clearDropPreview();
+    };
+    el.ondrop = e => {
+      e.preventDefault();
+      this.dropInto(o.id);
+    };
+    return el;
+  }
+
+  private previewDrop(row: HTMLElement, target: ObjectDef, item: ObjectDef) {
+    if (row.classList.contains('drop-ok')) return;
+    this.clearDropPreview();
+    row.classList.add('drop-ok');
+    row.querySelector('.ed-drop-label')!.textContent = '放進去';
+    this.stage.setDropTarget(target.id);
+    this.stageHint.textContent = `放開就會把「${item.name}」放進「${target.name}」`;
+  }
+
+  private clearDropPreview() {
+    for (const r of this.objectList.querySelectorAll('.drop-ok')) {
+      r.classList.remove('drop-ok');
+      r.querySelector('.ed-drop-label')!.textContent = '';
+    }
+    this.floorDrop.classList.remove('over');
+    this.stage.setDropTarget(null);
+  }
+
+  /**
+   * 從清單拖曳時，滑鼠靠近左側欄的上緣 / 下緣就自動往上 / 往下捲，
+   * 越靠近邊緣捲得越快；物件很多、清單很長時才拖得到下面（或上面）的箱子。
+   */
+  private bindAutoScroll() {
+    const EDGE = 70, MAX = 22;
+    const loop = () => {
+      if (!this.scrollSpeed || !this.listDrag) { this.scrollFrame = 0; return; }
+      this.leftPanel.scrollTop += this.scrollSpeed;
+      this.scrollFrame = requestAnimationFrame(loop);
+    };
+    document.addEventListener('dragover', e => {
+      if (!this.listDrag) return;
+      const r = this.leftPanel.getBoundingClientRect();
+      const inColumn = e.clientX >= r.left && e.clientX <= r.right + 40;   // 拖到中間的 3D 畫面上時不捲
+      const ratio = !inColumn ? 0 : e.clientY < r.top + EDGE ? -(r.top + EDGE - e.clientY) / EDGE
+        : e.clientY > r.bottom - EDGE ? (e.clientY - (r.bottom - EDGE)) / EDGE
+          : 0;
+      this.scrollSpeed = Math.round(Math.max(-1.5, Math.min(1.5, ratio)) * MAX / 1.5);
+      if (this.scrollSpeed && !this.scrollFrame) this.scrollFrame = requestAnimationFrame(loop);
+    });
+  }
+
+  private endListDrag() {
+    this.scrollSpeed = 0;
+    this.listDrag = null;
+    this.clearDropPreview();
+    this.floorDrop.classList.remove('show');
+    this.renderLists();
+  }
+
+  /** 放進 containerId 裡；null = 拿出來放在地上 */
+  private dropInto(containerId: string | null) {
+    const item = this.listDrag ? this.object(this.listDrag) : undefined;
+    this.endListDrag();
+    if (!item) return;
+    const target = containerId ? this.object(containerId) : undefined;
+    if (containerId && !findTraySpot(this.scene, item, containerId)) return;
+    if (!containerId && !item.parent) return;
+    this.edit(() => {
+      moveInto(this.scene, item, containerId ?? undefined);
+      this.selected = item.id;
+    }, { rebuildInspector: true });
+    toast(target ? `已把「${item.name}」放進「${target.name}」` : `已把「${item.name}」拿出來放在地上`);
+  }
+
+  private bindFloorDrop() {
+    const zone = this.floorDrop;
+    zone.ondragover = e => {
+      const item = this.listDrag ? this.object(this.listDrag) : undefined;
+      if (!item?.parent) return;
+      e.preventDefault();
+      zone.classList.add('over');
+      this.stageHint.textContent = `放開就會把「${item.name}」拿出來放在地上`;
+    };
+    zone.ondragleave = () => zone.classList.remove('over');
+    zone.ondrop = e => {
+      e.preventDefault();
+      this.dropInto(null);
+    };
+  }
+
+  /** 謎題檢查 + 物件重疊提醒；按過「知道了」的提醒不顯示（會卡關的問題不能關掉） */
+  private renderIssues() {
+    const all = [...validateProject(this.project), ...this.overlapIssues()];
+    const dismissed = new Set(this.project.meta.dismissedIssues ?? []);
+    this.issues = all.filter(i => i.level === 'error' || !dismissed.has(issueKey(i)));
+    const hidden = all.length - this.issues.length;
+    const errors = this.issues.filter(i => i.level === 'error').length;
+    const warnings = this.issues.length - errors;
+    this.issueBtn.className = `ed-issues-btn ${errors ? 'error' : warnings ? 'warning' : 'ok'}`;
+    this.issueBtn.textContent = errors ? `⛔ ${errors} 個問題` : warnings ? `⚠ ${warnings} 個提醒` : '✓ 可以試玩';
+    if (!this.issues.length && !hidden) this.issuePanel.classList.remove('open');
+
+    this.issuePanel.replaceChildren(h('div', {},
+      h('h4', {}, '檢查結果'),
+      ...this.issues.map(i => h('div', { className: `ed-issue ${i.level}` },
+        h('button', {
+          className: 'ed-issue-text',
+          onclick: () => {
+            if (i.scene) this.openScene(i.scene);
+            if (i.object) this.select(i.object);
+          },
+        }, h('span', {}, i.level === 'error' ? '⛔' : '⚠'), h('span', {}, i.text)),
+        i.level === 'warning' && h('button', {
+          className: 'ed-issue-dismiss', textContent: '知道了', title: '不再顯示這個提醒',
+          onclick: () => this.edit(() => {
+            this.project.meta.dismissedIssues = [...(this.project.meta.dismissedIssues ?? []), issueKey(i)];
+          }),
+        }))),
+      !this.issues.length && h('p', { className: 'help' }, '沒有需要處理的問題。'),
+      hidden > 0 && h('button', {
+        className: 'ed-issue-restore', textContent: `已關閉 ${hidden} 個提醒，全部重新顯示`,
+        onclick: () => this.edit(() => { delete this.project.meta.dismissedIssues; }),
+      })));
+  }
+
+  /** 每個房間裡疊在一起的物件 */
+  private overlapIssues(): Issue[] {
+    return this.project.scenes.flatMap(s => overlapPairs(s).map(([a, b]): Issue => ({
+      level: 'warning',
+      text: `「${a.name}」和「${b.name}」疊在一起了（${s.name}）`,
+      scene: s.id,
+      object: a.id,
+      key: `overlap:${[a.id, b.id].sort().join(':')}`,
+    })));
+  }
+
+  private bindKeys() {
+    addEventListener('keydown', e => {
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo(); }
+      else if (ctrl && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); this.redo(); }
+      else if (ctrl && e.key.toLowerCase() === 'd' && this.selected) { e.preventDefault(); this.duplicateObject(this.selected); }
+      else if (typing) return;
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selected) this.deleteObject(this.selected);
+      else if (e.key === 'Escape') {
+        if (this.placing) { this.stopPlacing(); this.renderLists(); }
+        else if (this.stage.focused) this.focus(null);
+        else this.select(null);
+      }
+    });
+  }
+}
+
+/** 複製線索時，沿著它貼著的表面往旁邊挪一點 */
+function slideAlongSurface(p: Vec3, normal: Vec3, size: number): Vec3 {
+  const [nx, ny, nz] = normal;
+  // 表面上的一個方向：地板 / 天花板用 x 軸，牆面用水平方向
+  let [tx, ty, tz] = Math.abs(ny) > 0.9 ? [1, 0, 0] : [nz, 0, -nx];
+  const len = Math.hypot(tx, ty, tz) || 1;
+  tx /= len; ty /= len; tz /= len;
+  const d = size * 1.5;
+  return [p[0] + tx * d, p[1] + ty * d, p[2] + tz * d];
+}

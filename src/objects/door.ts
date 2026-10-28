@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { brass, paintedWhite, panelWoodMaterial } from '../procedural/materials';
 import { addBox } from '../scene/helpers';
 
-const LEAF = 'doorLeaf';
+export const DOOR_LEAF = 'doorLeaf';
 const OPEN_ANGLE = -1.3;
-const W = 0.95, H = 2.1, T = 0.05;
+export const DOOR_W = 0.95, DOOR_H = 2.1;
+const W = DOOR_W, H = DOOR_H, T = 0.05;
 
 /** 門：門框 + 以左側鉸鏈旋轉的門板；門後是暗色通道。門面朝 +z */
 export function buildDoor(): THREE.Group {
@@ -19,7 +20,7 @@ export function buildDoor(): THREE.Group {
   addBox(g, paintedWhite, W + 0.14, 0.07, 0.08, 0, H + 0.065, 0);
 
   const hinge = new THREE.Group();
-  hinge.name = LEAF;
+  hinge.name = DOOR_LEAF;
   hinge.position.set(-W / 2, 0, 0);
   g.add(hinge);
   addBox(hinge, panelWoodMaterial(8, [105, 64, 36], 2, true), W, H, T, W / 2, H / 2, 0);
@@ -34,7 +35,7 @@ export function buildDoor(): THREE.Group {
 
 /** 每一幀呼叫，讓門板平滑地開 / 關；回傳這一幀是否還在動 */
 export function animateDoor(door: THREE.Object3D, open: boolean): boolean {
-  const leaf = door.getObjectByName(LEAF);
+  const leaf = door.getObjectByName(DOOR_LEAF);
   if (!leaf) return false;
   const d = (open ? OPEN_ANGLE : 0) - leaf.rotation.y;
   if (Math.abs(d) < 1e-4) return false;

@@ -31,7 +31,13 @@ export class Panel {
 
     document.querySelectorAll<HTMLButtonElement>('[data-q]').forEach(b => {
       b.classList.toggle('on', (b.dataset.q === 'low') === low);
-      b.onclick = () => { location.search = b.dataset.q === 'low' ? '?q=low' : ''; };
+      b.onclick = () => {
+        // 保留其他網址參數（例如試玩模式的 ?play）
+        const params = new URLSearchParams(location.search);
+        if (b.dataset.q === 'low') params.set('q', 'low');
+        else params.delete('q');
+        location.search = params.toString();
+      };
     });
 
     const bright = $<HTMLInputElement>('bright'), brightVal = $('brightVal');

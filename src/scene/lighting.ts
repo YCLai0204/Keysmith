@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import type { TimeKey } from '../core/types';
 import type { Room } from './room';
 
@@ -27,7 +28,7 @@ export const TIMES: Record<TimeKey, TimePreset> = {
   },
 };
 
-/** 套用時間設定，回傳該時段的基準曝光值 */
+/** 套用時間設定，回傳該時段的基準曝光值；房間裡的物件（檯燈）有增減時要重新呼叫 */
 export function applyTime(room: Room, key: TimeKey): number {
   const t = TIMES[key];
 
@@ -43,8 +44,11 @@ export function applyTime(room: Room, key: TimeKey): number {
   room.sun.intensity = t.sunIntensity;
   room.sun.position.set(...t.sunPos);
   room.hemi.intensity = t.hemi;
-  room.lampLight.intensity = t.lamp;
-  room.lampShade.emissiveIntensity = t.lamp ? 0.8 : 0;
+  // 檯燈是可移動的物件，可能有好幾盞：找出房間裡所有標記為 lamp 的燈泡與燈罩
+  room.root.traverse(n => {
+    if (n.userData.lamp === 'light') (n as THREE.PointLight).intensity = t.lamp;
+    if (n.userData.lamp === 'shade') ((n as THREE.Mesh).material as THREE.MeshStandardMaterial).emissiveIntensity = t.lamp ? 0.8 : 0;
+  });
   room.ceilLight.intensity = t.ceil;
   room.ceilFixture.emissiveIntensity = t.ceil ? 1.2 : 0;
 

@@ -20,6 +20,11 @@
     </div>
   </div>
 
+  <!-- 編輯器（?play 以外的網址），內容由 src/editor/ 產生 -->
+  <div id="editor"></div>
+
+  <!-- 遊玩畫面（網址加上 ?play） -->
+  <div id="playUI">
   <!-- 左上：場景名稱 / 3D 檢視時的返回鍵 -->
   <header id="topbar">
     <div class="chip main-only">
@@ -30,6 +35,7 @@
       <button id="btnBack" class="ghost">← 返回</button>
       <strong id="inspectName"></strong>
     </div>
+    <button id="btnEdit" class="ghost edit-back main-only" hidden>✎ 回到編輯</button>
   </header>
 
   <!-- 右上：顯示設定 -->
@@ -52,7 +58,6 @@
     <small id="perf"></small>
   </aside>
 
-  <div id="toast"></div>
   <button id="btnUnlock" class="primary inspect-only">🔒 輸入密碼</button>
   <div id="hint"></div>
   <div id="inventory"></div>
@@ -88,6 +93,10 @@
       <button class="primary">再玩一次</button>
     </div>
   </div>
+  </div>
+
+  <!-- 編輯器與遊玩畫面共用的訊息 -->
+  <div id="toast"></div>
 
   <script type="module" src="/src/main.ts"></script>
 </body>

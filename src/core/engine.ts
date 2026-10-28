@@ -1,5 +1,6 @@
+import { compileRules, initialStateOf } from './compile';
 import { checkAnswer } from './locks';
-import type { Action, Condition, ItemDef, ObjectDef, Project, Trigger } from './types';
+import type { Action, Condition, ItemDef, ObjectDef, Project, Rule, Trigger } from './types';
 
 /** 引擎通知畫面的事件 */
 export type GameEvent =
@@ -20,15 +21,19 @@ export class GameEngine {
   private readonly solved = new Set<string>();
   private readonly objects = new Map<string, ObjectDef>();
   private readonly listeners = new Set<(e: GameEvent) => void>();
+  /** 物件設定自動產生的規則 + 使用者自訂的規則 */
+  private readonly rules: Rule[];
 
   constructor(readonly project: Project) {
-    this.scene = project.meta.startScene;
+    const start = project.meta.startScene;
+    this.scene = project.scenes.some(s => s.id === start) ? start : project.scenes[0]?.id ?? '';
     for (const s of project.scenes) {
       for (const o of s.objects) {
         this.objects.set(o.id, o);
-        this.states.set(o.id, o.initialState);
+        this.states.set(o.id, initialStateOf(o));
       }
     }
+    this.rules = [...compileRules(project), ...project.rules];
   }
 
   on(fn: (e: GameEvent) => void): () => void {
@@ -55,7 +60,7 @@ export class GameEngine {
   /** 觸發事件；回傳是否有任何規則被執行 */
   trigger(t: Trigger): boolean {
     // 先找出全部符合的規則再執行，避免前一條規則改了狀態影響後一條的判斷
-    const matched = this.project.rules.filter(r => matches(r.when, t) && (r.if ?? []).every(c => this.check(c)));
+    const matched = this.rules.filter(r => matches(r.when, t) && (r.if ?? []).every(c => this.check(c)));
     for (const rule of matched) for (const a of rule.then) this.run(a);
     return matched.length > 0;
   }
@@ -96,6 +101,11 @@ export class GameEngine {
         this.emit({ type: 'message', text: a.text });
         break;
       case 'scene.goto':
+        // 資料有誤（房間被刪除）時不要讓遊戲壞掉
+        if (!this.project.scenes.some(s => s.id === a.scene)) {
+          this.emit({ type: 'message', text: '這扇門後面什麼都沒有…' });
+          break;
+        }
         this.scene = a.scene;
         this.emit({ type: 'scene', scene: a.scene });
         break;

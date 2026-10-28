@@ -3,7 +3,7 @@ import { DEFAULT_BRIGHTNESS, LOW, TEX } from '../config';
 import { GameEngine, type GameEvent } from '../core/engine';
 import type { ItemDef, Project, SceneDef, TimeKey } from '../core/types';
 import { InspectView } from '../inspect3d/inspectView';
-import { buildObject, findObjectId, isVisible, syncObjects } from '../objects/registry';
+import { attachTarget, buildObject, findObjectId, isDecor, isVisible, syncObjects } from '../objects/registry';
 import { applyMetalEnvironment, createMetalEnvironment } from '../scene/environment';
 import { applyTime } from '../scene/lighting';
 import { buildRoom, type Room } from '../scene/room';
@@ -108,9 +108,10 @@ export class Player {
     for (const o of def.objects) {
       const node = nodes.get(o.id)!;
       const parent = o.parent ? nodes.get(o.parent) : undefined;
-      if (parent) parent.add(node);
+      if (parent) attachTarget(parent, o).add(node);
       else { view.scene.add(node); roots.push(node); }
     }
+    room.setWindows(def.objects.filter(o => o.kind === 'window' && !o.parent).map(o => ({ x: o.position[0], y: o.position[1] })));
     return { def, view, room, nodes, roots };
   }
 
@@ -270,8 +271,16 @@ export class Player {
     const targets = this.inspected ? [this.inspected.node] : this.active.roots;
     this.ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1);
     this.raycaster.setFromCamera(this.ndc, camera);
-    const hit = this.raycaster.intersectObjects(targets, true).find(h => isVisible(h.object));
-    return hit ? findObjectId(hit.object) : null;
+    // 擺飾（窗戶、邊桌、線索文字…）不能互動：點到它們時穿過去，看後面（或底下）是什麼
+    for (const h of this.raycaster.intersectObjects(targets, true)) {
+      if (!isVisible(h.object) || !(h.object as THREE.Mesh).isMesh) continue;
+      const id = findObjectId(h.object, true);
+      const def = id ? this.engine.object(id) : undefined;
+      if (def && isDecor(def.kind)) continue;
+      if (!id && findObjectId(h.object)) continue;   // 點到房間裡的擺飾本身
+      return id;
+    }
+    return null;
   }
 
   private onObjectClicked(id: string) {
@@ -288,6 +297,10 @@ export class Player {
     if (this.engine.trigger({ event: 'object.clicked', target: id })) return;
     if (!this.inspected && def.inspectable) this.enterInspect(id);
     else if (def.lock && !this.engine.isSolved(id)) this.openLock(id);
+    else if (def.requires != null && this.engine.stateOf(id) === 'locked') {
+      const item = def.requires ? this.engine.item(def.requires) : undefined;
+      toast(item ? `鎖住了，需要「${item.name}」。` : '鎖住了。');
+    }
   }
 
   private onGameEvent(e: GameEvent) {

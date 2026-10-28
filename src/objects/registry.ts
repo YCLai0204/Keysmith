@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import type { ObjectDef, ObjectKind } from '../core/types';
-import { animateLid, buildChest } from './chest';
-import { animateDoor, buildDoor } from './door';
+import { LID_PIVOT, animateLid, buildChest } from './chest';
+import { buildClue, orientOnSurface } from './clue';
+import { DOOR_LEAF, animateDoor, buildDoor } from './door';
 import { buildKey } from './key';
 import { buildLetter } from './letter';
+import { buildNote } from './note';
+import { buildRug } from './rug';
+import { buildTable } from './table';
+import { buildWindow } from './window';
 
 /** 每種物件：怎麼建立 3D 模型、狀態改變時畫面怎麼變（update 回傳畫面是否有變化） */
 interface ObjectBehavior {
@@ -12,7 +17,7 @@ interface ObjectBehavior {
 }
 
 const behaviors: Record<ObjectKind, ObjectBehavior> = {
-  chest: { build: d => buildChest(d.props?.clue), update: (n, s) => animateLid(n, s === 'open') },
+  chest: { build: buildChest, update: (n, s) => animateLid(n, s === 'open') },
   key: {
     build: buildKey,
     update: (n, s) => {
@@ -24,15 +29,43 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
   },
   door: { build: buildDoor, update: (n, s) => animateDoor(n, s === 'open') },
   letter: { build: buildLetter },
+  note: { build: buildNote },
+  window: { build: buildWindow },
+  table: { build: buildTable },
+  rug: { build: buildRug },
+  clue: { build: buildClue },
 };
+
+/** 擺飾：可以移動，但玩家點了沒有反應，點擊判定也會穿過它們（例如點到箱子上的線索文字＝點箱子） */
+const DECOR = new Set<ObjectKind>(['window', 'table', 'rug', 'clue']);
+export const isDecor = (kind: ObjectKind) => DECOR.has(kind);
+
+/** 物件上會動的部分；貼在上面的線索會跟著一起動 */
+export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF];
 
 /** 依資料建立物件的 3D 模型，並標記 objectId 供點擊判斷 */
 export function buildObject(def: ObjectDef): THREE.Object3D {
   const node = behaviors[def.kind].build(def);
   node.userData = { objectId: def.id, kind: def.kind };
-  node.position.set(...def.position);
-  node.rotation.y = def.rotationY ?? 0;
+  applyTransform(node, def);
   return node;
+}
+
+/** 套用位置與方向；線索文字依表面方向貼合，其他物件只繞垂直軸旋轉 */
+export function applyTransform(node: THREE.Object3D, def: ObjectDef) {
+  node.position.set(...def.position);
+  if (def.kind === 'clue') orientOnSurface(node, def.normal ?? [0, 0, 1], def.rotationY ?? 0);
+  // 貼在牆上的紙條：先往前翻 90° 讓紙面朝向房間（問號朝上），rotationY 變成在牆面上的旋轉
+  else if (isWallMounted(def)) node.rotation.set(Math.PI / 2, def.rotationY ?? 0, 0);
+  else node.rotation.set(0, def.rotationY ?? 0, 0);
+}
+
+/** 提示紙條可以貼在後牆上（放在箱子裡時不算） */
+export const isWallMounted = (def: ObjectDef) => def.kind === 'note' && def.props?.mount === 'wall' && !def.parent;
+
+/** 物件要加到父物件的哪個部分（箱蓋、門板或整個物件） */
+export function attachTarget(parent: THREE.Object3D, def: ObjectDef): THREE.Object3D {
+  return (def.part && parent.getObjectByName(def.part)) || parent;
 }
 
 /** 每一幀把遊戲狀態套到 3D 模型上（含子物件、3D 檢視中的複製品）；回傳是否有任何變化 */
@@ -45,10 +78,11 @@ export function syncObjects(root: THREE.Object3D, stateOf: (id: string) => strin
   return changed;
 }
 
-/** 從被點到的網格往上找，回傳所屬物件的 id */
-export function findObjectId(obj: THREE.Object3D | null): string | null {
+/** 從被點到的網格往上找，回傳所屬物件的 id；skipDecor 時跳過擺飾，找它所在的物件 */
+export function findObjectId(obj: THREE.Object3D | null, skipDecor = false): string | null {
   for (let n = obj; n; n = n.parent) {
-    if (typeof n.userData.objectId === 'string') return n.userData.objectId;
+    const { objectId, kind } = n.userData as { objectId?: string; kind?: ObjectKind };
+    if (typeof objectId === 'string' && !(skipDecor && kind && isDecor(kind))) return objectId;
   }
   return null;
 }

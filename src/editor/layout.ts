@@ -1,0 +1,220 @@
+import type { ObjectDef, ObjectKind, SceneDef, Vec3 } from '../core/types';
+import { TRAY_TOP } from '../objects/chest';
+import { isWallMounted } from '../objects/registry';
+import { BACK_Z, ROOM_D, ROOM_W } from '../scene/room';
+
+/**
+ * 物件擺放規則：每個物件佔一個「碰撞箱」（跟著物件旋轉的長方體），
+ * 同一層（地板 / 後牆 / 某個箱子的托盤）的碰撞箱不能重疊；位置也限制在房間範圍內。
+ * 編輯器選取時畫出的黃色外框就是這個碰撞箱，看到的就是實際判定的範圍。
+ */
+
+/** 物件在哪一層互相碰撞：地板、後牆、某個箱子的托盤；null = 不參與碰撞（地毯、線索文字） */
+type Layer = 'floor' | 'wall' | `tray:${string}`;
+
+/** 碰撞箱（物件自己的座標，沒有旋轉時）：size = 寬、高、深，center = 中心相對物件原點的位置 */
+export interface Footprint { size: Vec3; center: Vec3 }
+
+/** 依照各物件 3D 模型的實際尺寸（見 src/objects/） */
+export const FOOTPRINT: Partial<Record<ObjectKind, Footprint>> = {
+  chest: { size: [0.845, 0.565, 0.56], center: [0, 0.28, 0] },       // 箱身 + 鐵條 + 箱蓋（關著時）
+  key: { size: [0.24, 0.02, 0.08], center: [-0.004, 0, 0] },
+  letter: { size: [0.42, 0.012, 0.28], center: [0, 0.006, 0] },
+  note: { size: [0.2, 0.006, 0.2], center: [0, 0.003, 0] },
+  table: { size: [0.7, 1.23, 0.5], center: [0, 0.615, 0] },         // 桌面 + 檯燈
+  rug: { size: [3, 0.01, 2], center: [0, 0, 0] },
+  door: { size: [1.09, 2.2, 0.1], center: [0, 1.1, 0] },
+  window: { size: [1.7, 1.4, 0.25], center: [0, -0.015, 0.065] },    // 含下方窗台
+};
+
+/** 箱子內部托盤的半寬 / 半深 */
+const TRAY = { hx: 0.37, hz: 0.22 };
+/** 地板上物件中心最遠可以到哪（太前面會跑出鏡頭） */
+const FRONT_Z = 1.3;
+/** 後牆的護牆板有厚度，地上的東西不能塞進去 */
+const BACK_LIMIT = BACK_Z + 0.06;
+const WINDOW_Y = { min: 1.65, max: 2.2 };
+const GAP = 0.01;
+
+export const isWallKind = (kind: ObjectKind) => kind === 'door' || kind === 'window';
+/** 這個物件現在在後牆上（門、窗，或貼在牆上的提示紙條） */
+export const isOnWall = (def: ObjectDef) => (isWallKind(def.kind) && !def.parent) || isWallMounted(def);
+/** 牆上紙條的高度範圍（中心點），以及護牆板的高度（紙條在這以下要貼在護牆板前面） */
+const NOTE_Y = { min: 0.35, max: 2.7 };
+const WAINSCOT_TOP = 0.97;
+export const WALL_Z = BACK_Z;
+/** 門的位置固定貼在牆前一點（門框有厚度） */
+export const DOOR_Z = BACK_Z + 0.1;
+
+/** 平面上的長方形（會旋轉）：中心、兩個方向的半長、旋轉角度 */
+interface Box2 { cx: number; cy: number; hx: number; hy: number; rot: number }
+
+function layerOf(def: ObjectDef): Layer | null {
+  if (def.kind === 'clue' || def.kind === 'rug') return null;
+  if (def.parent) return `tray:${def.parent}`;
+  return isOnWall(def) ? 'wall' : 'floor';
+}
+
+/** 牆上的紙條在牆面上佔 20×20 公分，中心就是物件位置 */
+const WALL_NOTE: Footprint = { size: [0.2, 0.2, 0.01], center: [0, 0, 0] };
+const footprintOf = (def: ObjectDef): Footprint =>
+  (isWallMounted(def) ? WALL_NOTE : FOOTPRINT[def.kind]) ?? { size: [0.2, 0.2, 0.2], center: [0, 0.1, 0] };
+
+/** 碰撞用的長方形：地上的東西看俯視（x, z，會旋轉），牆上的東西看正面（x, y） */
+function boxOf(def: ObjectDef, p: Vec3, rot = def.rotationY ?? 0): Box2 {
+  const { size, center } = footprintOf(def);
+  if (isOnWall(def)) {
+    return { cx: p[0] + center[0], cy: p[1] + center[1], hx: size[0] / 2, hy: size[1] / 2, rot: 0 };
+  }
+  // three.js 繞 y 軸轉 rot：物件的 x 方向變成 (cos, -sin)（俯視的 x, z）
+  const c = Math.cos(rot), s = Math.sin(rot);
+  return { cx: p[0] + center[0] * c + center[2] * s, cy: p[2] - center[0] * s + center[2] * c, hx: size[0] / 2, hy: size[2] / 2, rot };
+}
+
+/** 兩個會旋轉的長方形是否重疊（分離軸判定：在任一邊的方向上投影分得開就沒重疊） */
+function overlaps(a: Box2, b: Box2, gap = GAP): boolean {
+  const axes = (r: number): [number, number][] => [[Math.cos(r), -Math.sin(r)], [Math.sin(r), Math.cos(r)]];
+  const radius = (box: Box2, [ax, ay]: [number, number]) => {
+    const [[ux, uy], [vx, vy]] = axes(box.rot);
+    return box.hx * Math.abs(ux * ax + uy * ay) + box.hy * Math.abs(vx * ax + vy * ay);
+  };
+  const dx = b.cx - a.cx, dy = b.cy - a.cy;
+  return [...axes(a.rot), ...axes(b.rot)].every(axis =>
+    Math.abs(dx * axis[0] + dy * axis[1]) < radius(a, axis) + radius(b, axis) + gap);
+}
+
+/** 旋轉後在 x、z 方向各佔多寬（只用來限制不要超出房間） */
+function halfExtents(def: ObjectDef, rot = def.rotationY ?? 0): [number, number] {
+  const b = boxOf(def, [0, 0, 0], rot);
+  const c = Math.abs(Math.cos(rot)), s = Math.abs(Math.sin(rot));
+  return [Math.abs(b.cx) + c * b.hx + s * b.hy, Math.abs(b.cy) + s * b.hx + c * b.hy];
+}
+
+/** 把位置限制在可以放的範圍內 */
+export function clampPosition(def: ObjectDef, p: Vec3, rot = def.rotationY ?? 0): Vec3 {
+  const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+  if (def.kind === 'clue') return p;
+  if (def.parent) {
+    const [hx, hz] = halfExtents(def, rot);
+    return [clamp(p[0], -TRAY.hx + hx, TRAY.hx - hx), TRAY_TOP + 0.01, clamp(p[2], -TRAY.hz + hz, TRAY.hz - hz)];
+  }
+  if (isOnWall(def)) {
+    const hx = footprintOf(def).size[0] / 2;
+    const x = clamp(p[0], -ROOM_W / 2 + hx + 0.05, ROOM_W / 2 - hx - 0.05);
+    if (def.kind === 'door') return [x, 0, DOOR_Z];
+    if (def.kind === 'window') return [x, clamp(p[1], WINDOW_Y.min, WINDOW_Y.max), WALL_Z];
+    // 紙條：碰到護牆板的高度就貼在護牆板前面，不會陷進木板裡
+    const y = clamp(p[1], NOTE_Y.min, NOTE_Y.max);
+    return [x, y, WALL_Z + (y - WALL_NOTE.size[1] / 2 < WAINSCOT_TOP ? 0.046 : 0.004)];
+  }
+  const [hx, hz] = def.kind === 'rug' ? [0.5, 0.5] : halfExtents(def, rot);
+  return [
+    clamp(p[0], -ROOM_W / 2 + hx + 0.03, ROOM_W / 2 - hx - 0.03),
+    p[1],
+    clamp(p[2], Math.max(BACK_LIMIT + hz, -ROOM_D / 2), FRONT_Z),
+  ];
+}
+
+/** 放在這個位置（和方向）會不會和同一層的其他物件重疊 */
+export function fits(scene: SceneDef, def: ObjectDef, p: Vec3, rot = def.rotationY ?? 0): boolean {
+  const layer = layerOf(def);
+  if (!layer) return true;
+  const me = boxOf(def, p, rot);
+  return scene.objects.every(o => o.id === def.id || layerOf(o) !== layer || !overlaps(me, boxOf(o, o.position)));
+}
+
+/** 提醒用：真的疊進去 1 公分以上才算，剛好貼在一起不算 */
+const OVERLAP_DEPTH = -0.01;
+
+/** 和 def 疊在一起的物件 */
+export function overlapping(scene: SceneDef, def: ObjectDef): ObjectDef[] {
+  const layer = layerOf(def);
+  if (!layer) return [];
+  const me = boxOf(def, def.position);
+  return scene.objects.filter(o => o.id !== def.id && layerOf(o) === layer && overlaps(me, boxOf(o, o.position), OVERLAP_DEPTH));
+}
+
+/** 房間裡所有疊在一起的物件（每一對只列一次） */
+export function overlapPairs(scene: SceneDef): [ObjectDef, ObjectDef][] {
+  const pairs: [ObjectDef, ObjectDef][] = [];
+  scene.objects.forEach((a, i) => {
+    for (const b of overlapping(scene, a)) if (scene.objects.indexOf(b) > i) pairs.push([a, b]);
+  });
+  return pairs;
+}
+
+/**
+ * 拖曳時決定物件的新位置：想去的地方被擋住時，試著只沿一個方向滑動（貼著其他物件邊緣移動），
+ * 都不行就留在原地。
+ */
+export function resolveMove(scene: SceneDef, def: ObjectDef, wanted: Vec3, from: Vec3): Vec3 {
+  const tries: Vec3[] = [
+    wanted,
+    [wanted[0], wanted[1], from[2]],
+    [from[0], wanted[1], wanted[2]],
+    [wanted[0], from[1], from[2]],
+  ];
+  for (const t of tries) {
+    const p = clampPosition(def, t);
+    if (fits(scene, def, p)) return p;
+  }
+  return from;
+}
+
+/** 從候選位置中找第一個放得下的；都放不下就回傳第一個 */
+function firstFree(scene: SceneDef, def: ObjectDef, candidates: Vec3[]): Vec3 {
+  const ok = candidates.map(c => clampPosition(def, c)).find(p => fits(scene, def, p));
+  return ok ?? clampPosition(def, candidates[0]);
+}
+
+/** 新物件的預設位置：找一個空的地方 */
+export function freeSpot(scene: SceneDef, def: ObjectDef): Vec3 {
+  if (def.kind === 'door') return firstFree(scene, def, [1.8, 3.0, 0.6, -3.1, -0.6].map(x => [x, 0, DOOR_Z] as Vec3));
+  if (isWallMounted(def)) {
+    const grid: Vec3[] = [];
+    for (const y of [1.5, 1.2, 2.2]) for (const x of [0, 0.6, -0.6, 2.6, -2.6, 3.2, -3.2]) grid.push([x, y, WALL_Z]);
+    return firstFree(scene, def, grid);
+  }
+  if (def.kind === 'window') return firstFree(scene, def, [-1.2, 1.2, -3, 3, 0].map(x => [x, 1.6, WALL_Z] as Vec3));
+  const y = def.kind === 'letter' || def.kind === 'note' ? 0.005 : def.kind === 'key' ? 0.01 : def.kind === 'rug' ? 0.004 : 0;
+  const grid: Vec3[] = [];
+  for (const z of [-1.2, -0.4, -2, 0.4]) for (const x of [0, 1, -1, 2, -2, 3, -3]) grid.push([x, y, z]);
+  return firstFree(scene, def, grid);
+}
+
+/** 哪些物件裡面可以放哪些東西 */
+const CONTAINS: Partial<Record<ObjectKind, ObjectKind[]>> = {
+  chest: ['key', 'letter', 'note'],
+};
+export const canContain = (container: ObjectKind, item: ObjectKind) => CONTAINS[container]?.includes(item) ?? false;
+/** 這種物件能不能被放進別的東西裡 */
+export const isContainable = (item: ObjectKind) => Object.values(CONTAINS).some(list => list.includes(item));
+
+const TRAY_GRID: Vec3[] = [];
+for (const z of [0.02, -0.12, 0.14]) for (const x of [-0.05, -0.22, 0.14, 0.26, -0.3]) TRAY_GRID.push([x, 0, z]);
+
+/**
+ * 把 def 放進 containerId 的話，托盤上有沒有空位：有就回傳位置，沒有（或根本不能放）回傳 null。
+ * 拖曳預覽用這個判斷，確定真的放得進去才顯示「放進去」。
+ */
+export function findTraySpot(scene: SceneDef, def: ObjectDef, containerId: string): Vec3 | null {
+  const container = scene.objects.find(o => o.id === containerId);
+  if (!container || container.id === def.id || !canContain(container.kind, def.kind)) return null;
+  const probe: ObjectDef = { ...def, parent: containerId };
+  if (probe.props?.mount) { probe.props = { ...probe.props }; delete probe.props.mount; }
+  return TRAY_GRID.map(c => clampPosition(probe, c)).find(p => fits(scene, probe, p)) ?? null;
+}
+
+/** 放進箱子時，在托盤上找空位（找不到就放中間） */
+export function freeTraySpot(scene: SceneDef, def: ObjectDef): Vec3 {
+  return (def.parent && findTraySpot(scene, def, def.parent)) || firstFree(scene, def, TRAY_GRID);
+}
+
+/** 從箱子拿出來、複製物件時，在某個位置附近找空位 */
+export function freeSpotNear(scene: SceneDef, def: ObjectDef, near: Vec3): Vec3 {
+  const offsets = [[0.7, 0.5], [-0.7, 0.5], [0.9, 0], [-0.9, 0], [0, 0.7], [0.7, -0.5], [-0.7, -0.5], [1.4, 0], [-1.4, 0]];
+  const y = def.kind === 'letter' || def.kind === 'note' ? 0.005 : def.kind === 'key' ? 0.01 : near[1];
+  if (isOnWall(def)) return firstFree(scene, def, [0.3, -0.3, 1.3, -1.3, 2.4, -2.4].map(dx => [near[0] + dx, near[1], near[2]] as Vec3));
+  const c = firstFree(scene, def, offsets.map(([dx, dz]) => [near[0] + dx, y, near[2] + dz] as Vec3));
+  return fits(scene, def, c) ? c : freeSpot(scene, def);
+}

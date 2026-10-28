@@ -29,20 +29,38 @@ export class InspectView {
 
   /** 複製物件進入檢視，並把它的中心對準畫面正中央；回傳複製出的物件 */
   open(source: THREE.Object3D): THREE.Object3D {
-    if (this.current) this.scene.remove(this.current);
     const obj = source.clone();
+    this.place(obj);
+    this.resetCamera();
+    return obj;
+  }
+
+  /**
+   * 把物件本身（不複製）放進檢視中央；編輯器的特寫模式用。
+   * offset 傳入上次算好的置中位移，避免箱蓋開合時物件跳動；回傳這次使用的位移。
+   */
+  place(obj: THREE.Object3D, offset?: THREE.Vector3): THREE.Vector3 {
+    if (this.current && this.current !== obj) this.scene.remove(this.current);
     obj.position.set(0, 0, 0);
     obj.rotation.set(0, 0, 0);
     obj.updateMatrixWorld(true);
-    obj.position.sub(new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3()));
+    const center = offset ?? new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3());
+    obj.position.sub(center);
     this.scene.add(obj);
     this.current = obj;
+    return center;
+  }
 
+  resetCamera() {
     this.camera.position.set(1.1, 1.3, 1.4);   // 稍微從上往下看，打開的容器能看到裡面
     this.controls.target.set(0, 0, 0);
     this.controls.enabled = true;
     this.controls.update();
-    return obj;
+  }
+
+  /** 拖曳物件上的東西時暫停旋轉 */
+  setRotateEnabled(enabled: boolean) {
+    this.controls.enabled = enabled;
   }
 
   close() {
