@@ -37,6 +37,7 @@ src/
 │  ├─ engine.ts          #   規則引擎：當…如果…就…
 │  ├─ compile.ts         #   物件設定（鎖、鑰匙、門…）→ 自動產生規則
 │  ├─ validate.ts        #   謎題檢查（會卡關的問題、提醒）、匯入檔案檢查
+│  ├─ solver.ts          #   可通關檢查：電腦自己把謎題玩一遍，找出破關步驟或卡關原因
 │  ├─ migrate.ts         #   舊版專案自動升級成新格式
 │  ├─ ids.ts             #   產生不重複的 id
 │  ├─ locks.ts           #   密碼檢查、匯出時把密碼換成雜湊值
@@ -53,6 +54,7 @@ src/
 │  ├─ catalog.ts         #   物件庫、新物件預設值、顏色預設
 │  ├─ history.ts         #   復原 / 重做
 │  ├─ exportGame.ts      #   匯出遊戲：把謎題資料填進遊戲檔範本
+│  ├─ symbolPicker.ts    #   特殊符號小工具：點一下插進文字欄位或複製
 │  ├─ themes.ts          #   6 個房間主題（地板、牆面、時間）
 │  ├─ roomMap.ts         #   房間地圖（房間之間怎麼連）
 │  ├─ imageUpload.ts     #   上傳圖片：縮小、裁切成需要的比例
@@ -80,6 +82,7 @@ src/
 │  ├─ containers.ts      #   可以裝東西的物件（木箱、保險箱、櫃子）的內部空間與開口
 │  ├─ furniture.ts       #   保險箱、櫃子、書櫃、畫框、時鐘、盆栽、樓梯
 │  ├─ key.ts             #   鑰匙（2D 輪廓擠出成 3D）
+│  ├─ flashlight.ts      #   手電筒（撿起來打開後，照出「隱藏的字」）
 │  ├─ door.ts            #   門（鉸鏈開門）
 │  ├─ letter.ts          #   信封（劇情、讀完通關）
 │  ├─ note.ts            #   提示紙條（給玩家的提示）
@@ -107,6 +110,6 @@ tools/
 - `scenes`：每個房間的外觀與物件
 - 擺飾（`window`、`table`、`rug`）和線索文字（`clue`）也是物件，可以移動；線索用 `parent` / `part` / `normal` 記錄貼在哪個物件的哪一面
 - 房間的 `exits.left` / `exits.right`：畫面左右轉向箭頭通往的房間；`room` 裡有地板、牆面材質與上傳的後牆圖片
-- 物件設定：`lock`（數字 / 日期 / 字母 / 文字密碼）、`requires`（需要的鑰匙）、`gives`（撿起來得到的道具）、`goto`（門通往的房間）、`message` / `ending`（信件內容 / 讀完通關）
+- 物件設定：`lock`（數字 / 日期 / 字母 / 文字 / 顏色 / 符號 / 方向密碼）、`requires`（需要的鑰匙）、`gives`（撿起來得到的道具）、`goto`（門通往的房間）、`message` / `ending`（信件內容 / 讀完通關）
 - `items`：可以放進背包的道具
 - `rules`：進階用的手寫規則「當（when）… 如果（if）… 就（then）…」；一般情況留空，規則會由物件設定自動產生（[src/core/compile.ts](src/core/compile.ts)）
