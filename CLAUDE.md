@@ -31,9 +31,11 @@
 
 - 改完程式後先跑 `npx tsc --noEmit`，確認沒有型別錯誤才算完成。
 - 使用者固定開著 `http://localhost:5173` 一個分頁，改完只請他**重新整理**，**不要開新的瀏覽器分頁或視窗**。
-- 開發伺服器已經在跑時不要重複啟動。
+- 開發伺服器已經在跑時不要重複啟動。`.tmp/` 不在伺服器的監看範圍內（見 `vite.config.ts`），測試產生的檔案不會讓它當掉。
 - 不做實體手機測試，手機版只用電腦瀏覽器的模擬模式。
-- 自動測試可以用無頭瀏覽器（Edge + puppeteer-core，放在 `.tmp/`）跑完整流程並截圖；`window.__pb` 是只在開發模式存在的測試入口。
+- 自動測試可以用無頭瀏覽器（Chrome + puppeteer-core，放在 `.tmp/`；Edge 更新到一半時會開不起來，可用環境變數 `BROWSER` 指定別的瀏覽器）跑完整流程並截圖；`window.__pb`（播放器）與 `window.__ed`（編輯器）是只在開發模式存在的測試入口。
+- 現有測試（在 `.tmp/e2e/` 執行 `node <檔名>`）：`dnd.mjs`（左側清單拖進箱子）、`autoscroll.mjs`（拖曳時清單自動捲動）、`delchild.mjs`（刪除箱子裡的東西後停在箱子）、`keygrab.mjs`（箱子裡的鑰匙好不好抓）、`clueorient.mjs`（線索貼上去是正的、提示紙條）、`wallnote.mjs`（提示紙條貼在牆上）、`rugpick.mjs`（地毯上的東西點得到）、`focusbottom.mjs`（特寫從箱底點不到箱子裡的東西）、`dragfollow.mjs`（拖曳時按住的點跟著滑鼠）、`overlap.mjs`（物件可以疊在一起、重疊提醒與「知道了」）、`hard.mjs`（匯入 `.tmp/午夜書房之謎.keysmith.json` 並通關）、`play.mjs`（範例謎題完整通關）、`editor.mjs`（用編輯器從零做謎題再試玩）、`editor2.mjs`（拖曳、碰撞、擺飾、線索）、`migrate.mjs`（舊專案升級）、`collide.mjs`（碰撞箱與模型實際大小一致）。改動互動或編輯器後都要跑。
+- 資料格式有變時，在 `src/core/migrate.ts` 加升級步驟並提高版本號，讓使用者瀏覽器裡的舊專案能繼續用。
 
 ## 文件
 
