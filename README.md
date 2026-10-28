@@ -95,7 +95,9 @@ src/
 └─ ui/
    ├─ panel.ts           # 控制面板、提示文字
    ├─ inventoryBar.ts    # 背包欄
-   ├─ lockDialog.ts      # 密碼鎖視窗：數字 / 日期 / 字母轉盤、文字輸入框
+   ├─ lockDialog.ts      # 密碼鎖視窗：數字 / 日期 / 字母 / 顏色 / 符號轉盤、文字輸入框、方向鍵
+   ├─ patternPad.ts      # 九宮格手勢鎖（拖曳連點）
+   ├─ dialPad.ts         # 保險箱刻度轉盤
    ├─ dom.ts             # 取得畫面元素的小工具
    ├─ overlays.ts        # 訊息、轉場、通關畫面
    └─ sound.ts           # 轉盤、解鎖等音效（程式合成）
@@ -109,7 +111,7 @@ tools/
 編輯器產生的是一份 JSON 資料（格式見 [src/core/types.ts](src/core/types.ts)，範例見 [src/data/sampleProject.ts](src/data/sampleProject.ts)）：
 - `scenes`：每個房間的外觀與物件
 - 擺飾（`window`、`table`、`rug`）和線索文字（`clue`）也是物件，可以移動；線索用 `parent` / `part` / `normal` 記錄貼在哪個物件的哪一面
-- 房間的 `exits.left` / `exits.right`：畫面左右轉向箭頭通往的房間；`room` 裡有地板、牆面材質與上傳的後牆圖片
-- 物件設定：`lock`（數字 / 日期 / 字母 / 文字 / 顏色 / 符號 / 方向密碼）、`requires`（需要的鑰匙）、`gives`（撿起來得到的道具）、`goto`（門通往的房間）、`message` / `ending`（信件內容 / 讀完通關）
+- 房間的 `dark`：停電（要用手電筒照）；`exits.left` / `exits.right`：畫面左右轉向箭頭通往的房間；`room` 裡有地板、牆面材質與上傳的後牆圖片
+- 物件設定：`lock`（數字 / 日期 / 字母 / 文字 / 顏色 / 符號 / 方向 / 手勢 / 刻度密碼）、`requires`（需要的鑰匙）、`gives`（撿起來得到的道具）、`goto`（門通往的房間）、`message` / `ending`（信件內容 / 讀完通關）
 - `items`：可以放進背包的道具
 - `rules`：進階用的手寫規則「當（when）… 如果（if）… 就（then）…」；一般情況留空，規則會由物件設定自動產生（[src/core/compile.ts](src/core/compile.ts)）
