@@ -65,6 +65,11 @@ export class GameEngine {
     return matched.length > 0;
   }
 
+  /** 直接走到某個房間（畫面左右的轉向箭頭用） */
+  goto(sceneId: string) {
+    this.run({ action: 'scene.goto', scene: sceneId });
+  }
+
   /** 提交密碼；正確則記錄為已解開並觸發 lock.solved */
   submitLock(objectId: string, input: string): boolean {
     const lock = this.objects.get(objectId)?.lock;

@@ -1,12 +1,15 @@
 import type { ItemDef, ObjectDef, ObjectKind, Project, SceneDef, Vec3 } from '../core/types';
 import { newId } from '../core/ids';
+import { formatAnswer } from '../core/locks';
 import { issueKey, parseProject, validateProject, type Issue } from '../core/validate';
-import { sampleProject } from '../data/sampleProject';
+import { TEMPLATES } from '../data/templates';
 import { saveProject } from '../data/storage';
 import { h } from '../ui/dom';
 import { toast } from '../ui/overlays';
 import { KIND_ICON, PALETTE, createClue, createObject, createScene, type Placement } from './catalog';
+import { buildGameHtml, download, safeFileName, type ExportQuality } from './exportGame';
 import { History } from './history';
+import { renderRoomMap } from './roomMap';
 import { moveInto, renderObjectInspector, renderSceneInspector, type EditOptions, type EditorContext } from './inspector';
 import { findTraySpot, freeSpotNear, freeTraySpot, isContainable, overlapPairs } from './layout';
 import { Stage } from './stage';
@@ -65,6 +68,8 @@ export class Editor implements EditorContext {
 
     const stageEl = h('main', { className: 'ed-stage' }, this.stageHint, this.focusBar);
     root.append(this.buildTopBar(), this.buildLeft(), stageEl, h('aside', { className: 'ed-right' }, this.inspector), this.issuePanel);
+    // 編輯器需要滑鼠和寬螢幕；手機上只顯示提醒（遊玩畫面和匯出的遊戲才有手機版）
+    root.append(h('div', { className: 'ed-mobile-note' }, '編輯器請用電腦操作比較順手；做好的謎題「匯出遊戲」後可以用手機玩。'));
 
     this.stage = new Stage(stageEl, {
       onSelect: id => this.select(id),
@@ -204,7 +209,7 @@ export class Editor implements EditorContext {
   /** 貼上新的線索；貼在有密碼鎖的箱子上時，預設文字就是那個密碼 */
   private placeClue(placement: Placement) {
     const owner = placement.parent ? this.object(placement.parent) : undefined;
-    const clue = createClue(placement, owner?.lock?.answer ?? '1234');
+    const clue = createClue(placement, owner?.lock ? formatAnswer(owner.lock) : '1234');
     this.stopPlacing();
     this.edit(() => {
       this.scene.objects.push(clue);
@@ -330,7 +335,11 @@ export class Editor implements EditorContext {
     this.edit(() => {
       this.project.scenes = this.project.scenes.filter(s => s.id !== id);
       for (const o of scene.objects) if (o.gives) this.removeItem(o.gives);
-      for (const s of this.project.scenes) for (const o of s.objects) if (o.goto === id) delete o.goto;
+      for (const s of this.project.scenes) {
+        for (const o of s.objects) if (o.goto === id) delete o.goto;
+        if (s.exits?.left === id) delete s.exits.left;
+        if (s.exits?.right === id) delete s.exits.right;
+      }
       if (this.project.meta.startScene === id) this.project.meta.startScene = this.project.scenes[0].id;
       this.sceneId = this.project.scenes[0].id;
       this.selected = null;
@@ -350,9 +359,82 @@ export class Editor implements EditorContext {
 
   private exportFile() {
     const data = JSON.stringify({ keysmith: 1, project: this.project }, null, 2);
-    const a = h('a', { href: URL.createObjectURL(new Blob([data], { type: 'application/json' })), download: `${this.project.meta.title || '謎題'}.keysmith.json` });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    download(`${safeFileName(this.project.meta.title)}.keysmith.json`, data, 'application/json');
+  }
+
+  /** 房間地圖：所有房間和門、樓梯、左右轉向的連線；點房間就切換過去 */
+  private openRoomMap() {
+    const close = () => { dialog.classList.remove('show'); setTimeout(() => dialog.remove(), 300); };
+    const map = renderRoomMap(this.project, this.sceneId, id => { close(); this.openScene(id); });
+    const dialog = h('div', { className: 'dialog ed-export' },
+      h('div', { className: 'ed-export-card ed-map-card' },
+        h('h3', {}, '房間地圖'),
+        h('p', { className: 'help' }, '實線是門和樓梯，虛線是左右轉向；★ 是起始房間。點一下房間就會切換過去。'),
+        h('div', { className: 'ed-map-scroll' }, map),
+        h('div', { className: 'ed-row ed-export-actions' }, h('button', { className: 'ghost', textContent: '關閉', onclick: close }))));
+    dialog.addEventListener('pointerdown', e => { if (e.target === dialog) close(); });
+    document.body.append(dialog);
+    requestAnimationFrame(() => dialog.classList.add('show'));
+  }
+
+  /** 「新專案」視窗：空白專案或從模板開始 */
+  private openNewProjectDialog() {
+    const close = () => { dialog.classList.remove('show'); setTimeout(() => dialog.remove(), 300); };
+    const pick = (make: () => Project) => { close(); this.replaceProject(make()); toast('已建立新專案（原本的內容可以按「↶ 復原」救回來）'); };
+    const card = (icon: string, name: string, desc: string, make: () => Project) => h('button', { className: 'ed-template', onclick: () => pick(make) },
+      h('span', { className: 'ed-template-icon' }, icon), h('span', {}, h('strong', {}, name), h('small', {}, desc)));
+    const dialog = h('div', { className: 'dialog ed-export' },
+      h('div', { className: 'ed-export-card' },
+        h('h3', {}, '新專案'),
+        h('p', { className: 'help' }, '從空白開始，或選一個模板再改成自己的內容。目前的專案會被換掉，但可以按「↶ 復原」救回來。'),
+        h('div', { className: 'ed-templates' },
+          card('📄', '空白專案', '一個空房間，從頭開始', blankProject),
+          ...TEMPLATES.map(t => card(t.icon, t.name, t.desc, t.make))),
+        h('div', { className: 'ed-row ed-export-actions' }, h('button', { className: 'ghost', textContent: '取消', onclick: close }))));
+    dialog.addEventListener('pointerdown', e => { if (e.target === dialog) close(); });
+    document.body.append(dialog);
+    requestAnimationFrame(() => dialog.classList.add('show'));
+  }
+
+  /** 「匯出遊戲」視窗：選畫質後下載可以直接打開玩的 HTML 檔 */
+  private openExportDialog() {
+    const errors = this.issues.filter(i => i.level === 'error');
+    let quality: ExportQuality = 'high';
+    const choice = (q: ExportQuality, title: string, desc: string) => {
+      const input = h('input', { type: 'radio', name: 'export-quality', checked: q === quality });
+      input.onchange = () => { quality = q; };
+      return h('label', { className: 'ed-export-choice' }, input, h('span', {}, h('strong', {}, title), h('small', {}, desc)));
+    };
+    const status = h('p', { className: 'ed-export-status' });
+    const go = h('button', { className: 'primary', textContent: '⬇ 下載遊戲檔' });
+    const close = () => { dialog.classList.remove('show'); setTimeout(() => dialog.remove(), 300); };
+    const dialog = h('div', { className: 'dialog ed-export' },
+      h('div', { className: 'ed-export-card' },
+        h('h3', {}, '匯出遊戲'),
+        h('p', { className: 'help' }, '會下載一個 .html 檔，傳給朋友後直接用瀏覽器打開就能玩，不需要安裝任何東西。密碼不會直接寫在檔案裡。'),
+        errors.length > 0 && h('p', { className: 'help warn' }, `⚠ 還有 ${errors.length} 個會讓遊戲卡住的問題，建議先修好再匯出。`),
+        h('div', { className: 'ed-export-choices' },
+          choice('high', '原畫質', '畫面最清楚，適合電腦'),
+          choice('low', '低畫質', '比較順暢、省電，適合手機或比較舊的電腦')),
+        h('small', { className: 'help' }, '玩家之後還是可以在遊戲右上角的 ⚙ 切換畫質。'),
+        status,
+        h('div', { className: 'ed-row ed-export-actions' }, h('button', { className: 'ghost', textContent: '取消', onclick: close }), go)));
+    dialog.addEventListener('pointerdown', e => { if (e.target === dialog) close(); });
+    go.onclick = async () => {
+      go.disabled = true;
+      status.textContent = '正在產生遊戲檔…（第一次大約需要幾秒）';
+      try {
+        const html = await buildGameHtml(this.project, quality);
+        download(`${safeFileName(this.project.meta.title)}.html`, html, 'text/html');
+        status.textContent = `✓ 已下載（${(html.length / 1024 / 1024).toFixed(1)} MB）`;
+        setTimeout(close, 1200);
+      } catch (err) {
+        status.textContent = `匯出失敗：${(err as Error).message}`;
+        go.disabled = false;
+      }
+    };
+    document.body.append(dialog);
+    requestAnimationFrame(() => dialog.classList.add('show'));
   }
 
   private importFile() {
@@ -386,10 +468,10 @@ export class Editor implements EditorContext {
       h('div', { className: 'ed-spacer' }),
       this.issueBtn,
       h('div', { className: 'ed-row' },
-        fileBtn('新專案', '開一個空白的專案', () => confirm('要開始一個全新的空白專案嗎？（目前的內容可以按復原救回來）') && this.replaceProject(blankProject())),
-        fileBtn('載入範例', '載入內建的範例謎題', () => confirm('要載入範例謎題嗎？（目前的內容可以按復原救回來）') && this.replaceProject(clone(sampleProject))),
+        fileBtn('新專案', '從空白或模板開始一個新的謎題', () => this.openNewProjectDialog()),
         fileBtn('匯入', '從專案檔（.json）開啟', () => this.importFile()),
-        fileBtn('匯出', '把專案存成檔案，可以備份或給別人繼續編輯', () => this.exportFile())),
+        fileBtn('匯出專案', '把專案存成檔案（.json），可以備份或給別人繼續編輯', () => this.exportFile())),
+      h('button', { className: 'ghost', textContent: '🌐 匯出遊戲', title: '存成可以直接打開玩的 .html 檔，分享給別人', onclick: () => this.openExportDialog() }),
       h('button', { className: 'primary', textContent: '▶ 試玩', onclick: () => this.playtest() }),
     );
   }
@@ -404,7 +486,9 @@ export class Editor implements EditorContext {
 
     return this.leftPanel = h('aside', { className: 'ed-left' },
       h('section', { className: 'ed-section' }, h('h4', {}, '房間'), this.sceneList,
-        h('button', { className: 'ghost small wide', textContent: '＋ 新增房間', onclick: () => this.addScene() })),
+        h('div', { className: 'ed-row ed-room-actions' },
+          h('button', { className: 'ghost small', textContent: '＋ 新增房間', onclick: () => this.addScene() }),
+          h('button', { className: 'ghost small', textContent: '🗺 房間地圖', title: '看所有房間怎麼連在一起', onclick: () => this.openRoomMap() }))),
       h('section', { className: 'ed-section' }, h('h4', {}, '物件庫'), h('small', { className: 'help' }, '點一下加入目前的房間'), ...palettes),
       h('section', { className: 'ed-section' }, h('h4', {}, '這個房間的物件'), this.objectList, this.floorDrop,
         h('small', { className: 'help' }, '可以把鑰匙、信封拖到箱子上，直接放進箱子裡')),

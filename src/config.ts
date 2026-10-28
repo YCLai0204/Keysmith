@@ -1,5 +1,10 @@
-/** 畫質設定：網址加上 ?q=low 即為低畫質 */
-export const LOW = new URLSearchParams(location.search).get('q') === 'low';
+/**
+ * 畫質設定：網址 ?q=low / ?q=high 優先；沒有的話看匯出遊戲檔時選的預設畫質
+ * （寫在 <meta name="keysmith-quality">），都沒有就是原畫質。
+ */
+const urlQuality = new URLSearchParams(location.search).get('q');
+const fileQuality = document.querySelector<HTMLMetaElement>('meta[name="keysmith-quality"]')?.content;
+export const LOW = (urlQuality ?? fileQuality) === 'low';
 
 /** 程式生成貼圖的基準解析度（px） */
 export const TEX = LOW ? 256 : 1024;

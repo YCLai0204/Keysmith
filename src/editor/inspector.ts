@@ -1,9 +1,13 @@
-import type { Color, NumberLock, ObjectDef, Project, SceneDef, TimeKey } from '../core/types';
+import { LOCK_LABEL, answerProblem, formatAnswer } from '../core/locks';
+import type { Color, FloorKind, LockDef, LockType, ObjectDef, Project, SceneDef, TimeKey, WallKind } from '../core/types';
 import { h } from '../ui/dom';
 import { CLUE_COLORS, DEFAULT_CLUE_SIZE } from '../objects/clue';
+import { isContainer } from '../objects/containers';
 import {
   DEFAULT_WAINSCOT, DEFAULT_WALL, KIND_ICON, KIND_LABEL, WAINSCOT_PRESETS, WALL_PRESETS, fromHex, toHex,
 } from './catalog';
+import { pickImage } from './imageUpload';
+import { FLOOR_LABEL, THEMES, WALL_LABEL, matchTheme } from './themes';
 import { canContain, findTraySpot, freeSpot, freeSpotNear, isOnWall } from './layout';
 
 export interface EditOptions {
@@ -35,10 +39,10 @@ export interface EditorContext {
 }
 
 /** 可以進入特寫（翻轉查看、貼線索）的物件 */
-const FOCUSABLE = new Set(['chest', 'table', 'letter', 'door']);
+const FOCUSABLE = new Set(['chest', 'safe', 'cabinet', 'table', 'letter', 'door', 'bookshelf']);
 
-type LockMode = 'none' | 'number' | 'key';
-const lockModeOf = (o: ObjectDef): LockMode => (o.lock ? 'number' : o.requires != null ? 'key' : 'none');
+type LockMode = 'none' | LockType | 'key';
+const lockModeOf = (o: ObjectDef): LockMode => (o.lock ? o.lock.type : o.requires != null ? 'key' : 'none');
 
 // ---------- 表單小工具 ----------
 
@@ -121,10 +125,43 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
         : h('button', { className: 'ghost small', textContent: '★ 設為起始房間',
           onclick: () => ctx.edit(() => { project.meta.startScene = scene.id; }, { rebuildInspector: true }) }),
     ),
+    exitsSection(ctx),
+    section('主題',
+      h('div', { className: 'ed-themes' }, ...THEMES.map(t => h('button', {
+        className: `ed-theme${matchTheme(scene.room) === t.id ? ' on' : ''}`,
+        title: `套用「${t.name}」（地板、牆面、時間；物件不會變）`,
+        onclick: () => ctx.edit(() => {
+          const backImage = scene.room.backImage;     // 上傳的後牆圖片不因為換主題而不見
+          scene.room = { ...JSON.parse(JSON.stringify(t.room)), ...(backImage ? { backImage } : {}) };
+          scene.time = t.time;
+        }, { rebuildInspector: true }),
+      }, h('span', {}, t.icon), h('small', {}, t.name)))),
+      h('small', { className: 'help' }, '一鍵換房間的風格，之後還可以在下面個別調整'),
+    ),
+    section('地板',
+      field('材質', choose<FloorKind>((Object.keys(FLOOR_LABEL) as FloorKind[]).map(k => [k, FLOOR_LABEL[k]] as [FloorKind, string]), scene.room.floor ?? 'wood',
+        v => ctx.edit(() => { scene.room.floor = v; }, { rebuildInspector: true }))),
+      ['tile', 'checker', 'carpet', 'stone'].includes(scene.room.floor ?? '') && field('顏色',
+        colorPicker(scene.room.floorColor ?? [200, 196, 188], c => ctx.edit(() => { scene.room.floorColor = c; }, { rebuildInspector: true }))),
+    ),
     section('牆面',
+      field('材質', seg<WallKind>((Object.keys(WALL_LABEL) as WallKind[]).map(k => [k, WALL_LABEL[k]] as [WallKind, string]), scene.room.wallKind ?? 'plaster',
+        v => ctx.edit(() => { scene.room.wallKind = v; }, { rebuildInspector: true }))),
       swatches(WALL_PRESETS, scene.room.wall ?? null, c => c ?? DEFAULT_WALL,
         c => ctx.edit(() => { if (c) scene.room.wall = c; else delete scene.room.wall; }, { rebuildInspector: true })),
       field('自訂顏色', colorPicker(scene.room.wall ?? DEFAULT_WALL, c => ctx.edit(() => { scene.room.wall = c; }, { rebuildInspector: true }))),
+    ),
+    section('後牆圖片',
+      h('div', { className: 'ed-row' },
+        h('button', {
+          className: 'ghost small', textContent: scene.room.backImage ? '換一張圖片' : '＋ 上傳圖片',
+          onclick: async () => {
+            const url = await pickImage(1600, 600);
+            if (url) ctx.edit(() => { scene.room.backImage = url; }, { rebuildInspector: true });
+          },
+        }),
+        scene.room.backImage && h('button', { className: 'ghost small', textContent: '移除', onclick: () => ctx.edit(() => { delete scene.room.backImage; }, { rebuildInspector: true }) })),
+      h('small', { className: 'help' }, '整面後牆換成自己的圖片（例如手繪的背景），會裁成 8:3 的比例；窗戶的位置照樣會挖洞。'),
     ),
     section('護牆板（牆面下半部的木板）',
       swatches(WAINSCOT_PRESETS, wainscot, c => (c === undefined ? DEFAULT_WAINSCOT : c),
@@ -132,6 +169,28 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
       wainscot !== null && field('自訂顏色', colorPicker(wainscot ?? DEFAULT_WAINSCOT, c => ctx.edit(() => { scene.room.wainscot = c; }, { rebuildInspector: true }))),
     ),
     project.scenes.length > 1 && h('button', { className: 'danger', textContent: '刪除這個房間', onclick: () => ctx.deleteScene(scene.id) }),
+  );
+}
+
+/** 畫面左右的轉向箭頭：往左 / 往右轉到哪個房間；可以順便設定對面房間的反方向 */
+function exitsSection(ctx: EditorContext) {
+  const { project, scene } = ctx;
+  const others = project.scenes.filter(s => s.id !== scene.id);
+  if (!others.length) return section('左右轉向', h('small', { className: 'help' }, '新增第二個房間後，可以設定往左 / 往右轉會看到哪個房間。'));
+  const options: [string, string][] = [['', '（沒有）'], ...others.map(s => [s.id, s.name] as [string, string])];
+  const set = (side: 'left' | 'right', to: string) => ctx.edit(() => {
+    const exits = { ...scene.exits };
+    if (to) exits[side] = to; else delete exits[side];
+    scene.exits = exits;
+    // 對面的房間自動設成反方向（往右轉到 B，B 往左轉就回來）
+    const back = side === 'left' ? 'right' : 'left';
+    const target = project.scenes.find(s => s.id === to);
+    if (target && !target.exits?.[back]) target.exits = { ...target.exits, [back]: scene.id };
+  }, { rebuildInspector: true });
+  return section('左右轉向',
+    field('往左轉', choose<string>(options, scene.exits?.left ?? '', v => set('left', v))),
+    field('往右轉', choose<string>(options, scene.exits?.right ?? '', v => set('right', v)),
+      '試玩時畫面左右會出現箭頭；設定後，對面的房間會自動設成反方向'),
   );
 }
 
@@ -158,7 +217,7 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
     section('基本',
       field('名稱', text(o.name, rename), o.kind === 'key' ? '玩家撿起來後，背包裡顯示的就是這個名稱' : undefined),
       o.kind !== 'door' && o.kind !== 'window' && field(o.kind === 'clue' ? '文字方向' : '方向', rotation(ctx, o)),
-      o.kind === 'chest' && check('點一下可以拿起來 360° 查看', !!o.inspectable,
+      isContainer(o.kind) && check('點一下可以拿起來 360° 查看', !!o.inspectable,
         v => ctx.edit(() => { o.inspectable = v || undefined; })),
       FOCUSABLE.has(o.kind) && (ctx.focusedId === o.id
         ? h('button', { className: 'ghost small wide', textContent: '← 回到房間', onclick: () => ctx.focus(null) })
@@ -166,10 +225,12 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
       !!DECOR_HELP[o.kind] && h('small', { className: 'help' }, DECOR_HELP[o.kind]),
     ),
     o.kind === 'clue' && clueSection(ctx, o, parent),
-    o.kind === 'chest' && chestSection(ctx, o),
-    (o.kind === 'chest' || o.kind === 'door') && lockSection(ctx, o),
+    isContainer(o.kind) && chestSection(ctx, o),
+    (isContainer(o.kind) || o.kind === 'door' || o.kind === 'stairs') && lockSection(ctx, o),
+    o.kind === 'clock' && clockSection(ctx, o),
+    o.kind === 'painting' && paintingSection(ctx, o),
     (o.kind === 'key' || o.kind === 'letter' || o.kind === 'note') && placeSection(ctx, o, parent),
-    o.kind === 'door' && doorSection(ctx, o),
+    (o.kind === 'door' || o.kind === 'stairs') && doorSection(ctx, o),
     o.kind === 'letter' && letterSection(ctx, o),
     o.kind === 'note' && noteSection(ctx, o),
     h('div', { className: 'ed-row' },
@@ -179,6 +240,10 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
 }
 
 const DECOR_HELP: Partial<Record<string, string>> = {
+  bookshelf: '書背上可以貼線索：選書櫃後按「特寫編輯」，點書背就能貼',
+  painting: '按住拖曳可以在牆上移動；之後可以換成自己上傳的照片',
+  clock: '按住拖曳可以在牆上移動；下面可以設定指針時間',
+  plant: '擺飾；按住拖曳移動',
   window: '按住拖曳可以在牆上左右、上下移動，陽光會跟著從窗戶照進來',
   table: '晚上和黃昏檯燈會亮；按住拖曳移動',
   rug: '其他物件可以放在地毯上；按住拖曳移動',
@@ -221,26 +286,39 @@ function clueSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | undef
   );
 }
 
+/** 每種鎖剛切換過去時的預設值 */
+const NEW_LOCK: Record<LockType, () => LockDef> = {
+  number: () => ({ type: 'number', digits: 4, answer: '1234', wrongMessage: '密碼不對…' }),
+  date: () => ({ type: 'date', format: 'md', answer: '0315', wrongMessage: '日期不對…' }),
+  letters: () => ({ type: 'letters', length: 4, answer: 'LOVE', wrongMessage: '字母不對…' }),
+  text: () => ({ type: 'text', answer: '生日快樂', wrongMessage: '答案不對…' }),
+};
+
 function lockSection(ctx: EditorContext, o: ObjectDef) {
   const mode = lockModeOf(o);
   const keys = ctx.project.items;
   const setMode = (m: LockMode) => ctx.edit(() => {
     delete o.initialState;
-    if (m === 'number') {
-      o.lock = { type: 'number', digits: 4, answer: '1234', wrongMessage: '密碼不對…' };
-      delete o.requires;
-    } else if (m === 'key') {
+    if (m === 'key') {
       delete o.lock;
       o.requires = keys[0]?.id ?? '';
-    } else {
+    } else if (m === 'none') {
       delete o.lock;
+      delete o.requires;
+    } else {
+      o.lock = NEW_LOCK[m]();
       delete o.requires;
     }
   }, { rebuildInspector: true });
 
+  const options: [LockMode, string][] = [
+    ['none', '不上鎖'],
+    ...(Object.keys(LOCK_LABEL) as LockType[]).map(t => [t, `輸入${LOCK_LABEL[t]}`] as [LockMode, string]),
+    ['key', '使用鑰匙'],
+  ];
   return section('上鎖',
-    field('怎麼打開', choose<LockMode>([['none', '不上鎖'], ['number', '輸入數字密碼'], ['key', '使用鑰匙']], mode, setMode)),
-    o.lock && numberLockFields(ctx, o, o.lock),
+    field('怎麼打開', choose<LockMode>(options, mode, setMode)),
+    o.lock && lockFields(ctx, o, o.lock),
     mode === 'key' && field('需要哪一把鑰匙',
       keys.length
         ? choose<string>([['', '（請選擇）'], ...keys.map(k => [k.id, k.name] as [string, string])], o.requires ?? '',
@@ -251,37 +329,124 @@ function lockSection(ctx: EditorContext, o: ObjectDef) {
   );
 }
 
-function numberLockFields(ctx: EditorContext, o: ObjectDef, lock: NumberLock) {
-  const answer = text(lock.answer, () => {}, { inputMode: 'numeric', maxLength: lock.digits, className: 'ed-code' });
-  answer.oninput = () => {
-    answer.value = answer.value.replace(/\D/g, '').slice(0, lock.digits);
-    ctx.edit(() => { lock.answer = answer.value; }, { merge: `answer-${o.id}` });
-  };
+function lockFields(ctx: EditorContext, o: ObjectDef, lock: LockDef) {
+  const save = (fn: () => void, merge = `answer-${o.id}`) => ctx.edit(fn, { merge });
+  const problem = h('small', { className: 'help warn' }, answerProblem(lock) ?? '');
+  const refresh = () => { problem.textContent = answerProblem(lock) ?? ''; };
+  let answerField: HTMLElement;
+
+  switch (lock.type) {
+    case 'number': {
+      const input = text(lock.answer, () => {}, { inputMode: 'numeric', maxLength: lock.digits, className: 'ed-code' });
+      input.oninput = () => {
+        input.value = input.value.replace(/\D/g, '').slice(0, lock.digits);
+        save(() => { lock.answer = input.value; });
+        refresh();
+      };
+      answerField = h('div', {},
+        field('密碼位數', choose<string>(['3', '4', '5', '6'].map(d => [d, `${d} 位`] as [string, string]), String(lock.digits), v => ctx.edit(() => {
+          lock.digits = Number(v);
+          lock.answer = lock.answer.slice(0, lock.digits).padEnd(lock.digits, '0');
+        }, { rebuildInspector: true }))),
+        field('正確密碼', input));
+      break;
+    }
+    case 'letters': {
+      const input = text(lock.answer, () => {}, { maxLength: lock.length, className: 'ed-code' });
+      input.oninput = () => {
+        input.value = input.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, lock.length);
+        save(() => { lock.answer = input.value; });
+        refresh();
+      };
+      answerField = h('div', {},
+        field('字母數', choose<string>(['2', '3', '4', '5', '6', '7', '8'].map(d => [d, `${d} 個`] as [string, string]), String(lock.length), v => ctx.edit(() => {
+          lock.length = Number(v);
+          lock.answer = lock.answer.slice(0, lock.length).padEnd(lock.length, 'A');
+        }, { rebuildInspector: true }))),
+        field('正確答案', input, '只能用英文字母 A~Z，例如 LOVE、OPEN'));
+      break;
+    }
+    case 'date': {
+      const ymd = lock.format === 'ymd';
+      let picker: HTMLElement;
+      if (ymd) {
+        const input = h('input', { type: 'date', value: formatAnswer(lock), className: 'ed-date' });
+        input.onchange = () => { save(() => { lock.answer = input.value.replace(/-/g, ''); }); refresh(); };
+        picker = input;
+      } else {
+        const m = lock.answer.slice(0, 2), d = lock.answer.slice(2, 4);
+        const pad = (n: number) => String(n).padStart(2, '0');
+        const month = choose<string>(Array.from({ length: 12 }, (_, i) => [pad(i + 1), `${i + 1} 月`] as [string, string]), m, v => {
+          save(() => { lock.answer = v + lock.answer.slice(2, 4); });
+          refresh();
+        });
+        const day = choose<string>(Array.from({ length: 31 }, (_, i) => [pad(i + 1), `${i + 1} 日`] as [string, string]), d, v => {
+          save(() => { lock.answer = lock.answer.slice(0, 2) + v; });
+          refresh();
+        });
+        picker = h('div', { className: 'ed-row' }, month, day);
+      }
+      answerField = h('div', {},
+        field('格式', seg<'md' | 'ymd'>([['md', '月 / 日'], ['ymd', '年 / 月 / 日']], lock.format, v => ctx.edit(() => {
+          lock.format = v;
+          lock.answer = v === 'ymd' ? `2000${lock.answer.slice(-4)}` : lock.answer.slice(-4);
+        }, { rebuildInspector: true }))),
+        field('正確日期', picker, ymd ? '例如生日、紀念日（年月日都要對）' : '例如生日（只要月和日，4 位數）'));
+      break;
+    }
+    case 'text': {
+      answerField = h('div', {},
+        field('正確答案', text(lock.answer, v => { save(() => { lock.answer = v; }); refresh(); }), '可以是中文或英文；比對時不分大小寫、全形半形和空格'),
+        field('輸入框的提示字', text(lock.placeholder ?? '', v => save(() => { lock.placeholder = v || undefined; }, `ph-${o.id}`), { placeholder: '輸入答案' })));
+      break;
+    }
+  }
   return h('div', {},
-    field('密碼位數', choose<string>(['3', '4', '5', '6'].map(d => [d, `${d} 位`] as [string, string]), String(lock.digits), v => ctx.edit(() => {
-      lock.digits = Number(v);
-      lock.answer = lock.answer.slice(0, lock.digits).padEnd(lock.digits, '0');
-    }, { rebuildInspector: true }))),
-    field('正確密碼', answer),
-    field('答錯時顯示', text(lock.wrongMessage ?? '', v => ctx.edit(() => { lock.wrongMessage = v || undefined; }, { merge: `wrong-${o.id}` }))),
+    answerField,
+    problem,
+    field('答錯時顯示', text(lock.wrongMessage ?? '', v => save(() => { lock.wrongMessage = v || undefined; }, `wrong-${o.id}`))),
   );
 }
 
+/** 畫框：換成自己的照片（會裁成畫框的比例） */
+function paintingSection(ctx: EditorContext, o: ObjectDef) {
+  const has = !!o.props?.image;
+  return section('畫',
+    h('div', { className: 'ed-row' },
+      h('button', {
+        className: 'ghost small', textContent: has ? '🖼 換一張照片' : '🖼 放自己的照片',
+        onclick: async () => {
+          const url = await pickImage(720, 560);
+          if (url) ctx.edit(() => { o.props = { ...o.props, image: url }; }, { rebuildInspector: true });
+        },
+      }),
+      has && h('button', { className: 'ghost small', textContent: '改回預設的畫', onclick: () => ctx.edit(() => { const p = { ...o.props }; delete p.image; o.props = p; }, { rebuildInspector: true }) })),
+    h('small', { className: 'help' }, '照片會自動縮小並從中間裁成畫框的比例（9:7）。可以放合照、藏著線索的圖片。'),
+  );
+}
+
+function clockSection(ctx: EditorContext, o: ObjectDef) {
+  const input = h('input', { type: 'time', value: o.props?.time ?? '10:10', className: 'ed-date' });
+  input.onchange = () => ctx.edit(() => { o.props = { ...o.props, time: input.value || '10:10' }; });
+  return section('時鐘', field('指針時間', input, '例如 7:45，玩家可以把它當成密碼 0745'));
+}
+
+/** 容器（木箱、保險箱、櫃子）裡的東西與貼在上面的線索 */
 function chestSection(ctx: EditorContext, o: ObjectDef) {
   const children = ctx.scene.objects.filter(x => x.parent === o.id);
   const chip = (c: ObjectDef) => h('button', { className: 'chip-btn', textContent: `${KIND_ICON[c.kind]} ${c.name}`, onclick: () => ctx.select(c.id) });
-  return section('箱子',
-    field('箱子裡的東西', h('div', { className: 'ed-contents' },
+  return section(KIND_LABEL[o.kind],
+    field('裡面的東西', h('div', { className: 'ed-contents' },
       ...children.filter(c => c.kind !== 'clue').map(chip),
       // 托盤還有空位才顯示（用一把假想的鑰匙試放看看）
       findTraySpot(ctx.scene, { id: '', kind: 'key', name: '', position: [0, 0, 0] }, o.id)
         ? h('button', { className: 'ghost small', textContent: '＋ 放一把鑰匙進去', onclick: () => ctx.addKeyInto(o.id) })
-        : h('small', { className: 'help warn' }, '箱子已經放滿了')),
-    '選取箱子裡的鑰匙後，可以在畫面上拖曳換位置'),
-    field('箱子上的線索', h('div', { className: 'ed-contents' },
+        : h('small', { className: 'help warn' }, '已經放滿了')),
+    '選取裡面的鑰匙後，可以在畫面上拖曳換位置'),
+    field('上面的線索', h('div', { className: 'ed-contents' },
       ...children.filter(c => c.kind === 'clue').map(chip),
       h('button', { className: 'ghost small', textContent: '＋ 貼線索', onclick: () => ctx.startPlacing(o.id) })),
-    '會打開箱子的特寫，點箱子的任何地方（箱底、側面、箱蓋內側…）就能貼上'),
+    o.kind === 'chest' ? '會打開箱子的特寫，點箱子的任何地方（箱底、側面、箱蓋內側…）就能貼上' : '會打開特寫，點任何一面（包括門的內側）就能貼上'),
   );
 }
 
@@ -344,12 +509,12 @@ function doorSection(ctx: EditorContext, o: ObjectDef) {
   const others = ctx.project.scenes.filter(s => s.id !== ctx.scene.id);
   const target = o.goto ? ctx.project.scenes.find(s => s.id === o.goto) : undefined;
   const hasReturn = target?.objects.some(x => x.goto === ctx.scene.id);
-  return section('門',
+  return section(KIND_LABEL[o.kind],
     field('通往', others.length
       ? choose<string>([['', '（還沒設定）'], ...others.map(s => [s.id, s.name] as [string, string])], o.goto ?? '',
         v => ctx.edit(() => { o.goto = v || undefined; }, { rebuildInspector: true }))
       : h('p', { className: 'help warn' }, '專案裡只有一個房間，先在左邊「＋ 新增房間」'),
-    '門打開後，玩家點門就會走到那個房間'),
+    o.kind === 'stairs' ? '玩家點樓梯就會走到那個房間' : '門打開後，玩家點門就會走到那個房間'),
     target && !hasReturn && h('button', {
       className: 'ghost small', textContent: `＋ 在「${target.name}」放一扇回來的門`, onclick: () => ctx.addReturnDoor(o.id),
     }),

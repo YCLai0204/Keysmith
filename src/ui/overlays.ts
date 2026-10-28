@@ -20,6 +20,24 @@ export async function fadeTransition(swap: () => void) {
   el.classList.remove('on');
 }
 
+/**
+ * 手機直拿時建議轉成橫的（畫面比較寬，看得到整個房間）；可以按「直式繼續玩」關掉。
+ * 轉成橫的之後自動消失。
+ */
+export function showRotateHint() {
+  const portrait = matchMedia('(orientation: portrait) and (pointer: coarse)');
+  if (!portrait.matches) return;
+  const el = document.createElement('div');
+  el.className = 'rotate-hint';
+  el.innerHTML = '<div class="rotate-card"><div class="rotate-icon">📱↻</div><h3>把手機轉成橫的</h3>'
+    + '<p>橫著玩看得到整個房間，點東西也比較準。</p><button class="ghost">直式繼續玩</button></div>';
+  const close = () => { el.remove(); portrait.removeEventListener('change', onChange); };
+  const onChange = () => { if (!portrait.matches) close(); };
+  el.querySelector('button')!.onclick = close;
+  portrait.addEventListener('change', onChange);
+  document.body.append(el);
+}
+
 const CONFETTI_COLORS = ['#f3d28d', '#d9ae5f', '#c74040', '#f7efdf', '#9fd99a', '#8fb8e8'];
 
 /** 通關畫面：第一行當標題，其餘當內文，並灑下彩帶 */

@@ -1,0 +1,609 @@
+{
+ "meta": {
+  "title": "午夜書房之謎",
+  "startScene": "s_hall",
+  "version": 2
+ },
+ "items": [
+  {
+   "id": "i_brass",
+   "name": "銅鑰匙",
+   "description": "一把磨得發亮的銅鑰匙。",
+   "icon": "key"
+  },
+  {
+   "id": "i_iron",
+   "name": "鐵鑰匙",
+   "description": "生鏽的鐵鑰匙，看起來很重。",
+   "icon": "key"
+  }
+ ],
+ "scenes": [
+  {
+   "id": "s_hall",
+   "name": "玄關",
+   "time": "dusk",
+   "room": {},
+   "objects": [
+    {
+     "id": "h_window",
+     "kind": "window",
+     "name": "窗戶",
+     "position": [
+      -1.8,
+      1.6,
+      -3
+     ]
+    },
+    {
+     "id": "h_table",
+     "kind": "table",
+     "name": "邊桌檯燈",
+     "position": [
+      2.9,
+      0,
+      -2.3
+     ]
+    },
+    {
+     "id": "h_rug",
+     "kind": "rug",
+     "name": "地毯",
+     "position": [
+      0.2,
+      0.004,
+      -0.7
+     ]
+    },
+    {
+     "id": "h_door",
+     "kind": "door",
+     "name": "通往客廳的門",
+     "position": [
+      1,
+      0,
+      -2.9
+     ],
+     "requires": "i_brass",
+     "openMessage": "銅鑰匙轉了一圈，門開了。",
+     "goto": "s_living"
+    },
+    {
+     "id": "h_chest",
+     "kind": "chest",
+     "name": "小木箱",
+     "position": [
+      -1,
+      0,
+      -1
+     ],
+     "rotationY": 0.3,
+     "inspectable": true,
+     "lock": {
+      "type": "number",
+      "digits": 3,
+      "answer": "742",
+      "wrongMessage": "不對……便條上說的是哪種顏色的數字？"
+     },
+     "openMessage": "喀噠！小木箱打開了。"
+    },
+    {
+     "id": "h_key",
+     "kind": "key",
+     "name": "銅鑰匙",
+     "parent": "h_chest",
+     "position": [
+      -0.05,
+      0.36,
+      0.02
+     ],
+     "rotationY": 0.5,
+     "gives": "i_brass"
+    },
+    {
+     "id": "h_note",
+     "kind": "note",
+     "name": "管家的便條",
+     "position": [
+      1.3,
+      0.005,
+      -0.4
+     ],
+     "message": "管家的便條：「小木箱的密碼是三個紅色的數字，從左邊讀到右邊。別被黑色的數字騙了。」"
+    },
+    {
+     "id": "h_c7",
+     "kind": "clue",
+     "name": "窗邊牆上的紅色 7",
+     "position": [
+      -2.9,
+      1.9,
+      -2.998
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "props": {
+      "text": "7",
+      "color": "red",
+      "size": "0.3"
+     }
+    },
+    {
+     "id": "h_c4",
+     "kind": "clue",
+     "name": "門上方的紅色 4",
+     "position": [
+      1,
+      2.45,
+      -2.998
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "props": {
+      "text": "4",
+      "color": "red",
+      "size": "0.3"
+     }
+    },
+    {
+     "id": "h_c2",
+     "kind": "clue",
+     "name": "牆上的紅色 2",
+     "position": [
+      2.3,
+      1.8,
+      -2.998
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "props": {
+      "text": "2",
+      "color": "red",
+      "size": "0.3"
+     }
+    },
+    {
+     "id": "h_d9",
+     "kind": "clue",
+     "name": "牆上的黑色 9（陷阱）",
+     "position": [
+      -0.5,
+      2.4,
+      -2.998
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "props": {
+      "text": "9",
+      "color": "ink",
+      "size": "0.3"
+     }
+    },
+    {
+     "id": "h_d5",
+     "kind": "clue",
+     "name": "箱蓋上的黑色 5（陷阱）",
+     "parent": "h_chest",
+     "part": "lidPivot",
+     "position": [
+      0,
+      0.142,
+      0.25
+     ],
+     "normal": [
+      0,
+      1,
+      0
+     ],
+     "props": {
+      "text": "5",
+      "color": "ink",
+      "size": "0.2"
+     }
+    }
+   ]
+  },
+  {
+   "id": "s_living",
+   "name": "客廳",
+   "time": "night",
+   "room": {
+    "wall": [
+     220,
+     200,
+     150
+    ]
+   },
+   "objects": [
+    {
+     "id": "l_window",
+     "kind": "window",
+     "name": "窗戶",
+     "position": [
+      -1.2,
+      1.6,
+      -3
+     ]
+    },
+    {
+     "id": "l_table",
+     "kind": "table",
+     "name": "邊桌檯燈",
+     "position": [
+      2.9,
+      0,
+      -2.3
+     ]
+    },
+    {
+     "id": "l_rug",
+     "kind": "rug",
+     "name": "地毯",
+     "position": [
+      0.2,
+      0.004,
+      -0.7
+     ]
+    },
+    {
+     "id": "l_door_back",
+     "kind": "door",
+     "name": "回玄關的門",
+     "position": [
+      -3,
+      0,
+      -2.9
+     ],
+     "goto": "s_hall"
+    },
+    {
+     "id": "l_door_study",
+     "kind": "door",
+     "name": "書房的門",
+     "position": [
+      1.6,
+      0,
+      -2.9
+     ],
+     "lock": {
+      "type": "number",
+      "digits": 4,
+      "answer": "1985",
+      "wrongMessage": "門鎖紋絲不動。鎖上刻著：「她出生的那一年」。"
+     },
+     "openMessage": "沉重的門慢慢打開了……",
+     "goto": "s_study"
+    },
+    {
+     "id": "l_chest_old",
+     "kind": "chest",
+     "name": "舊木箱",
+     "position": [
+      1.4,
+      0,
+      -0.8
+     ],
+     "rotationY": -0.4,
+     "inspectable": true,
+     "lock": {
+      "type": "number",
+      "digits": 4,
+      "answer": "0612",
+      "wrongMessage": "密碼不對。日記裡好像提過什麼日子？"
+     },
+     "openMessage": "舊木箱的鎖彈開了。"
+    },
+    {
+     "id": "l_key_iron",
+     "kind": "key",
+     "name": "鐵鑰匙",
+     "parent": "l_chest_old",
+     "position": [
+      -0.05,
+      0.36,
+      0.02
+     ],
+     "rotationY": -0.3,
+     "gives": "i_iron"
+    },
+    {
+     "id": "l_c85",
+     "kind": "clue",
+     "name": "舊木箱底的 85",
+     "parent": "l_chest_old",
+     "position": [
+      0,
+      -0.002,
+      0
+     ],
+     "normal": [
+      0,
+      -1,
+      0
+     ],
+     "props": {
+      "text": "85",
+      "color": "ink",
+      "size": "0.14"
+     }
+    },
+    {
+     "id": "l_chest_big",
+     "kind": "chest",
+     "name": "大木箱",
+     "position": [
+      -0.8,
+      0,
+      -1
+     ],
+     "rotationY": 0.25,
+     "inspectable": true,
+     "requires": "i_iron",
+     "openMessage": "鐵鑰匙卡進鎖孔，大木箱打開了。"
+    },
+    {
+     "id": "l_c19",
+     "kind": "clue",
+     "name": "大木箱蓋內側的 19",
+     "parent": "l_chest_big",
+     "part": "lidPivot",
+     "position": [
+      0,
+      -0.002,
+      0.25
+     ],
+     "normal": [
+      0,
+      -1,
+      0
+     ],
+     "props": {
+      "text": "19",
+      "color": "gold",
+      "size": "0.12"
+     },
+     "rotationY": 3.1416
+    },
+    {
+     "id": "l_letter_year",
+     "kind": "note",
+     "name": "泛黃的紙條",
+     "parent": "l_chest_big",
+     "position": [
+      0,
+      0.36,
+      0
+     ],
+     "message": "泛黃的紙條：「書房的密碼是她出生的那一年。前兩位就寫在這個箱蓋裡，後兩位……藏在另一個箱子的底下。」"
+    },
+    {
+     "id": "l_diary",
+     "kind": "note",
+     "name": "日記的一頁",
+     "position": [
+      0.2,
+      0.005,
+      -0.45
+     ],
+     "message": "日記：「女兒的生日是六月十二日。她說密碼就用月份加日子，各兩位數。」"
+    },
+    {
+     "id": "l_decoy",
+     "kind": "clue",
+     "name": "牆上的 12/06（陷阱）",
+     "position": [
+      0.3,
+      2.2,
+      -2.998
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "props": {
+      "text": "12/06",
+      "color": "ink",
+      "size": "0.25"
+     }
+    }
+   ]
+  },
+  {
+   "id": "s_study",
+   "name": "書房",
+   "time": "night",
+   "room": {
+    "wall": [
+     150,
+     165,
+     185
+    ],
+    "wainscot": [
+     70,
+     45,
+     30
+    ]
+   },
+   "objects": [
+    {
+     "id": "st_window",
+     "kind": "window",
+     "name": "窗戶",
+     "position": [
+      1.6,
+      1.75,
+      -3
+     ]
+    },
+    {
+     "id": "st_table",
+     "kind": "table",
+     "name": "邊桌檯燈",
+     "position": [
+      -3.1,
+      0,
+      -2.3
+     ]
+    },
+    {
+     "id": "st_rug",
+     "kind": "rug",
+     "name": "地毯",
+     "position": [
+      0.2,
+      0.004,
+      -0.7
+     ]
+    },
+    {
+     "id": "st_door_back",
+     "kind": "door",
+     "name": "回客廳的門",
+     "position": [
+      -1.8,
+      0,
+      -2.9
+     ],
+     "goto": "s_living"
+    },
+    {
+     "id": "st_chest",
+     "kind": "chest",
+     "name": "外公的箱子",
+     "position": [
+      0.6,
+      0,
+      -1.1
+     ],
+     "rotationY": -0.15,
+     "inspectable": true,
+     "lock": {
+      "type": "number",
+      "digits": 3,
+      "answer": "835",
+      "wrongMessage": "鎖沒有反應。也許要照某種順序讀金色的數字？"
+     },
+     "openMessage": "最後一道鎖，終於打開了。"
+    },
+    {
+     "id": "st_final",
+     "kind": "letter",
+     "name": "外公的信",
+     "parent": "st_chest",
+     "position": [
+      0,
+      0.36,
+      0
+     ],
+     "message": "外公的信：「謝謝你陪我解完所有的謎。抽屜裡的禮物，是給你的。生日快樂。」",
+     "ending": true
+    },
+    {
+     "id": "st_hint",
+     "kind": "note",
+     "name": "書桌上的字條",
+     "position": [
+      1.9,
+      0.005,
+      -0.4
+     ],
+     "message": "字條：「金色的數字，從最低的讀到最高的。」"
+    },
+    {
+     "id": "st_c8",
+     "kind": "clue",
+     "name": "地上的金色 8",
+     "position": [
+      -1,
+      0.002,
+      -0.4
+     ],
+     "normal": [
+      0,
+      1,
+      0
+     ],
+     "props": {
+      "text": "8",
+      "color": "gold",
+      "size": "0.3"
+     }
+    },
+    {
+     "id": "st_c3",
+     "kind": "clue",
+     "name": "牆上的金色 3",
+     "position": [
+      -0.3,
+      1.25,
+      -2.998
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "props": {
+      "text": "3",
+      "color": "gold",
+      "size": "0.3"
+     }
+    },
+    {
+     "id": "st_c5",
+     "kind": "clue",
+     "name": "窗戶上方的金色 5",
+     "position": [
+      1.6,
+      2.7,
+      -2.998
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "props": {
+      "text": "5",
+      "color": "gold",
+      "size": "0.25"
+     }
+    },
+    {
+     "id": "st_d6",
+     "kind": "clue",
+     "name": "牆上的黑色 6（陷阱）",
+     "position": [
+      2.9,
+      2.2,
+      -2.998
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ],
+     "props": {
+      "text": "6",
+      "color": "ink",
+      "size": "0.28"
+     }
+    }
+   ]
+  }
+ ],
+ "rules": []
+}

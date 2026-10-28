@@ -3,11 +3,12 @@ import { DEFAULT_BRIGHTNESS, LOW } from '../config';
 import { initialStateOf } from '../core/compile';
 import type { ObjectDef, SceneDef, Vec3 } from '../core/types';
 import { InspectView } from '../inspect3d/inspectView';
-import { CHEST_D, CHEST_H, CHEST_W, TRAY_TOP } from '../objects/chest';
+import { CONTAINERS, isContainer } from '../objects/containers';
 import { CLUE_LIFT, baseUp } from '../objects/clue';
 import { MOVING_PARTS, applyTransform, attachTarget, buildObject, findObjectId, isVisible, syncObjects } from '../objects/registry';
 import { disposeTree } from '../scene/dispose';
 import { applyMetalEnvironment, createMetalEnvironment } from '../scene/environment';
+import { onImageLoaded } from '../scene/imageTexture';
 import { applyTime } from '../scene/lighting';
 import { buildRoom, type Room } from '../scene/room';
 import { RoomView } from '../scene/roomView';
@@ -88,6 +89,7 @@ export class Stage {
     this.dropHelper.matrixAutoUpdate = false;
     this.dropHelper.renderOrder = 10;
 
+    onImageLoaded(() => { this.needsRender = true; });
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
     this.bindInput();
@@ -260,7 +262,7 @@ export class Stage {
     const def = this.defs.get(id);
     if (!def) return '';
     const sel = this.selected ? this.defs.get(this.selected) : undefined;
-    if (def.kind === 'chest' && (this.selected === id || sel?.parent === id)) return 'open';
+    if (isContainer(def.kind) && (this.selected === id || sel?.parent === id)) return 'open';
     return initialStateOf(def);
   };
 
@@ -356,10 +358,11 @@ export class Stage {
     let plane: THREE.Plane, parent: THREE.Object3D | null = null;
     if (def.parent) {
       parent = node.parent;
-      if (!parent || this.defs.get(def.parent)?.kind !== 'chest') return null;
+      const containerKind = this.defs.get(def.parent)?.kind;
+      if (!parent || !isContainer(containerKind)) return null;
       // 托盤平面：箱子座標的 y = 托盤高度，轉成畫面上的世界座標
       parent.updateWorldMatrix(true, false);
-      const origin = parent.localToWorld(new THREE.Vector3(0, TRAY_TOP + 0.01, 0));
+      const origin = parent.localToWorld(new THREE.Vector3(0, CONTAINERS[containerKind!]!.shelfY, 0));
       const up = new THREE.Vector3(0, 1, 0).transformDirection(parent.matrixWorld);
       plane = new THREE.Plane().setFromNormalAndCoplanarPoint(up, origin);
     } else if (this.focusId) {
@@ -390,11 +393,12 @@ export class Stage {
     const hit = this.hitPlane(e, mode.plane);
     if (!hit) return;
     const local = (mode.parent ? mode.parent.worldToLocal(hit) : hit).add(mode.offset);
-    const wanted: Vec3 = def.kind === 'window' || (def.kind === 'note' && isOnWall(def))
+    // 牆上的東西（門以外）可以上下左右移動；地上的東西在地板上移動
+    const wanted: Vec3 = isOnWall(def) && def.kind !== 'door'
       ? [local.x, local.y, def.position[2]]
       : [local.x, def.position[1], local.z];
     // 不會被其他物件擋住（疊在一起時外框變紅、檢查結果會提醒），只限制在房間 / 托盤範圍內
-    this.handlers.onDrag(id, clampPosition(def, wanted));
+    this.handlers.onDrag(id, clampPosition(def, wanted, this.scene));
   }
 
   private setRay(e: PointerEvent) {
@@ -423,7 +427,7 @@ export class Stage {
       // 被擋在後面的箱內物品，只有從箱口看進去時才算點到（最前面直接點到的不受限制）
       .filter((h, i) => {
         const parent = i > 0 && h.id ? this.defs.get(h.id)?.parent : undefined;
-        return !parent || this.defs.get(parent)?.kind !== 'chest' || this.throughOpening(parent);
+        return !parent || !isContainer(this.defs.get(parent)?.kind) || this.throughOpening(parent);
       });
     const grabHits = this.grabZoneHits();
     const all = [...meshHits, ...grabHits];
@@ -442,18 +446,28 @@ export class Stage {
     return nearestGrab?.id ?? first?.id ?? null;
   }
 
-  /** 滑鼠的射線是不是由上往下穿過這個箱子的箱口（箱口旁邊留一點寬容，按在前壁上緣附近也算） */
-  private throughOpening(chestId: string): boolean {
-    const chest = this.nodes.get(chestId);
-    if (!chest) return false;
-    chest.updateWorldMatrix(true, false);
-    const ray = this.raycaster.ray.clone().applyMatrix4(chest.matrixWorld.clone().invert());
-    if (ray.direction.y >= 0) return false;                     // 從底下往上看
-    const t = (CHEST_H - ray.origin.y) / ray.direction.y;
+  /** 滑鼠的射線是不是從開口看進這個容器（箱子從上面、保險箱 / 櫃子從正面；開口旁邊留一點寬容） */
+  private throughOpening(containerId: string): boolean {
+    const node = this.nodes.get(containerId);
+    const spec = CONTAINERS[this.defs.get(containerId)?.kind ?? 'chest'];
+    if (!node || !spec) return false;
+    node.updateWorldMatrix(true, false);
+    const ray = this.raycaster.ray.clone().applyMatrix4(node.matrixWorld.clone().invert());
+    const MARGIN = 0.14;
+    if (spec.opening === 'top') {
+      // 箱口在上面：要由上往下看
+      if (ray.direction.y >= 0) return false;
+      const t = (spec.h - ray.origin.y) / ray.direction.y;
+      if (t < 0) return false;
+      const p = ray.at(t, new THREE.Vector3());
+      return Math.abs(p.x) < spec.w / 2 + MARGIN && Math.abs(p.z) < spec.d / 2 + MARGIN;
+    }
+    // 門在正面：要從前面往裡面看
+    if (ray.direction.z >= 0) return false;
+    const t = (spec.d / 2 - ray.origin.z) / ray.direction.z;
     if (t < 0) return false;
     const p = ray.at(t, new THREE.Vector3());
-    const MARGIN = 0.14;
-    return Math.abs(p.x) < CHEST_W / 2 + MARGIN && Math.abs(p.z) < CHEST_D / 2 + MARGIN;
+    return Math.abs(p.x) < spec.w / 2 + MARGIN && p.y > spec.y0 - MARGIN && p.y < spec.h + MARGIN;
   }
 
   /** 小東西的抓取範圍：碰撞箱每邊至少放大到 GRAB_MIN；回傳射線碰到的（由近到遠） */

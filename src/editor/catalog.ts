@@ -9,8 +9,11 @@ export const PALETTE: { group: string; items: { kind: ObjectKind; icon: string; 
     group: '互動物件',
     items: [
       { kind: 'chest', icon: '📦', label: '木箱', desc: '可以上鎖，裡面能放鑰匙' },
+      { kind: 'safe', icon: '🔐', label: '保險箱', desc: '鐵製，門往前開' },
+      { kind: 'cabinet', icon: '🗄️', label: '櫃子', desc: '有門的木櫃，中間一層放東西' },
       { kind: 'key', icon: '🔑', label: '鑰匙', desc: '撿起來放進背包' },
       { kind: 'door', icon: '🚪', label: '門', desc: '通往其他房間' },
+      { kind: 'stairs', icon: '🪜', label: '樓梯', desc: '上樓到另一個房間' },
       { kind: 'letter', icon: '✉️', label: '信封', desc: '劇情文字，或讀完就通關' },
       { kind: 'note', icon: '📝', label: '提示紙條', desc: '點了會顯示給玩家的提示' },
     ],
@@ -19,18 +22,24 @@ export const PALETTE: { group: string; items: { kind: ObjectKind; icon: string; 
     group: '線索與擺飾',
     items: [
       { kind: 'clue', icon: '🔢', label: '線索文字', desc: '貼在牆、地板、箱子任何表面' },
+      { kind: 'clock', icon: '🕰️', label: '時鐘', desc: '可以設定指針時間當線索' },
+      { kind: 'painting', icon: '🖼️', label: '畫框', desc: '掛在牆上，可以放自己的照片' },
       { kind: 'window', icon: '🪟', label: '窗戶', desc: '陽光會從窗戶照進來' },
       { kind: 'table', icon: '🛋️', label: '邊桌檯燈', desc: '晚上檯燈會亮' },
+      { kind: 'bookshelf', icon: '📚', label: '書櫃', desc: '書背上可以貼線索' },
+      { kind: 'plant', icon: '🪴', label: '盆栽', desc: '擺飾' },
       { kind: 'rug', icon: '🟥', label: '地毯', desc: '其他東西可以放在上面' },
     ],
   },
 ];
 
 export const KIND_LABEL: Record<ObjectKind, string> = {
-  chest: '木箱', key: '鑰匙', door: '門', letter: '信封', note: '提示紙條', window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字',
+  chest: '木箱', safe: '保險箱', cabinet: '櫃子', key: '鑰匙', door: '門', stairs: '樓梯', letter: '信封', note: '提示紙條',
+  window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字', bookshelf: '書櫃', painting: '畫框', clock: '時鐘', plant: '盆栽',
 };
 export const KIND_ICON: Record<ObjectKind, string> = {
-  chest: '📦', key: '🔑', door: '🚪', letter: '✉️', note: '📝', window: '🪟', table: '🛋️', rug: '🟥', clue: '🔢',
+  chest: '📦', safe: '🔐', cabinet: '🗄️', key: '🔑', door: '🚪', stairs: '🪜', letter: '✉️', note: '📝',
+  window: '🪟', table: '🛋️', rug: '🟥', clue: '🔢', bookshelf: '📚', painting: '🖼️', clock: '🕰️', plant: '🪴',
 };
 
 /** 牆面顏色預設（null = 預設的米白灰泥） */
@@ -66,6 +75,19 @@ export function createObject(kind: Exclude<ObjectKind, 'clue'>, scene: SceneDef)
         lock: { type: 'number', digits: 4, answer: '1234', wrongMessage: '密碼不對…' },
         openMessage: '喀噠！箱子打開了。',
       });
+      break;
+    case 'safe':
+      Object.assign(object, {
+        inspectable: true,
+        lock: { type: 'number', digits: 4, answer: '2580', wrongMessage: '保險箱沒有反應…' },
+        openMessage: '保險箱的門打開了。',
+      });
+      break;
+    case 'cabinet':
+      Object.assign(object, { inspectable: true, openMessage: '櫃子打開了。' });
+      break;
+    case 'clock':
+      object.props = { time: '10:10' };
       break;
     case 'key':
       item = { id: newId('item'), name: object.name, description: '一把黃銅鑰匙。', icon: 'key' };

@@ -1,5 +1,5 @@
 import type { ObjectDef, ObjectKind, SceneDef, Vec3 } from '../core/types';
-import { TRAY_TOP } from '../objects/chest';
+import { CONTAINERS } from '../objects/containers';
 import { isWallMounted } from '../objects/registry';
 import { BACK_Z, ROOM_D, ROOM_W } from '../scene/room';
 
@@ -18,6 +18,13 @@ export interface Footprint { size: Vec3; center: Vec3 }
 /** 依照各物件 3D 模型的實際尺寸（見 src/objects/） */
 export const FOOTPRINT: Partial<Record<ObjectKind, Footprint>> = {
   chest: { size: [0.845, 0.565, 0.56], center: [0, 0.28, 0] },       // 箱身 + 鐵條 + 箱蓋（關著時）
+  safe: { size: [0.6, 0.7, 0.64], center: [0, 0.35, 0.045] },        // 含門上的轉盤和把手
+  cabinet: { size: [0.8, 1.2, 0.49], center: [0, 0.6, 0.02] },
+  bookshelf: { size: [1.0, 1.9, 0.32], center: [0, 0.95, 0] },
+  stairs: { size: [1.08, 2.0, 1.28], center: [0.04, 1.0, 0] },
+  plant: { size: [0.36, 0.75, 0.36], center: [0, 0.37, 0] },
+  painting: { size: [1.0, 0.8, 0.05], center: [0, 0, 0.02] },
+  clock: { size: [0.45, 0.45, 0.06], center: [0, 0, 0.03] },
   key: { size: [0.24, 0.02, 0.08], center: [-0.004, 0, 0] },
   letter: { size: [0.42, 0.012, 0.28], center: [0, 0.006, 0] },
   note: { size: [0.2, 0.006, 0.2], center: [0, 0.003, 0] },
@@ -28,7 +35,6 @@ export const FOOTPRINT: Partial<Record<ObjectKind, Footprint>> = {
 };
 
 /** 箱子內部托盤的半寬 / 半深 */
-const TRAY = { hx: 0.37, hz: 0.22 };
 /** 地板上物件中心最遠可以到哪（太前面會跑出鏡頭） */
 const FRONT_Z = 1.3;
 /** 後牆的護牆板有厚度，地上的東西不能塞進去 */
@@ -36,7 +42,7 @@ const BACK_LIMIT = BACK_Z + 0.06;
 const WINDOW_Y = { min: 1.65, max: 2.2 };
 const GAP = 0.01;
 
-export const isWallKind = (kind: ObjectKind) => kind === 'door' || kind === 'window';
+export const isWallKind = (kind: ObjectKind) => kind === 'door' || kind === 'window' || kind === 'painting' || kind === 'clock';
 /** 這個物件現在在後牆上（門、窗，或貼在牆上的提示紙條） */
 export const isOnWall = (def: ObjectDef) => (isWallKind(def.kind) && !def.parent) || isWallMounted(def);
 /** 牆上紙條的高度範圍（中心點），以及護牆板的高度（紙條在這以下要貼在護牆板前面） */
@@ -91,18 +97,25 @@ function halfExtents(def: ObjectDef, rot = def.rotationY ?? 0): [number, number]
 }
 
 /** 把位置限制在可以放的範圍內 */
-export function clampPosition(def: ObjectDef, p: Vec3, rot = def.rotationY ?? 0): Vec3 {
+/** scene：放在容器裡的東西要知道是哪種容器（不同容器裡面的空間大小不同） */
+export function clampPosition(def: ObjectDef, p: Vec3, scene?: SceneDef, rot = def.rotationY ?? 0): Vec3 {
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
   if (def.kind === 'clue') return p;
   if (def.parent) {
     const [hx, hz] = halfExtents(def, rot);
-    return [clamp(p[0], -TRAY.hx + hx, TRAY.hx - hx), TRAY_TOP + 0.01, clamp(p[2], -TRAY.hz + hz, TRAY.hz - hz)];
+    const tray = CONTAINERS[parentKind(def, scene)] ?? CONTAINERS.chest!;
+    return [clamp(p[0], -tray.hx + hx, tray.hx - hx), tray.shelfY, clamp(p[2], -tray.hz + hz, tray.hz - hz)];
   }
   if (isOnWall(def)) {
     const hx = footprintOf(def).size[0] / 2;
     const x = clamp(p[0], -ROOM_W / 2 + hx + 0.05, ROOM_W / 2 - hx - 0.05);
     if (def.kind === 'door') return [x, 0, DOOR_Z];
     if (def.kind === 'window') return [x, clamp(p[1], WINDOW_Y.min, WINDOW_Y.max), WALL_Z];
+    if (def.kind === 'painting' || def.kind === 'clock') {
+      // 掛在護牆板上方，不要碰到天花板
+      const hy = footprintOf(def).size[1] / 2;
+      return [x, clamp(p[1], WAINSCOT_TOP + hy + 0.02, 2.9 - hy), WALL_Z + 0.004];
+    }
     // 紙條：碰到護牆板的高度就貼在護牆板前面，不會陷進木板裡
     const y = clamp(p[1], NOTE_Y.min, NOTE_Y.max);
     return [x, y, WALL_Z + (y - WALL_NOTE.size[1] / 2 < WAINSCOT_TOP ? 0.046 : 0.004)];
@@ -155,7 +168,7 @@ export function resolveMove(scene: SceneDef, def: ObjectDef, wanted: Vec3, from:
     [wanted[0], from[1], from[2]],
   ];
   for (const t of tries) {
-    const p = clampPosition(def, t);
+    const p = clampPosition(def, t, scene);
     if (fits(scene, def, p)) return p;
   }
   return from;
@@ -163,8 +176,8 @@ export function resolveMove(scene: SceneDef, def: ObjectDef, wanted: Vec3, from:
 
 /** 從候選位置中找第一個放得下的；都放不下就回傳第一個 */
 function firstFree(scene: SceneDef, def: ObjectDef, candidates: Vec3[]): Vec3 {
-  const ok = candidates.map(c => clampPosition(def, c)).find(p => fits(scene, def, p));
-  return ok ?? clampPosition(def, candidates[0]);
+  const ok = candidates.map(c => clampPosition(def, c, scene)).find(p => fits(scene, def, p));
+  return ok ?? clampPosition(def, candidates[0], scene);
 }
 
 /** 新物件的預設位置：找一個空的地方 */
@@ -176,6 +189,12 @@ export function freeSpot(scene: SceneDef, def: ObjectDef): Vec3 {
     return firstFree(scene, def, grid);
   }
   if (def.kind === 'window') return firstFree(scene, def, [-1.2, 1.2, -3, 3, 0].map(x => [x, 1.6, WALL_Z] as Vec3));
+  if (def.kind === 'painting' || def.kind === 'clock') {
+    const grid: Vec3[] = [];
+    for (const y of [1.9, 1.6, 2.3]) for (const x of [0.4, -0.4, 2.6, -2.6, 1.4, -1.4, 3.2, -3.2]) grid.push([x, y, WALL_Z]);
+    return firstFree(scene, def, grid);
+  }
+  if (def.kind === 'stairs') return firstFree(scene, def, [-2.6, 2.6, -1.2, 1.2, 0].map(x => [x, 0, BACK_LIMIT + 0.64] as Vec3));
   const y = def.kind === 'letter' || def.kind === 'note' ? 0.005 : def.kind === 'key' ? 0.01 : def.kind === 'rug' ? 0.004 : 0;
   const grid: Vec3[] = [];
   for (const z of [-1.2, -0.4, -2, 0.4]) for (const x of [0, 1, -1, 2, -2, 3, -3]) grid.push([x, y, z]);
@@ -185,13 +204,25 @@ export function freeSpot(scene: SceneDef, def: ObjectDef): Vec3 {
 /** 哪些物件裡面可以放哪些東西 */
 const CONTAINS: Partial<Record<ObjectKind, ObjectKind[]>> = {
   chest: ['key', 'letter', 'note'],
+  safe: ['key', 'letter', 'note'],
+  cabinet: ['key', 'letter', 'note'],
 };
 export const canContain = (container: ObjectKind, item: ObjectKind) => CONTAINS[container]?.includes(item) ?? false;
 /** 這種物件能不能被放進別的東西裡 */
 export const isContainable = (item: ObjectKind) => Object.values(CONTAINS).some(list => list.includes(item));
 
-const TRAY_GRID: Vec3[] = [];
-for (const z of [0.02, -0.12, 0.14]) for (const x of [-0.05, -0.22, 0.14, 0.26, -0.3]) TRAY_GRID.push([x, 0, z]);
+/** 在容器裡找空位時試的位置（依那一層的大小排成格子） */
+function trayGrid(kind: ObjectKind | undefined): Vec3[] {
+  const t = CONTAINERS[kind ?? 'chest'] ?? CONTAINERS.chest!;
+  const grid: Vec3[] = [];
+  for (const fz of [0.1, -0.5, 0.6]) for (const fx of [-0.15, -0.6, 0.38, 0.7, -0.8]) grid.push([fx * t.hx, 0, fz * t.hz]);
+  return grid;
+}
+
+/** 放在哪種容器裡 */
+function parentKind(def: ObjectDef, scene: SceneDef | undefined): ObjectKind {
+  return (def.parent && scene?.objects.find(o => o.id === def.parent)?.kind) || 'chest';
+}
 
 /**
  * 把 def 放進 containerId 的話，托盤上有沒有空位：有就回傳位置，沒有（或根本不能放）回傳 null。
@@ -202,12 +233,12 @@ export function findTraySpot(scene: SceneDef, def: ObjectDef, containerId: strin
   if (!container || container.id === def.id || !canContain(container.kind, def.kind)) return null;
   const probe: ObjectDef = { ...def, parent: containerId };
   if (probe.props?.mount) { probe.props = { ...probe.props }; delete probe.props.mount; }
-  return TRAY_GRID.map(c => clampPosition(probe, c)).find(p => fits(scene, probe, p)) ?? null;
+  return trayGrid(container.kind).map(c => clampPosition(probe, c, scene)).find(p => fits(scene, probe, p)) ?? null;
 }
 
 /** 放進箱子時，在托盤上找空位（找不到就放中間） */
 export function freeTraySpot(scene: SceneDef, def: ObjectDef): Vec3 {
-  return (def.parent && findTraySpot(scene, def, def.parent)) || firstFree(scene, def, TRAY_GRID);
+  return (def.parent && findTraySpot(scene, def, def.parent)) || firstFree(scene, def, trayGrid(parentKind(def, scene)));
 }
 
 /** 從箱子拿出來、複製物件時，在某個位置附近找空位 */

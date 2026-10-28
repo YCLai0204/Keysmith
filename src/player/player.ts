@@ -5,12 +5,14 @@ import type { ItemDef, Project, SceneDef, TimeKey } from '../core/types';
 import { InspectView } from '../inspect3d/inspectView';
 import { attachTarget, buildObject, findObjectId, isDecor, isVisible, syncObjects } from '../objects/registry';
 import { applyMetalEnvironment, createMetalEnvironment } from '../scene/environment';
+import { onImageLoaded } from '../scene/imageTexture';
 import { applyTime } from '../scene/lighting';
 import { buildRoom, type Room } from '../scene/room';
 import { RoomView } from '../scene/roomView';
 import { InventoryBar } from '../ui/inventoryBar';
-import { NumberLockDialog } from '../ui/numberLockDialog';
-import { fadeTransition, showEnding, toast } from '../ui/overlays';
+import { LockDialog } from '../ui/lockDialog';
+import { fadeTransition, showEnding, showRotateHint, toast } from '../ui/overlays';
+import { $ } from '../ui/dom';
 import { Panel } from '../ui/panel';
 
 interface LoadedScene {
@@ -56,7 +58,7 @@ export class Player {
 
   private readonly panel: Panel;
   private readonly inventory: InventoryBar;
-  private readonly lockDialog = new NumberLockDialog();
+  private readonly lockDialog = new LockDialog();
 
   constructor(project: Project) {
     this.renderer = new THREE.WebGLRenderer({ antialias: !LOW, powerPreference: 'low-power' });
@@ -81,6 +83,7 @@ export class Player {
     this.inventory = new InventoryBar(id => this.selectItem(id));
 
     this.bindInput();
+    onImageLoaded(() => { this.needsRender = true; });
   }
 
   /** 生成所有場景素材並開始遊戲（較耗時，呼叫前先讓載入畫面顯示） */
@@ -95,6 +98,7 @@ export class Player {
     this.enterScene(this.engine.scene);
     this.panel.setStats(`${LOW ? '低畫質' : '原畫質'}｜貼圖 ${TEX}px｜生成耗時 ${Math.round(performance.now() - t0)} ms`);
     this.panel.hideLoading();
+    showRotateHint();
     this.renderer.setAnimationLoop(time => this.frame(time));
   }
 
@@ -120,7 +124,22 @@ export class Player {
     this.needsRender = this.needsShadow = true;
     this.setTime(this.active.def.time);
     this.panel.setSceneTitle(this.engine.project.meta.title, this.active.def.name);
+    this.refreshNav();
     this.refreshHint();
+  }
+
+  /** 這個房間有設定往左 / 往右轉的話，畫面邊緣顯示箭頭（3D 檢視中不顯示） */
+  private refreshNav() {
+    const exits = this.active?.def.exits;
+    $('navLeft').hidden = !exits?.left || !!this.inspected;
+    $('navRight').hidden = !exits?.right || !!this.inspected;
+  }
+
+  private turn(side: 'left' | 'right') {
+    const to = this.active.def.exits?.[side];
+    if (!to || this.transitioning || this.inspected || this.lockDialog.isOpen) return;
+    this.selectItem(null);
+    this.engine.goto(to);
   }
 
   private setTime(key: TimeKey) {
@@ -174,6 +193,7 @@ export class Player {
 
   private enterInspect(id: string) {
     this.inspected = { id, node: this.inspectView.open(this.active.nodes.get(id)!) };
+    this.refreshNav();
     this.needsRender = true;
     this.refreshInspectPanel();
     this.refreshHint();
@@ -184,6 +204,7 @@ export class Player {
     this.needsRender = true;
     this.inspectView.close();
     this.panel.setInspecting(false);
+    this.refreshNav();
     this.refreshHint();
   }
 
@@ -242,6 +263,13 @@ export class Player {
       const id = this.pickAt(e.clientX, e.clientY, touch);
       if (id) this.onObjectClicked(id);
       else if (this.selectedItem) this.selectItem(null);
+    });
+
+    $('navLeft').onclick = () => this.turn('left');
+    $('navRight').onclick = () => this.turn('right');
+    addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft') this.turn('left');
+      else if (e.key === 'ArrowRight') this.turn('right');
     });
 
     addEventListener('resize', () => {
@@ -320,8 +348,8 @@ export class Player {
   private refreshHint() {
     const item = this.selectedItem && this.engine.item(this.selectedItem);
     if (item) this.panel.setHint(`已選取「${item.name}」— 點擊要使用的物件`);
-    else if (this.inspected) this.panel.setHint('拖曳旋轉、滾輪縮放｜點擊物件互動');
-    else this.panel.setHint('點擊物件互動｜移動滑鼠感受景深');
+    else if (this.inspected) this.panel.setHint(matchMedia('(pointer: coarse)').matches ? '拖曳旋轉、兩指縮放｜點一下互動' : '拖曳旋轉、滾輪縮放｜點擊物件互動');
+    else this.panel.setHint(matchMedia('(pointer: coarse)').matches ? '點一下物件互動' : '點擊物件互動｜移動滑鼠感受景深');
   }
 }
 

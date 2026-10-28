@@ -34,8 +34,8 @@ export class Panel {
       b.onclick = () => {
         // 保留其他網址參數（例如試玩模式的 ?play）
         const params = new URLSearchParams(location.search);
-        if (b.dataset.q === 'low') params.set('q', 'low');
-        else params.delete('q');
+        // 明確寫 high，才能蓋過遊戲檔預設的低畫質
+        params.set('q', b.dataset.q === 'low' ? 'low' : 'high');
         location.search = params.toString();
       };
     });

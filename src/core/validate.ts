@@ -1,4 +1,5 @@
 import { allObjects } from './compile';
+import { answerProblem } from './locks';
 import { migrateProject } from './migrate';
 import type { Project } from './types';
 
@@ -32,11 +33,9 @@ export function validateProject(p: Project): Issue[] {
       const at = { scene: s.id, object: o.id };
       const name = `「${o.name}」`;
       if (o.parent && !objectIds.has(o.parent)) issues.push({ level: 'error', text: `${name}放在一個已經不存在的物件裡`, ...at });
-      if (o.lock) {
-        const { digits, answer } = o.lock;
-        if (!/^\d+$/.test(answer) || answer.length !== digits) {
-          issues.push({ level: 'error', text: `${name}的密碼要是 ${digits} 位數字`, ...at });
-        }
+      if (o.lock && !o.lock.answerHash) {
+        const problem = answerProblem(o.lock);
+        if (problem) issues.push({ level: 'error', text: `${name}的${problem}`, ...at });
       }
       if (o.requires === '') issues.push({ level: 'error', text: `${name}還沒選擇要用哪把鑰匙打開`, ...at });
       else if (o.requires && !itemIds.has(o.requires)) issues.push({ level: 'error', text: `${name}需要的鑰匙已經被刪除`, ...at });
@@ -44,7 +43,7 @@ export function validateProject(p: Project): Issue[] {
       if (o.gives && !itemIds.has(o.gives)) issues.push({ level: 'error', text: `${name}給的道具不存在`, ...at });
       if (o.goto && !sceneIds.has(o.goto)) issues.push({ level: 'error', text: `${name}通往的房間已經被刪除`, ...at });
       if (o.goto === s.id) issues.push({ level: 'warning', text: `${name}通往自己所在的房間`, ...at });
-      if (o.kind === 'door' && !o.goto) issues.push({ level: 'warning', text: `${name}還沒設定通往哪個房間`, ...at });
+      if ((o.kind === 'door' || o.kind === 'stairs') && !o.goto) issues.push({ level: 'warning', text: `${name}還沒設定通往哪個房間`, ...at });
     }
   }
 
@@ -57,7 +56,13 @@ export function validateProject(p: Project): Issue[] {
 
   // 從起始房間走不到的房間
   const links = new Map<string, string[]>();
-  for (const s of p.scenes) links.set(s.id, s.objects.flatMap(o => (o.goto ? [o.goto] : [])));
+  for (const s of p.scenes) {
+    links.set(s.id, [...s.objects.flatMap(o => (o.goto ? [o.goto] : [])), ...[s.exits?.left, s.exits?.right].filter((x): x is string => !!x)]);
+    for (const side of ['left', 'right'] as const) {
+      const to = s.exits?.[side];
+      if (to && !sceneIds.has(to)) issues.push({ level: 'error', text: `「${s.name}」${side === 'left' ? '往左' : '往右'}轉的房間已經被刪除`, scene: s.id });
+    }
+  }
   const customTargets = p.rules.flatMap(r => r.then.flatMap(a => (a.action === 'scene.goto' ? [a.scene] : [])));
   const reached = new Set<string>([p.meta.startScene, ...customTargets]);
   const queue = [...reached];

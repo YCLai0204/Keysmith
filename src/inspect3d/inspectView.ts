@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { fovFor } from '../scene/fov';
 
 /** 3D 物件檢視：把物件放在攝影棚燈光下，可 360° 拖曳旋轉、縮放 */
 export class InspectView {
@@ -20,6 +21,7 @@ export class InspectView {
     this.scene.add(key, rim, under);
 
     this.camera = new THREE.PerspectiveCamera(40, aspect, 0.05, 20);
+    this.setAspect(aspect);
     this.controls = new OrbitControls(this.camera, dom);
     Object.assign(this.controls, {
       enableDamping: true, enablePan: false, enabled: false,
@@ -74,6 +76,7 @@ export class InspectView {
 
   setAspect(aspect: number) {
     this.camera.aspect = aspect;
+    this.camera.fov = fovFor(aspect, 40, 1, 75);   // 畫面比正方形窄時，物件左右不會被切掉
     this.camera.updateProjectionMatrix();
   }
 }

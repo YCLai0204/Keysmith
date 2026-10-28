@@ -4,6 +4,7 @@ import { LID_PIVOT, animateLid, buildChest } from './chest';
 import { buildClue, orientOnSurface } from './clue';
 import { DOOR_LEAF, animateDoor, buildDoor } from './door';
 import { buildKey } from './key';
+import { SAFE_DOOR, animateHingedDoor, buildBookshelf, buildCabinet, buildClock, buildPainting, buildPlant, buildSafe, buildStairs } from './furniture';
 import { buildLetter } from './letter';
 import { buildNote } from './note';
 import { buildRug } from './rug';
@@ -28,6 +29,13 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
     },
   },
   door: { build: buildDoor, update: (n, s) => animateDoor(n, s === 'open') },
+  safe: { build: buildSafe, update: (n, s) => animateHingedDoor(n, s === 'open') },
+  cabinet: { build: buildCabinet, update: (n, s) => animateHingedDoor(n, s === 'open') },
+  stairs: { build: buildStairs },
+  bookshelf: { build: buildBookshelf },
+  painting: { build: buildPainting },
+  clock: { build: buildClock },
+  plant: { build: buildPlant },
   letter: { build: buildLetter },
   note: { build: buildNote },
   window: { build: buildWindow },
@@ -37,11 +45,11 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
 };
 
 /** 擺飾：可以移動，但玩家點了沒有反應，點擊判定也會穿過它們（例如點到箱子上的線索文字＝點箱子） */
-const DECOR = new Set<ObjectKind>(['window', 'table', 'rug', 'clue']);
+const DECOR = new Set<ObjectKind>(['window', 'table', 'rug', 'clue', 'bookshelf', 'painting', 'clock', 'plant']);
 export const isDecor = (kind: ObjectKind) => DECOR.has(kind);
 
 /** 物件上會動的部分；貼在上面的線索會跟著一起動 */
-export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF];
+export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF, SAFE_DOOR];
 
 /** 依資料建立物件的 3D 模型，並標記 objectId 供點擊判斷 */
 export function buildObject(def: ObjectDef): THREE.Object3D {

@@ -3,7 +3,12 @@ import { SHADOW_MAP } from '../config';
 import type { RoomStyle } from '../core/types';
 import { WINDOW_H, WINDOW_W } from '../objects/window';
 import { floorMaterial, paintedWhite, panelWoodMaterial, plasterMaterial } from '../procedural/materials';
+import {
+  carpetFloorMaterial, metalFloorMaterial, metalWallMaterial, stoneFloorMaterial, stoneWallMaterial,
+  tileFloorMaterial, wallpaperMaterial,
+} from '../procedural/surfaces';
 import { addBox, addPlane } from './helpers';
+import { loadImageTexture } from './imageTexture';
 
 /** 房間內會隨時間（白天 / 黃昏 / 夜晚）變化的部分 */
 export interface Room {
@@ -26,6 +31,10 @@ const W = ROOM_W, H = ROOM_H, D = ROOM_D;
 /** 建立房間結構（門、窗、家具等可移動的東西另外由 objects/ 依專案資料放入） */
 export function buildRoom(scene: THREE.Scene, style: RoomStyle = {}): Room {
   const wall = buildShell(scene, style);
+  // 有上傳後牆圖片就整面鋪上去（窗戶的洞照樣挖）
+  const backMaterial = style.backImage
+    ? new THREE.MeshStandardMaterial({ map: loadImageTexture(style.backImage), roughness: 0.9 })
+    : wall;
   const sky = buildSky(scene);
   const ceil = buildCeilingLight(scene);
   const { sun, hemi } = buildLights(scene);
@@ -36,7 +45,7 @@ export function buildRoom(scene: THREE.Scene, style: RoomStyle = {}): Room {
       backWall.geometry.dispose();
       scene.remove(backWall);
     }
-    backWall = new THREE.Mesh(backWallGeometry(centers), wall);
+    backWall = new THREE.Mesh(backWallGeometry(centers), backMaterial);
     backWall.position.z = BACK_Z;
     backWall.castShadow = true;      // 擋住陽光，只讓光從窗戶的洞照進來
     backWall.receiveShadow = true;
@@ -63,10 +72,12 @@ function backWallGeometry(centers: { x: number; y: number }[]): THREE.BufferGeom
 }
 
 /** 地板、天花板、左右牆、護牆板、踢腳板；回傳牆面材質給後牆使用 */
-function buildShell(scene: THREE.Scene, { wall: wallColor, wainscot = [92, 58, 34] }: RoomStyle) {
-  const wall = plasterMaterial(wallColor);
-  addPlane(scene, floorMaterial(), W, D, new THREE.Vector3(0, 0, 0), 0, -Math.PI / 2);
-  addPlane(scene, plasterMaterial([200, 196, 188]), W, D, new THREE.Vector3(0, H, 0), 0, Math.PI / 2);
+function buildShell(scene: THREE.Scene, style: RoomStyle) {
+  const { wainscot = [92, 58, 34] } = style;
+  const wall = wallMaterial(style);
+  addPlane(scene, floorFor(style), W, D, new THREE.Vector3(0, 0, 0), 0, -Math.PI / 2);
+  const ceiling = style.wallKind === 'metal' ? metalWallMaterial([120, 128, 138]) : style.wallKind === 'stone' ? stoneWallMaterial([110, 102, 92]) : plasterMaterial([200, 196, 188]);
+  addPlane(scene, ceiling, W, D, new THREE.Vector3(0, H, 0), 0, Math.PI / 2);
   addPlane(scene, wall, D, H, new THREE.Vector3(-W / 2, H / 2, 0), Math.PI / 2);
   addPlane(scene, wall, D, H, new THREE.Vector3(W / 2, H / 2, 0), -Math.PI / 2);
 
@@ -77,6 +88,32 @@ function buildShell(scene: THREE.Scene, { wall: wallColor, wainscot = [92, 58, 3
   addBox(scene, paintedWhite, 0.03, 0.12, D, -W / 2 + 0.015, 0.06, 0, false);
   addBox(scene, paintedWhite, 0.03, 0.12, D, W / 2 - 0.015, 0.06, 0, false);
   return wall;
+}
+
+/** 依房間設定挑地板材質 */
+function floorFor({ floor = 'wood', floorColor }: RoomStyle): THREE.MeshStandardMaterial {
+  switch (floor) {
+    case 'wood': return floorMaterial();
+    case 'lightwood': return floorMaterial([196, 160, 118]);
+    case 'tile': return tileFloorMaterial(floorColor ?? [226, 224, 218]);
+    case 'checker': return tileFloorMaterial(floorColor ?? [228, 226, 220], [52, 54, 60]);
+    case 'stone': return stoneFloorMaterial(floorColor);
+    case 'metal': return metalFloorMaterial();
+    case 'carpet': return carpetFloorMaterial(floorColor ?? [120, 90, 80]);
+  }
+}
+
+/** 依房間設定挑牆面材質；壁紙的條紋用牆面顏色加深 */
+function wallMaterial({ wallKind = 'plaster', wall }: RoomStyle): THREE.MeshStandardMaterial {
+  switch (wallKind) {
+    case 'plaster': return plasterMaterial(wall);
+    case 'stone': return stoneWallMaterial(wall);
+    case 'metal': return metalWallMaterial(wall);
+    case 'wallpaper': {
+      const base = wall ?? [236, 200, 206];
+      return wallpaperMaterial(base, [base[0] * 0.88, base[1] * 0.85, base[2] * 0.88]);
+    }
+  }
 }
 
 /** 後牆外面的天空（從窗戶看出去）；顏色由 lighting.ts 依時間重畫 */

@@ -12,16 +12,31 @@ export type TimeKey = 'day' | 'dusk' | 'night';
  * 可互動物件 + 擺飾（窗戶、邊桌、地毯、線索文字）；擺飾也能移動，但玩家點了不會有反應。
  * letter = 信封（劇情、通關），note = 提示紙條（給玩家的提示）。
  */
-export type ObjectKind = 'chest' | 'key' | 'door' | 'letter' | 'note' | 'window' | 'table' | 'rug' | 'clue';
+export type ObjectKind =
+  | 'chest' | 'safe' | 'cabinet' | 'key' | 'door' | 'stairs' | 'letter' | 'note'
+  | 'window' | 'table' | 'rug' | 'clue' | 'bookshelf' | 'painting' | 'clock' | 'plant';
 
-export interface NumberLock {
-  type: 'number';
-  digits: number;
-  answer: string;            // TODO: 匯出 HTML 時改存 hash，避免從原始碼看到答案
+/** 所有鎖共用的欄位 */
+interface LockBase {
+  /** 編輯器裡的答案；匯出遊戲時清空，改存下面的雜湊值（core/locks.ts 的 hideAnswers） */
+  answer: string;
+  /** SHA-256(salt + 整理過的答案)，匯出的遊戲才有 */
+  answerHash?: string;
+  salt?: string;
   wrongMessage?: string;
 }
 
-export type LockDef = NumberLock;
+/** 數字轉盤（3~6 位） */
+export interface NumberLock extends LockBase { type: 'number'; digits: number }
+/** 日期轉盤：md = 月日（4 位，例如生日 0315），ymd = 年月日（8 位）；answer 只存數字 */
+export interface DateLock extends LockBase { type: 'date'; format: 'md' | 'ymd' }
+/** 字母轉盤（A~Z，2~8 個字母） */
+export interface LetterLock extends LockBase { type: 'letters'; length: number }
+/** 文字密碼：玩家自己打字（不分大小寫、全形半形、空格） */
+export interface TextLock extends LockBase { type: 'text'; placeholder?: string }
+
+export type LockDef = NumberLock | DateLock | LetterLock | TextLock;
+export type LockType = LockDef['type'];
 
 export interface ItemDef {
   id: string;
@@ -60,14 +75,27 @@ export interface ObjectDef {
   message?: string;
   /** 點擊後通關，message 當作通關畫面的內容 */
   ending?: boolean;
-  /** 物件專屬設定，例如線索文字的內容；提示紙條的 mount: 'wall' 代表貼在後牆上 */
+  /** 物件專屬設定，例如線索文字的內容；提示紙條的 mount: 'wall' 代表貼在後牆上；畫框的 image 是上傳的照片 */
   props?: Record<string, string>;
 }
 
+/** 地板材質：木地板（深 / 淺）、磁磚、棋盤格磁磚、石板、金屬、地毯 */
+export type FloorKind = 'wood' | 'lightwood' | 'tile' | 'checker' | 'stone' | 'metal' | 'carpet';
+/** 牆面材質：灰泥、石牆、金屬板、壁紙 */
+export type WallKind = 'plaster' | 'stone' | 'metal' | 'wallpaper';
+
 export interface RoomStyle {
   wall?: Color;
+  /** 牆面材質，沒有就是灰泥 */
+  wallKind?: WallKind;
   /** 護牆板顏色；null 表示不要護牆板 */
   wainscot?: Color | null;
+  /** 地板材質，沒有就是深色木地板 */
+  floor?: FloorKind;
+  /** 磁磚、地毯的顏色 */
+  floorColor?: Color;
+  /** 使用者上傳的後牆圖片（data URL），整面鋪滿，像壁畫一樣 */
+  backImage?: string;
 }
 
 export interface SceneDef {
@@ -76,6 +104,8 @@ export interface SceneDef {
   time: TimeKey;
   room: RoomStyle;
   objects: ObjectDef[];
+  /** 畫面左右邊的箭頭：往左轉 / 往右轉會到哪個房間（例如同一個房間的另一面牆） */
+  exits?: { left?: string; right?: string };
 }
 
 /** 當…（觸發） */

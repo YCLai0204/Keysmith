@@ -17,14 +17,14 @@ function woodColor(n: Noise, u: number, v: number, base: Rgb, col: Rgb): number 
 }
 
 /** 木地板：交錯拼接的木條，每條色調略有不同 */
-export function floorMaterial(): THREE.MeshStandardMaterial {
+export function floorMaterial(woodBase: Rgb = [150, 98, 60]): THREE.MeshStandardMaterial {
   // 地板 6m 深切成 22 條 ≈ 27cm 寬；8m 寬每段 0.15 ≈ 1.2m 長，接近真實木地板比例
   const n = makeNoise(11), rows = 22, plankLen = 0.15;
   const t = paint(TEX, (u, v, col) => {
     const row = Math.floor(v * rows), lv = v * rows - row;
     const su = (u + hash(row + 1) * plankLen) / plankLen, seg = Math.floor(su), fu = su - seg;
     const id = row * 37 + seg, tone = 0.8 + 0.35 * hash(id);
-    let h = woodColor(n, u * 2 + id * 3.1, lv * 0.15 + id * 0.7, [150 * tone, 98 * tone, 60 * tone], col);
+    let h = woodColor(n, u * 2 + id * 3.1, lv * 0.15 + id * 0.7, [woodBase[0] * tone, woodBase[1] * tone, woodBase[2] * tone], col);
     if (lv < 0.03 || lv > 0.97 || fu < 0.012) {
       col[0] *= 0.35; col[1] *= 0.35; col[2] *= 0.35;
       h = 0;

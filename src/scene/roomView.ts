@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fovFor } from './fov';
 
 /** 鏡頭位置（站在房間前方、眼睛高度） */
 const CAM = new THREE.Vector3(0, 1.55, 2.8);
@@ -35,8 +36,10 @@ export class RoomView {
     return true;
   }
 
+  /** 手機直拿時視野拉廣，房間左右兩側的東西才看得到 */
   setAspect(aspect: number) {
     this.camera.aspect = aspect;
+    this.camera.fov = fovFor(aspect, 55, 1.3, 90);
     this.camera.updateProjectionMatrix();
   }
 
