@@ -5,9 +5,9 @@ import type { ItemDef, Project, SceneDef, TimeKey } from '../core/types';
 import { InspectView } from '../inspect3d/inspectView';
 import { REVEAL } from '../objects/clue';
 import { attachTarget, buildObject, findObjectId, isDecor, isVisible, syncObjects } from '../objects/registry';
-import { applyMetalEnvironment, createMetalEnvironment } from '../scene/environment';
+import { applyMetalEnvironment, createMetalEnvironment, setMetalReflection } from '../scene/environment';
 import { onImageLoaded } from '../scene/imageTexture';
-import { applyTime } from '../scene/lighting';
+import { DARK, applyTime } from '../scene/lighting';
 import { buildRoom, type Room } from '../scene/room';
 import { RoomView } from '../scene/roomView';
 import { InventoryBar } from '../ui/inventoryBar';
@@ -154,6 +154,9 @@ export class Player {
     this.refreshNav();
     this.refreshHint();
     this.refreshFlashlight();
+    if (this.active.def.dark && !this.flashlightOn) {
+      toast(this.engine.inventory.some(i => this.engine.item(i)?.icon === 'flashlight') ? '好暗…打開手電筒看看吧。' : '停電了，好暗…什麼都看不清楚。');
+    }
   }
 
   /** 這個房間有設定往左 / 往右轉的話，畫面邊緣顯示箭頭（3D 檢視中不顯示） */
@@ -171,14 +174,22 @@ export class Player {
   }
 
   private setTime(key: TimeKey) {
-    this.baseExposure = applyTime(this.active.room, key);
+    this.baseExposure = applyTime(this.active.room, key, this.active.def.dark);
+    this.refreshMetal();
     this.updateExposure();
     this.panel.setTime(key);
     this.needsRender = this.needsShadow = true;
   }
 
+  /** 停電的房間金屬反光跟著變暗；3D 檢視是攝影棚燈光，照常 */
+  private refreshMetal() {
+    const dark = !!this.active?.def.dark && !this.inspected;
+    setMetalReflection(this.inspected ? this.inspected.node : this.active.view.scene, dark ? DARK : 1);
+  }
+
   private updateExposure() {
-    const dim = this.flashlightOn && !this.inspected ? FLASHLIGHT_DIM : 1;
+    // 停電的房間本來就很暗，打開手電筒不用再調暗
+    const dim = this.flashlightOn && !this.inspected && !this.active?.def.dark ? FLASHLIGHT_DIM : 1;
     this.renderer.toneMappingExposure = this.baseExposure * this.brightness * dim;
   }
 
@@ -192,7 +203,9 @@ export class Player {
   /** 開關手電筒、換房間、進出 3D 檢視時更新燈光與房間亮度 */
   private refreshFlashlight() {
     const on = this.flashlightOn;
-    for (const s of this.scenes.values()) if (s.spot) s.spot.intensity = on && s === this.active && !this.inspected ? 60 : 0;
+    // 停電的房間沒有調暗畫面，手電筒也不用那麼亮（不然照到的地方會一片白）
+    const power = this.active?.def.dark ? 60 * FLASHLIGHT_DIM : 60;
+    for (const s of this.scenes.values()) if (s.spot) s.spot.intensity = on && s === this.active && !this.inspected ? power : 0;
     REVEAL.radius.value = this.inspected ? REVEAL_RADIUS.inspect : REVEAL_RADIUS.room;
     this.updateExposure();
     if (on) this.aimFlashlight();
@@ -269,6 +282,7 @@ export class Player {
     this.refreshInspectPanel();
     this.refreshHint();
     this.refreshFlashlight();
+    this.refreshMetal();
   }
 
   private exitInspect() {
@@ -279,6 +293,7 @@ export class Player {
     this.refreshNav();
     this.refreshHint();
     this.refreshFlashlight();
+    this.refreshMetal();
   }
 
   private refreshInspectPanel() {

@@ -328,6 +328,12 @@ body.mode-edit #playUI { display: none; }
 .ed-face:hover { border-color: var(--gold); }
 .ed-dir-seq { padding: 8px 10px; border-radius: 8px; background: #0f0c09; color: var(--gold-light); font: 700 22px var(--font-serif); letter-spacing: .3em; }
 .ed-dir-pad { flex-wrap: wrap; margin-top: 6px; }
+.ed-pattern { display: grid; grid-template-columns: repeat(3, 44px); gap: 10px; margin-bottom: 8px; padding: 10px; border-radius: 10px; background: #0f0c09; width: max-content; }
+.ed-pattern-dot { width: 44px; height: 44px; padding: 0; border: 2px solid var(--glass-border); border-radius: 50%; background: rgba(255, 255, 255, .05); color: #1c1610; font: 700 16px var(--font-serif); cursor: pointer; }
+.ed-pattern-dot.on { border-color: var(--gold); background: var(--gold); }
+.ed-pattern-dot:hover { border-color: var(--gold); }
+.ed-dial { align-items: center; }
+.ed-field input.ed-dial-num { width: 52px; text-align: center; font: 700 18px var(--font-serif); }
 .ed-field input[type="color"] {
   width: 48px;
   height: 30px;

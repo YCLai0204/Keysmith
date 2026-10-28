@@ -213,20 +213,25 @@ button { font-family: inherit; }
   width: 52px;
   height: 88px;
   margin-top: -44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   border: 1px solid var(--glass-border);
   background: var(--glass);
   color: var(--gold-light);
-  font: 700 40px/1 var(--font-serif);
   cursor: pointer;
   opacity: .75;
-  transition: opacity .2s, transform .2s;
+  transition: opacity .2s;
 }
+.nav-arrow[hidden] { display: none; }
+.nav-arrow svg { width: 22px; height: 22px; transition: transform .2s; }
 .nav-arrow:hover { opacity: 1; }
+/* 按鈕一直貼著螢幕邊緣；滑鼠移上去只讓裡面的箭頭往轉的方向動一下 */
 .nav-arrow.left { left: 0; border-left: 0; border-radius: 0 14px 14px 0; }
 .nav-arrow.right { right: 0; border-right: 0; border-radius: 14px 0 0 14px; }
-.nav-arrow.left:hover { transform: translateX(3px); }
-.nav-arrow.right:hover { transform: translateX(-3px); }
-@media (max-height: 500px) { .nav-arrow.left { left: 64px; } }
+.nav-arrow.left:hover svg { transform: translateX(-3px); }
+.nav-arrow.right:hover svg { transform: translateX(3px); }
 
 /* ---------- 背包 ---------- */
 #inventory {
@@ -600,6 +605,53 @@ button { font-family: inherit; }
 .seq-btn.down { grid-area: 3 / 2; }
 .seq-btn.back { grid-area: 3 / 3; font-size: 18px; opacity: .75; }
 
+/* ---------- 九宮格手勢 ---------- */
+.lock-pattern, .lock-dial { display: none; }
+.pattern-mode .drums, .dial-mode .drums { display: none; }
+.pattern-mode .lock-pattern { display: block; }
+.pattern-mode .actions .ok { display: none; }   /* 放開就檢查，不需要確定鈕 */
+.lock-pattern {
+  padding: 10px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #1b130b, #2a1c10 50%, #1b130b);
+  box-shadow: inset 0 4px 12px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 255, 255, .35);
+}
+.lock-pattern svg { display: block; width: 220px; height: 220px; touch-action: none; cursor: pointer; }
+.pat-ring { fill: rgba(255, 255, 255, .04); stroke: rgba(243, 210, 141, .25); stroke-width: 2; transition: fill .15s, stroke .15s; }
+.pat-ring.on { fill: rgba(243, 210, 141, .18); stroke: var(--gold); }
+.pat-dot { fill: #f3e6c8; pointer-events: none; }
+.pat-line { fill: none; stroke: var(--gold); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; opacity: .85; pointer-events: none; }
+.pat-line.tail { opacity: .5; }
+.lock-pattern.solved .pat-line, .lock-pattern.solved .pat-ring.on { stroke: var(--success); }
+.lock-pattern.wrong .pat-line, .lock-pattern.wrong .pat-ring.on { stroke: var(--danger); }
+
+/* ---------- 保險箱刻度轉盤 ---------- */
+.dial-mode .lock-dial { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.lock-dial svg { display: block; width: 220px; height: 228px; touch-action: none; cursor: grab; }
+.lock-dial svg:active { cursor: grabbing; }
+.dial-readout {
+  min-width: 64px;
+  padding: 2px 12px;
+  border-radius: 8px;
+  background: #0b0b0b;
+  color: #f3e6c8;
+  font: 700 24px var(--font-serif);
+  text-align: center;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .9);
+}
+.dial-face { transition: transform .25s cubic-bezier(.2, .9, .3, 1.15); }
+.dial-rim { fill: #2a2522; stroke: #8d8a85; stroke-width: 6; }
+.dial-tick { stroke: #cfc8bb; stroke-width: 1.5; }
+.dial-tick.long { stroke: #f3e6c8; stroke-width: 3; }
+.dial-num { fill: #f3e6c8; font: 700 14px var(--font-serif); text-anchor: middle; dominant-baseline: central; user-select: none; }
+.dial-knob { fill: #4a4440; stroke: #9a948c; stroke-width: 3; }
+.dial-pointer { fill: #d9483b; }
+.dial-slots { display: flex; gap: 6px; }
+.dial-slot { min-width: 40px; height: 32px; border-radius: 6px; background: #0b0b0b; color: #f3e6c8; font: 700 18px/32px var(--font-serif); text-align: center; }
+.dial-slot.next { box-shadow: 0 0 0 2px var(--gold); }
+.lock-dial.solved .dial-slot { color: var(--success); }
+.dial-actions { display: flex; gap: 8px; }
+
 @media (max-width: 600px) {
   .drum-group-row { gap: 3px; }
   .drum-sep { margin-bottom: 18px; font-size: 16px; }
@@ -639,15 +691,24 @@ button { font-family: inherit; }
 /* ---------- 手機橫拿（畫面很矮） ---------- */
 @media (max-height: 500px) {
   /* 背包移到左邊直排，不要蓋住地板上的東西 */
-  #inventory { top: 50%; bottom: auto; left: 10px; flex-direction: column; gap: 6px; padding: 6px; transform: translateY(-50%); }
+  #inventory { top: 50%; bottom: auto; left: 48px; flex-direction: column; gap: 6px; padding: 6px; transform: translateY(-50%); }
+  /* 左箭頭貼著螢幕邊緣，背包排在它右邊 */
+  .nav-arrow { width: 40px; height: 72px; margin-top: -36px; }
+  .nav-arrow svg { width: 18px; height: 18px; }
   #inventory .slot { width: 42px; height: 42px; padding: 6px; }
   #hint { bottom: 8px; padding: 4px 12px; font-size: 12px; }
   #btnUnlock { bottom: 40px; padding: 8px 20px; font-size: 14px; }
-  #topbar { top: 10px; left: 64px; }
+  #topbar { top: 10px; left: 108px; }
   .chip { padding: 6px 14px; }
   .chip strong { font-size: 16px; }
   /* 密碼鎖整個縮小，鎖鉤和按鈕才不會跑出畫面 */
   .lock-card, .dialog.show .lock-card { transform: scale(.66); }
   .lock-card .tip { display: none; }
+  /* 轉盤和九宮格比較高，橫拿的手機放不下，再縮小一點 */
+  .lock-dial svg { width: 150px; height: 156px; }
+  .lock-dial { gap: 4px; }
+  .lock-pattern svg { width: 170px; height: 170px; }
+  .pattern-mode .shackle, .dial-mode .shackle { display: none; }
+  .pattern-mode .lock, .dial-mode .lock { margin-top: 4px; padding-top: 0; }
   .ending-card { padding: 28px 32px 22px; }
 }

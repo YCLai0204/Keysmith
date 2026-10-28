@@ -20,7 +20,7 @@ export const REVEAL = {
   base: { value: 0 },
 };
 
-/** 讓材質變成「螢光墨水」：離光照點越近越清楚，還會微微發出藍白色的光 */
+/** 讓材質變成「螢光墨水」：離光照點越近越清楚，還會微微發光（偏字本身的顏色，帶一點藍） */
 function hiddenInk(mat: THREE.MeshStandardMaterial) {
   mat.onBeforeCompile = shader => {
     shader.uniforms.uRevealPoint = REVEAL.point;
@@ -32,7 +32,7 @@ function hiddenInk(mat: THREE.MeshStandardMaterial) {
       + shader.fragmentShader.replace('#include <alphatest_fragment>', `
         float reveal = 1.0 - smoothstep(uRevealRadius * 0.55, uRevealRadius, distance(vRevealPos, uRevealPoint));
         diffuseColor.a *= max(uRevealBase, reveal);
-        totalEmissiveRadiance += vec3(0.45, 0.75, 1.0) * max(uRevealBase * 0.4, reveal) * 0.8;
+        totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(0.45, 0.75, 1.0), 0.25) * max(uRevealBase * 0.4, reveal) * 0.6;
         #include <alphatest_fragment>`);
   };
   mat.customProgramCacheKey = () => 'keysmith-hidden-ink';

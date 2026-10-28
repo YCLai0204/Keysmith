@@ -29,7 +29,28 @@ export const LOCK_LABEL: Record<LockType, string> = {
   colors: '顏色密碼',
   symbols: '符號密碼',
   directions: '方向密碼',
+  pattern: '手勢密碼',
+  dial: '刻度密碼',
 };
+
+/**
+ * 九宮格手勢：從 a 連到 b 時，如果正好跨過中間一個點，那個點也會被連上（和手機解鎖一樣）。
+ * 點的編號 1~9 從左上往右數；回傳中間那個點，沒有就是 null。
+ */
+export function patternMid(a: number, b: number): number | null {
+  const ra = Math.floor((a - 1) / 3), ca = (a - 1) % 3, rb = Math.floor((b - 1) / 3), cb = (b - 1) % 3;
+  if ((ra + rb) % 2 || (ca + cb) % 2) return null;
+  const mid = ((ra + rb) / 2) * 3 + (ca + cb) / 2 + 1;
+  return mid === a || mid === b ? null : mid;
+}
+
+/** 在手勢後面接上一個點（自動補上跨過的中間點）；已經連過的點不能再連 */
+export function extendPattern(seq: number[], n: number): number[] {
+  if (seq.includes(n)) return seq;
+  const last = seq[seq.length - 1];
+  const mid = last ? patternMid(last, n) : null;
+  return [...seq, ...(mid && !seq.includes(mid) ? [mid] : []), n];
+}
 
 /** 轉盤鎖每一格可以轉到哪些字，以及每一段的標題（例如「年 / 月 / 日」）；文字鎖沒有轉盤，回傳 null */
 export function drumLayout(lock: LockDef): { faces: string[][]; groups: { size: number; label: string }[] } | null {
@@ -50,6 +71,8 @@ export function drumLayout(lock: LockDef): { faces: string[][]; groups: { size: 
       return { faces: Array.from({ length: lock.length }, () => SYMBOLS), groups: [] };
     case 'text':
     case 'directions':
+    case 'pattern':
+    case 'dial':
       return null;
   }
 }
@@ -57,6 +80,7 @@ export function drumLayout(lock: LockDef): { faces: string[][]; groups: { size: 
 /** 答案應該有幾個字（文字鎖不限） */
 export function answerLength(lock: LockDef): number | null {
   if (lock.type === 'directions') return lock.length;
+  if (lock.type === 'dial') return lock.count;
   const layout = drumLayout(lock);
   return layout ? layout.faces.length : null;
 }
@@ -64,6 +88,7 @@ export function answerLength(lock: LockDef): number | null {
 /** 比對前先整理：文字鎖不分大小寫、全形半形、空格；字母轉盤不分大小寫 */
 export function normalizeAnswer(lock: LockDef, value: string): string {
   const v = value.normalize('NFKC').trim();
+  if (lock.type === 'dial') return v.split(/[^0-9]+/).filter(Boolean).map(Number).join('-');
   if (lock.type === 'text') return v.replace(/\s+/g, '').toLowerCase();
   if (lock.type === 'letters' || lock.type === 'colors' || lock.type === 'directions') return v.toUpperCase();
   return v;
@@ -83,6 +108,19 @@ export function answerProblem(lock: LockDef): string | null {
       return a.length === lock.length && [...a].every(ch => COLORS.some(c => c.code === ch)) ? null : `密碼要是 ${lock.length} 個顏色`;
     case 'symbols':
       return [...a].length === lock.length && [...a].every(ch => SYMBOLS.includes(ch)) ? null : `密碼要是 ${lock.length} 個符號`;
+    case 'pattern': {
+      if (!/^[1-9]*$/.test(a) || new Set(a).size !== a.length) return '手勢的每個點只能連一次';
+      if (a.length < 4) return '手勢至少要連 4 個點';
+      // 一步一步重畫一次，確認跨過的中間點都已經連過（不然玩家畫不出這個手勢）
+      let seq: number[] = [];
+      for (const ch of a) seq = extendPattern(seq, Number(ch));
+      return seq.join('') === a ? null : '這個手勢畫不出來：中間跨過的點會被自動連上';
+    }
+    case 'dial': {
+      const parts = normalizeAnswer(lock, a).split('-').filter(Boolean).map(Number);
+      if (parts.length !== lock.count) return `要設定 ${lock.count} 個數字`;
+      return parts.every(n => n >= 0 && n < lock.ticks) ? null : `數字要在 0 ~ ${lock.ticks - 1} 之間`;
+    }
     case 'directions':
       if (a.length < 3) return '方向密碼至少要按 3 下';
       return /^[UDLR]+$/.test(a) && a.length === lock.length ? null : '方向密碼只能有上下左右';
@@ -101,6 +139,8 @@ export function formatAnswer(lock: LockDef, value = lock.answer): string {
   if (lock.type === 'colors') return [...value].map(ch => COLORS.find(c => c.code === ch)?.name ?? ch).join('');
   if (lock.type === 'directions') return [...value].map(ch => DIRECTIONS[ch] ?? ch).join('');
   if (lock.type === 'symbols') return [...value].join(' ');
+  if (lock.type === 'pattern') return [...value].join('→');
+  if (lock.type === 'dial') return normalizeAnswer(lock, value).split('-').join(' → ');
   if (lock.type !== 'date') return value;
   return lock.format === 'ymd' ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}` : `${value.slice(0, 2)}/${value.slice(2, 4)}`;
 }

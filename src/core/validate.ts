@@ -73,9 +73,15 @@ export function validateProject(p: Project): Issue[] {
     if (!reached.has(s.id)) issues.push({ level: 'warning', text: `沒有門通往「${sceneName(s.id)}」，玩家到不了`, scene: s.id });
   }
 
+  // 停電的房間需要手電筒
+  const hasFlashlight = objects.some(o => o.kind === 'flashlight' && o.gives);
+  for (const s of p.scenes) {
+    if (s.dark && !hasFlashlight) issues.push({ level: 'warning', text: `「${s.name}」停電了，但還沒有放手電筒，玩家會什麼都看不清楚`, scene: s.id });
+  }
+
   // 隱藏的字需要手電筒
   const hidden = objects.find(o => o.kind === 'clue' && o.props?.hidden === 'light');
-  if (hidden && !objects.some(o => o.kind === 'flashlight' && o.gives)) {
+  if (hidden && !hasFlashlight) {
     issues.push({ level: 'warning', text: `有「只有手電筒照到才看得到」的字（${hidden.props?.text ?? ''}），但還沒有放手電筒`, scene: p.scenes.find(s => s.objects.includes(hidden))?.id, object: hidden.id });
   }
 

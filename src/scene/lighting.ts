@@ -28,9 +28,13 @@ export const TIMES: Record<TimeKey, TimePreset> = {
   },
 };
 
-/** 套用時間設定，回傳該時段的基準曝光值；房間裡的物件（檯燈）有增減時要重新呼叫 */
-export function applyTime(room: Room, key: TimeKey): number {
-  const t = TIMES[key];
+/** 停電時房間裡的燈剩下幾成（留一點點，才看得出房間的輪廓） */
+export const DARK = 0.1;
+
+/** 套用時間設定，回傳該時段的基準曝光值；房間裡的物件（檯燈）有增減時要重新呼叫；dark = 停電 */
+export function applyTime(room: Room, key: TimeKey, dark = false): number {
+  const base = TIMES[key];
+  const t = dark ? { ...base, sunIntensity: base.sunIntensity * DARK, hemi: base.hemi * DARK, lamp: 0, ceil: 0 } : base;
 
   const g = room.skyCanvas.getContext('2d')!;
   const grad = g.createLinearGradient(0, 0, 0, room.skyCanvas.height);

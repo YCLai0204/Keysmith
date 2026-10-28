@@ -1,4 +1,4 @@
-import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, formatAnswer } from '../core/locks';
+import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, extendPattern, formatAnswer, normalizeAnswer } from '../core/locks';
 import type { Color, FloorKind, LockDef, LockType, ObjectDef, Project, SceneDef, TimeKey, WallKind } from '../core/types';
 import { h } from '../ui/dom';
 import { CLUE_COLORS, DEFAULT_CLUE_SIZE } from '../objects/clue';
@@ -120,6 +120,9 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
       })),
       field('時間', seg<TimeKey>([['day', '白天'], ['dusk', '黃昏'], ['night', '夜晚']], scene.time,
         v => ctx.edit(() => { scene.time = v; }, { rebuildInspector: true }))),
+      field('停電', check('房間的燈都不亮，要用手電筒照', !!scene.dark, v => ctx.edit(() => {
+        if (v) scene.dark = true; else delete scene.dark;
+      }, { rebuildInspector: true })), '試玩時整個房間幾乎全黑，玩家要拿手電筒才看得到東西。編輯器裡照常顯示，方便擺放。'),
       isStart
         ? h('p', { className: 'ed-badge' }, '★ 遊戲從這個房間開始')
         : h('button', { className: 'ghost small', textContent: '★ 設為起始房間',
@@ -302,7 +305,46 @@ const NEW_LOCK: Record<LockType, () => LockDef> = {
   colors: () => ({ type: 'colors', length: 4, answer: 'RGBY', wrongMessage: '顏色不對…' }),
   symbols: () => ({ type: 'symbols', length: 3, answer: '★♥▲', wrongMessage: '符號不對…' }),
   directions: () => ({ type: 'directions', length: 4, answer: 'UDLR', wrongMessage: '方向不對…' }),
+  pattern: () => ({ type: 'pattern', answer: '14789', wrongMessage: '圖案不對…' }),
+  dial: () => ({ type: 'dial', ticks: 40, count: 3, answer: '30-12-5', wrongMessage: '轉盤沒有反應…' }),
 };
+
+/** 手勢密碼：依序點九宮格的點（跨過的中間點會自動補上），每個點上顯示第幾個 */
+function patternInput(lock: LockDef & { type: 'pattern' }, save: (fn: () => void) => void, refresh: () => void) {
+  const wrap = h('div', {});
+  const render = () => {
+    const seq = [...lock.answer].map(Number);
+    const set = (next: number[]) => { save(() => { lock.answer = next.join(''); }); refresh(); render(); };
+    wrap.replaceChildren(
+      h('div', { className: 'ed-pattern' }, ...Array.from({ length: 9 }, (_, i) => {
+        const order = seq.indexOf(i + 1);
+        return h('button', {
+          className: `ed-pattern-dot${order >= 0 ? ' on' : ''}`, textContent: order >= 0 ? String(order + 1) : '',
+          title: `第 ${i + 1} 個點`, onclick: () => set(extendPattern(seq, i + 1)),
+        });
+      })),
+      h('div', { className: 'ed-row' },
+        h('button', { className: 'ghost small', textContent: '⌫ 退一步', onclick: () => set(seq.slice(0, -1)) }),
+        h('button', { className: 'ghost small', textContent: '清除重畫', onclick: () => set([]) })));
+  };
+  render();
+  return wrap;
+}
+
+/** 刻度密碼：每個數字一格 */
+function dialInput(lock: LockDef & { type: 'dial' }, save: (fn: () => void) => void, refresh: () => void) {
+  const parts = normalizeAnswer(lock, lock.answer).split('-').filter(Boolean);
+  const inputs = Array.from({ length: lock.count }, (_, i) => {
+    const el = h('input', { type: 'text', inputMode: 'numeric', value: parts[i] ?? '0', maxLength: 2, className: 'ed-dial-num' });
+    el.oninput = () => {
+      el.value = el.value.replace(/[^0-9]/g, '');
+      save(() => { lock.answer = inputs.map(x => x.value || '0').join('-'); });
+      refresh();
+    };
+    return el;
+  });
+  return h('div', { className: 'ed-row ed-dial' }, ...inputs.flatMap((el, i) => (i ? [h('span', {}, '→'), el] : [el])));
+}
 
 /**
  * 顏色 / 符號密碼的答案：上面一排是每一格目前的答案（點一格選取），
@@ -482,6 +524,22 @@ function lockFields(ctx: EditorContext, o: ObjectDef, lock: LockDef) {
         }, { rebuildInspector: true }))),
         field('正確答案', faceSlots(lock, faces, fn => save(fn), refresh),
           isColor ? '先點上面的一格，再點下面的顏色。可以搭配同色的線索，例如四本不同顏色的書。' : '先點上面的一格，再點下面的符號。可以把符號畫在牆上或箱子上當線索。'));
+      break;
+    }
+    case 'pattern': {
+      answerField = field('正確答案（依序點）', patternInput(lock, fn => save(fn), refresh), '至少 4 個點，每個點只能用一次。像手機解鎖一樣，跨過中間的點會自動連上。');
+      break;
+    }
+    case 'dial': {
+      answerField = h('div', {},
+        field('轉盤刻度', seg<string>([['40', '0 ~ 39'], ['100', '0 ~ 99']], String(lock.ticks), v => ctx.edit(() => { lock.ticks = Number(v); }, { rebuildInspector: true }))),
+        field('要轉幾個數字', choose<string>(['2', '3', '4', '5'].map(d => [d, `${d} 個`] as [string, string]), String(lock.count), v => ctx.edit(() => {
+          lock.count = Number(v);
+          const p = normalizeAnswer(lock, lock.answer).split('-').filter(Boolean).slice(0, lock.count);
+          while (p.length < lock.count) p.push('0');
+          lock.answer = p.join('-');
+        }, { rebuildInspector: true }))),
+        field('正確答案（依序）', dialInput(lock, fn => save(fn), refresh), '和真的保險箱一樣：玩家轉到第一個數字後倒轉方向，數字就會記下來，再轉到下一個……最後一個數字對準後按確定。'));
       break;
     }
     case 'directions': {

@@ -41,7 +41,12 @@ export interface SymbolLock extends LockBase { type: 'symbols'; length: number }
 /** 方向鎖：依序按上下左右（3~10 下）；answer 存 U / D / L / R，length 要和答案一樣長（匯出後答案被藏起來，靠它決定要按幾下） */
 export interface DirectionLock extends LockBase { type: 'directions'; length: number }
 
-export type LockDef = NumberLock | DateLock | LetterLock | TextLock | ColorLock | SymbolLock | DirectionLock;
+/** 九宮格手勢（像手機解鎖）：answer 是依序連到的點，1~9 從左上往右數，例如 14789；同一個點不能連兩次 */
+export interface PatternLock extends LockBase { type: 'pattern' }
+/** 保險箱的刻度轉盤：依序轉到 count 個數字（0 ~ ticks-1）；answer 用「-」隔開，例如 30-12-5 */
+export interface DialLock extends LockBase { type: 'dial'; count: number; ticks: number }
+
+export type LockDef = NumberLock | DateLock | LetterLock | TextLock | ColorLock | SymbolLock | DirectionLock | PatternLock | DialLock;
 export type LockType = LockDef['type'];
 
 export interface ItemDef {
@@ -111,6 +116,8 @@ export interface SceneDef {
   time: TimeKey;
   room: RoomStyle;
   objects: ObjectDef[];
+  /** 停電：房間裡的燈都不亮，幾乎什麼都看不到，要用手電筒照 */
+  dark?: boolean;
   /** 畫面左右邊的箭頭：往左轉 / 往右轉會到哪個房間（例如同一個房間的另一面牆） */
   exits?: { left?: string; right?: string };
 }

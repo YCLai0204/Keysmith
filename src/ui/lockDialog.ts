@@ -1,6 +1,8 @@
 import { COLORS, DIRECTIONS, drumLayout } from '../core/locks';
 import type { LockDef } from '../core/types';
+import { DialPad } from './dialPad';
 import { $ } from './dom';
+import { PatternPad } from './patternPad';
 import { sound } from './sound';
 
 const FACE = 44;                                    // 每個字面的高度（px），需與 CSS .face 一致
@@ -13,6 +15,8 @@ const TIPS: Record<LockDef['type'], string> = {
   colors: '上下拖曳或滾動轉盤，轉到正確的顏色',
   symbols: '上下拖曳或滾動轉盤，轉到正確的符號',
   directions: '依序按方向鍵（也可以用鍵盤的 ↑ ↓ ← →），按錯可以按 ⌫ 退一格',
+  pattern: '按住一個點，拖過其他點連成圖案，放開就會檢查',
+  dial: '像真的保險箱：轉到第一個數字後倒轉方向，數字就會記下來；依序轉完，最後一個數字對準後按確定',
 };
 
 const DIR_KEYS: Record<string, string> = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' };
@@ -43,6 +47,8 @@ export class LockDialog {
   private readonly seqSlots: HTMLElement;
   private seq: string[] = [];
   private seqLength = 0;
+  private readonly pattern = new PatternPad(() => this.confirm());
+  private readonly dial = new DialPad(() => { if (!this.solving) this.msgEl.textContent = ''; });
   private lock: LockDef | null = null;
   private submit: ((input: string) => boolean) | null = null;
   private drums: Drum[] = [];
@@ -72,6 +78,7 @@ export class LockDialog {
     }
     this.seqEl.append(this.seqSlots, pad);
     this.textInput.after(this.seqEl);
+    this.seqEl.after(this.pattern.el, this.dial.el);
 
     this.el.querySelector<HTMLButtonElement>('.ok')!.onclick = () => this.confirm();
     this.el.querySelector<HTMLButtonElement>('.cancel')!.onclick = () => this.close();
@@ -97,7 +104,14 @@ export class LockDialog {
     this.el.classList.toggle('text-mode', lock.type === 'text');
     this.el.classList.toggle('seq-mode', lock.type === 'directions');
     this.el.classList.toggle('color-mode', lock.type === 'colors');
-    if (layout) this.build(layout);
+    this.el.classList.toggle('pattern-mode', lock.type === 'pattern');
+    this.el.classList.toggle('dial-mode', lock.type === 'dial');
+    if (lock.type === 'pattern' || lock.type === 'dial') {
+      this.drums = [];
+      this.drumsEl.replaceChildren();
+      if (lock.type === 'pattern') this.pattern.reset();
+      else this.dial.setup(lock.ticks, lock.count);
+    } else if (layout) this.build(layout);
     else if (lock.type === 'directions') {
       this.drums = [];
       this.drumsEl.replaceChildren();
@@ -295,12 +309,20 @@ export class LockDialog {
 
   private confirm() {
     if (!this.lock || !this.submit || this.solving) return;
+    if (this.lock.type === 'dial' && !this.dial.full) {
+      this.msgEl.textContent = '數字還沒轉完：轉到一個數字後要倒轉方向才會記下來';
+      return;
+    }
     const input = this.lock.type === 'directions' ? this.seq.join('')
+      : this.lock.type === 'pattern' ? this.pattern.value
+      : this.lock.type === 'dial' ? this.dial.value()
       : this.drums.length ? this.drums.map(d => this.value(d)).join('') : this.textInput.value;
     if (this.submit(input)) {
       this.solving = true;
       this.msgEl.textContent = '喀噠——解開了！';
       this.el.classList.add('unlocked');
+      if (this.lock.type === 'pattern') this.pattern.show(true);
+      if (this.lock.type === 'dial') this.dial.show(true);
       sound.unlock();
       setTimeout(() => this.close(), 1100);
     } else {
@@ -309,13 +331,28 @@ export class LockDialog {
       void this.el.offsetWidth;          // 重新觸發搖晃動畫
       this.el.classList.add('shake');
       sound.wrong();
-      // 方向鎖答錯就重來
+      // 方向鎖、手勢、轉盤答錯就重來
       if (this.lock.type === 'directions') { this.seq = []; this.renderSeq(); }
+      if (this.lock.type === 'pattern') this.pattern.show(false);
+      if (this.lock.type === 'dial') this.dial.show(false);
     }
   }
 
   private onKey(e: KeyboardEvent) {
     if (!this.lock || this.solving) return;
+    if (this.lock.type === 'pattern') {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      this.close();
+      return;
+    }
+    if (this.lock.type === 'dial') {
+      if (e.key === 'Enter') this.confirm();
+      else if (e.key === 'Escape') this.close();
+      else if (!this.dial.onKey(e)) return;
+      e.preventDefault();
+      return;
+    }
     if (this.lock.type === 'directions') {
       if (DIR_KEYS[e.key]) this.pushDir(DIR_KEYS[e.key]);
       else if (e.key === 'Backspace') this.popDir();
