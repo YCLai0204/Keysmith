@@ -57,6 +57,7 @@ src/
 │  ├─ symbolPicker.ts    #   特殊符號小工具：點一下插進文字欄位或複製
 │  ├─ themes.ts          #   6 個房間主題（地板、牆面、時間）
 │  ├─ roomMap.ts         #   房間地圖（房間之間怎麼連）
+│  ├─ flowMap.ts         #   謎題流程圖（什麼打開什麼、密碼的線索在哪裡）
 │  ├─ imageUpload.ts     #   上傳圖片：縮小、裁切成需要的比例
 │  └─ editor.css
 ├─ player/
@@ -83,6 +84,7 @@ src/
 │  ├─ furniture.ts       #   保險箱、櫃子、書櫃、畫框、時鐘、盆栽、樓梯
 │  ├─ key.ts             #   鑰匙（2D 輪廓擠出成 3D）
 │  ├─ flashlight.ts      #   手電筒（撿起來打開後，照出「隱藏的字」）
+│  ├─ button.ts          #   牆上的按鈕（照順序按可以開鎖，有按下去的動畫）
 │  ├─ door.ts            #   門（鉸鏈開門）
 │  ├─ letter.ts          #   信封（劇情、讀完通關）
 │  ├─ note.ts            #   提示紙條（給玩家的提示）
@@ -112,6 +114,6 @@ tools/
 - `scenes`：每個房間的外觀與物件
 - 擺飾（`window`、`table`、`rug`）和線索文字（`clue`）也是物件，可以移動；線索用 `parent` / `part` / `normal` 記錄貼在哪個物件的哪一面
 - 房間的 `dark`：停電（要用手電筒照）；`exits.left` / `exits.right`：畫面左右轉向箭頭通往的房間；`room` 裡有地板、牆面材質與上傳的後牆圖片
-- 物件設定：`lock`（數字 / 日期 / 字母 / 文字 / 顏色 / 符號 / 方向 / 手勢 / 刻度密碼）、`requires`（需要的鑰匙）、`gives`（撿起來得到的道具）、`goto`（門通往的房間）、`message` / `ending`（信件內容 / 讀完通關）
+- 物件設定：`lock`（數字 / 日期 / 字母 / 文字 / 顏色 / 符號 / 方向 / 手勢 / 刻度密碼、按鈕順序）、`requires`（需要的鑰匙）、`gives`（撿起來得到的道具）、`goto`（門通往的房間）、`message` / `ending`（信件內容 / 讀完通關）
 - `items`：可以放進背包的道具
 - `rules`：進階用的手寫規則「當（when）… 如果（if）… 就（then）…」；一般情況留空，規則會由物件設定自動產生（[src/core/compile.ts](src/core/compile.ts)）
