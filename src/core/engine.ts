@@ -1,5 +1,5 @@
 import { compileRules, initialStateOf } from './compile';
-import { checkAnswer } from './locks';
+import { checkAnswer, sequenceButtons } from './locks';
 import type { Action, Condition, ItemDef, ObjectDef, Project, Rule, Trigger } from './types';
 
 /** 遊戲進度：所在房間、背包、每個物件的狀態、已解開的鎖 */
@@ -8,6 +8,8 @@ export interface EngineSnapshot {
   inventory: string[];
   states: [string, string][];
   solved: string[];
+  /** 按鈕順序鎖：每個鎖目前按了哪些按鈕（還沒按滿） */
+  presses?: [string, string[]][];
 }
 
 /** 引擎通知畫面的事件 */
@@ -16,7 +18,9 @@ export type GameEvent =
   | { type: 'state'; target: string; state: string }
   | { type: 'inventory' }
   | { type: 'scene'; scene: string }
-  | { type: 'end'; text: string };
+  | { type: 'end'; text: string }
+  /** 按錯了（按鈕順序不對）：畫面播放錯誤音效 */
+  | { type: 'wrong'; text: string };
 
 /**
  * 規則引擎：保存遊戲狀態（所在場景、物件狀態、背包、已解開的鎖），
@@ -27,6 +31,8 @@ export class GameEngine {
   readonly inventory: string[] = [];
   private readonly states = new Map<string, string>();
   private readonly solved = new Set<string>();
+  /** 按鈕順序鎖 → 目前按了哪些按鈕 */
+  private readonly presses = new Map<string, string[]>();
   private readonly objects = new Map<string, ObjectDef>();
   private readonly listeners = new Set<(e: GameEvent) => void>();
   /** 物件設定自動產生的規則 + 使用者自訂的規則 */
@@ -67,7 +73,7 @@ export class GameEngine {
 
   /** 目前的遊戲進度（可通關檢查器用來來回試不同的走法，之後也能用來存檔） */
   snapshot(): EngineSnapshot {
-    return { scene: this.scene, inventory: [...this.inventory], states: [...this.states], solved: [...this.solved] };
+    return { scene: this.scene, inventory: [...this.inventory], states: [...this.states], solved: [...this.solved], presses: [...this.presses].map(([k, v]) => [k, [...v]]) };
   }
 
   restore(s: EngineSnapshot) {
@@ -77,6 +83,8 @@ export class GameEngine {
     for (const [k, v] of s.states) this.states.set(k, v);
     this.solved.clear();
     for (const id of s.solved) this.solved.add(id);
+    this.presses.clear();
+    for (const [k, v] of s.presses ?? []) this.presses.set(k, [...v]);
   }
 
   /** 觸發事件；回傳是否有任何規則被執行 */
@@ -99,6 +107,24 @@ export class GameEngine {
     this.solved.add(objectId);
     this.trigger({ event: 'lock.solved', target: objectId });
     return true;
+  }
+
+  /**
+   * 玩家按下按鈕：記到每個用到這個按鈕的順序鎖裡；按滿了就檢查順序，
+   * 對了就打開（觸發 lock.solved），錯了就清掉重來並通知畫面。
+   */
+  press(buttonId: string) {
+    for (const o of this.objects.values()) {
+      const lock = o.lock;
+      if (lock?.type !== 'sequence' || this.solved.has(o.id) || !sequenceButtons(lock).includes(buttonId)) continue;
+      const list = [...(this.presses.get(o.id) ?? []), buttonId];
+      if (list.length < lock.length) { this.presses.set(o.id, list); continue; }
+      this.presses.delete(o.id);
+      if (checkAnswer(lock, list.join(','))) {
+        this.solved.add(o.id);
+        this.trigger({ event: 'lock.solved', target: o.id });
+      } else this.emit({ type: 'wrong', text: lock.wrongMessage ?? '好像按錯了順序…' });
+    }
   }
 
   private check(c: Condition): boolean {

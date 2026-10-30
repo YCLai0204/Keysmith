@@ -68,7 +68,7 @@ export function solveProject(project: Project): SolveResult {
     for (const o of scene.objects) {
       if (!reachable(o)) continue;
       list.push({ step: { kind: 'click', scene: scene.id, object: o.id }, run: fire({ event: 'object.clicked', target: o.id }) });
-      if (o.lock && !engine.isSolved(o.id) && !o.lock.answerHash && !answerProblem(o.lock)) {
+      if (o.lock && o.lock.type !== 'sequence' && !engine.isSolved(o.id) && !o.lock.answerHash && !answerProblem(o.lock)) {
         const answer = o.lock.answer;
         list.push({ step: { kind: 'lock', scene: scene.id, object: o.id }, run: () => { engine.submitLock(o.id, answer); } });
       }
@@ -77,6 +77,14 @@ export function solveProject(project: Project): SolveResult {
         const useful = rules.some(r => r.when.event === 'item.used' && r.when.target === o.id && (r.when.item === item || !r.when.item));
         if (useful) list.push({ step: { kind: 'use', scene: scene.id, object: o.id, item }, run: fire({ event: 'item.used', item, target: o.id }) });
       }
+    }
+    // 按鈕順序鎖：用到的按鈕都在這個房間、碰得到，就能依序按下（鎖本身可以在別的房間）
+    for (const o of objects.values()) {
+      const lock = o.lock;
+      if (lock?.type !== 'sequence' || engine.isSolved(o.id) || lock.answerHash || answerProblem(lock)) continue;
+      const ids = lock.answer.split(',');
+      const here = ids.every(id => { const b = objects.get(id); return b && sceneOf.get(id) === scene.id && reachable(b); });
+      if (here) list.push({ step: { kind: 'lock', scene: scene.id, object: o.id }, run: () => { for (const id of ids) engine.press(id); } });
     }
     for (const side of ['left', 'right'] as const) {
       const to = scene.exits?.[side];
@@ -219,7 +227,14 @@ export function describeStep(project: Project, step: SolveStep): string {
   const sceneName = (id: string) => `「${project.scenes.find(s => s.id === id)?.name ?? '房間'}」`;
   switch (step.kind) {
     case 'turn': return `${step.side === 'left' ? '往左' : '往右'}轉到${sceneName(step.to)}`;
-    case 'lock': return `打開${name}的${LOCK_LABEL[obj!.lock!.type]}：${formatAnswer(obj!.lock!)}`;
+    case 'lock': {
+      const lock = obj!.lock!;
+      if (lock.type === 'sequence') {
+        const names = lock.answer.split(',').map(id => `「${allObjects(project).find(o => o.id === id)?.name ?? '按鈕'}」`);
+        return `依序按下 ${names.join(' → ')}，打開${name}`;
+      }
+      return `打開${name}的${LOCK_LABEL[lock.type]}：${formatAnswer(lock)}`;
+    }
     case 'use': return `用「${project.items.find(i => i.id === step.item)?.name ?? '道具'}」打開${name}`;
     case 'click':
       if (obj?.ending) return `打開${name} → 通關！`;

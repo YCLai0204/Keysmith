@@ -31,7 +31,13 @@ export const LOCK_LABEL: Record<LockType, string> = {
   directions: '方向密碼',
   pattern: '手勢密碼',
   dial: '刻度密碼',
+  sequence: '按鈕順序',
 };
+
+/** 按鈕順序鎖用到哪些按鈕（匯出後的遊戲靠 buttons，編輯器裡從答案算） */
+export function sequenceButtons(lock: LockDef & { type: 'sequence' }): string[] {
+  return lock.buttons ?? [...new Set(lock.answer.split(',').filter(Boolean))];
+}
 
 /**
  * 九宮格手勢：從 a 連到 b 時，如果正好跨過中間一個點，那個點也會被連上（和手機解鎖一樣）。
@@ -73,6 +79,7 @@ export function drumLayout(lock: LockDef): { faces: string[][]; groups: { size: 
     case 'directions':
     case 'pattern':
     case 'dial':
+    case 'sequence':
       return null;
   }
 }
@@ -81,6 +88,7 @@ export function drumLayout(lock: LockDef): { faces: string[][]; groups: { size: 
 export function answerLength(lock: LockDef): number | null {
   if (lock.type === 'directions') return lock.length;
   if (lock.type === 'dial') return lock.count;
+  if (lock.type === 'sequence') return lock.length;
   const layout = drumLayout(lock);
   return layout ? layout.faces.length : null;
 }
@@ -115,6 +123,11 @@ export function answerProblem(lock: LockDef): string | null {
       let seq: number[] = [];
       for (const ch of a) seq = extendPattern(seq, Number(ch));
       return seq.join('') === a ? null : '這個手勢畫不出來：中間跨過的點會被自動連上';
+    }
+    case 'sequence': {
+      const ids = a.split(',').filter(Boolean);
+      if (ids.length < 2) return '至少要按 2 下';
+      return ids.length === lock.length ? null : '按鈕順序的長度不對';
     }
     case 'dial': {
       const parts = normalizeAnswer(lock, a).split('-').filter(Boolean).map(Number);
@@ -157,6 +170,7 @@ export function hideAnswers(project: Project): Project {
   for (const scene of project.scenes) {
     for (const o of scene.objects) {
       if (!o.lock || o.lock.answerHash) continue;
+      if (o.lock.type === 'sequence') o.lock.buttons = sequenceButtons(o.lock);
       const salt = Math.random().toString(36).slice(2, 10);
       o.lock.salt = salt;
       o.lock.answerHash = sha256(salt + normalizeAnswer(o.lock, o.lock.answer));

@@ -25,6 +25,7 @@ export const FOOTPRINT: Partial<Record<ObjectKind, Footprint>> = {
   plant: { size: [0.36, 0.75, 0.36], center: [0, 0.37, 0] },
   painting: { size: [1.0, 0.8, 0.05], center: [0, 0, 0.02] },
   clock: { size: [0.45, 0.45, 0.06], center: [0, 0, 0.03] },
+  button: { size: [0.224, 0.28, 0.06], center: [0, 0, 0.03] },   // 底板 0.16×0.2 放大 1.4 倍
   key: { size: [0.24, 0.02, 0.08], center: [-0.004, 0, 0] },
   flashlight: { size: [0.21, 0.064, 0.064], center: [0, 0.032, 0] },
   letter: { size: [0.42, 0.012, 0.28], center: [0, 0.006, 0] },
@@ -43,7 +44,7 @@ const BACK_LIMIT = BACK_Z + 0.06;
 const WINDOW_Y = { min: 1.65, max: 2.2 };
 const GAP = 0.01;
 
-export const isWallKind = (kind: ObjectKind) => kind === 'door' || kind === 'window' || kind === 'painting' || kind === 'clock';
+export const isWallKind = (kind: ObjectKind) => kind === 'door' || kind === 'window' || kind === 'painting' || kind === 'clock' || kind === 'button';
 /** 這個物件現在在後牆上（門、窗，或貼在牆上的提示紙條） */
 export const isOnWall = (def: ObjectDef) => (isWallKind(def.kind) && !def.parent) || isWallMounted(def);
 /** 牆上紙條的高度範圍（中心點），以及護牆板的高度（紙條在這以下要貼在護牆板前面） */
@@ -112,7 +113,7 @@ export function clampPosition(def: ObjectDef, p: Vec3, scene?: SceneDef, rot = d
     const x = clamp(p[0], -ROOM_W / 2 + hx + 0.05, ROOM_W / 2 - hx - 0.05);
     if (def.kind === 'door') return [x, 0, DOOR_Z];
     if (def.kind === 'window') return [x, clamp(p[1], WINDOW_Y.min, WINDOW_Y.max), WALL_Z];
-    if (def.kind === 'painting' || def.kind === 'clock') {
+    if (def.kind === 'painting' || def.kind === 'clock' || def.kind === 'button') {
       // 掛在護牆板上方，不要碰到天花板
       const hy = footprintOf(def).size[1] / 2;
       return [x, clamp(p[1], WAINSCOT_TOP + hy + 0.02, 2.9 - hy), WALL_Z + 0.004];
@@ -190,6 +191,11 @@ export function freeSpot(scene: SceneDef, def: ObjectDef): Vec3 {
     return firstFree(scene, def, grid);
   }
   if (def.kind === 'window') return firstFree(scene, def, [-1.2, 1.2, -3, 3, 0].map(x => [x, 1.6, WALL_Z] as Vec3));
+  if (def.kind === 'button') {
+    const grid: Vec3[] = [];
+    for (const y of [1.35, 1.6]) for (const x of [-1.6, -1.3, -1.0, -0.7, 0.7, 1.0, 1.3, 1.6, -2.2, 2.2]) grid.push([x, y, WALL_Z]);
+    return firstFree(scene, def, grid);
+  }
   if (def.kind === 'painting' || def.kind === 'clock') {
     const grid: Vec3[] = [];
     for (const y of [1.9, 1.6, 2.3]) for (const x of [0.4, -0.4, 2.6, -2.6, 1.4, -1.4, 3.2, -3.2]) grid.push([x, y, WALL_Z]);

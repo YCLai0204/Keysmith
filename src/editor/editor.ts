@@ -10,6 +10,7 @@ import { toast } from '../ui/overlays';
 import { KIND_ICON, PALETTE, createClue, createObject, createScene, type Placement } from './catalog';
 import { buildGameHtml, download, safeFileName, type ExportQuality } from './exportGame';
 import { History } from './history';
+import { renderFlowMap } from './flowMap';
 import { renderRoomMap } from './roomMap';
 import { moveInto, renderObjectInspector, renderSceneInspector, type EditOptions, type EditorContext } from './inspector';
 import { findTraySpot, freeSpotNear, freeTraySpot, isContainable, overlapPairs } from './layout';
@@ -41,6 +42,8 @@ export class Editor implements EditorContext {
   private issues: Issue[] = [];
   /** 可通關檢查的結果；謎題的設定（不含位置）沒變就不重算 */
   private solve: { signature: string; result: SolveResult | null } = { signature: '', result: null };
+  /** 謎題流程圖裡拖過的格子位置（換專案時清掉） */
+  private flowMoved = new Map<string, { x: number; y: number }>();
   /** 「點表面貼上線索」模式 */
   private placing = false;
   /** 正在從左側清單拖曳的物件 */
@@ -148,6 +151,7 @@ export class Editor implements EditorContext {
   replaceProject(next: Project) {
     this.history.record(JSON.stringify(this.project));
     this.project = next;
+    this.flowMoved.clear();
     this.sceneId = next.meta.startScene;
     if (!next.scenes.some(s => s.id === this.sceneId)) this.sceneId = next.scenes[0].id;
     this.selected = null;
@@ -383,6 +387,36 @@ export class Editor implements EditorContext {
     requestAnimationFrame(() => dialog.classList.add('show'));
   }
 
+  /** 謎題流程圖：什麼東西打開什麼、密碼的線索在哪裡；點一格就跳到那個物件 */
+  private openFlowMap() {
+    const close = () => { dialog.classList.remove('show'); setTimeout(() => dialog.remove(), 300); };
+    // 最快路線用可通關檢查器的結果；檢查清單有錯誤時它沒跑過，這裡自己算一次
+    const solved = this.solve.result ?? solveProject(this.project);
+    const flow = renderFlowMap(this.project, solved, this.flowMoved, (scene, object) => {
+      close();
+      this.openScene(scene);
+      if (object) this.select(object);
+    });
+    const fastNote = flow.fastest != null
+      ? `粉紅色粗線＝最快的破關路線（共 ${flow.fastest} 步），格子右上角的數字是經過的順序。`
+      : solved.status === 'tooBig' ? '謎題太大，算不出最快的破關路線。' : '目前沒辦法通關，所以沒有標出最快的破關路線。';
+    const dialog = h('div', { className: 'dialog ed-export' },
+      h('div', { className: 'ed-export-card ed-flow-card' },
+        h('h3', {}, '謎題流程'),
+        h('p', { className: 'help' }, `從左邊的「開始」往右看：越右邊越晚才會解開。金色線＝用道具打開，灰色線＝打開後裡面有，藍色虛線＝通往房間。${fastNote}`),
+        flow.warnings > 0 && h('p', { className: 'help warn' }, `⚠ 有 ${flow.warnings} 格要注意（橘色框）：密碼找不到對應的線索，或玩家到不了。找不到線索不一定是錯的，例如答案藏在圖片裡。`),
+        h('div', { className: 'ed-flow-view' }, flow.svg),
+        h('div', { className: 'ed-row ed-export-actions' },
+          h('small', { className: 'help ed-flow-hint' }, '滾輪：放大縮小｜按住空白處拖曳：移動畫面｜拖曳格子：換位置｜點格子：跳到那個物件'),
+          h('button', { className: 'ghost', textContent: '⤢ 看全部', title: '縮放到剛好看得到整張圖', onclick: () => flow.fit() }),
+          h('button', { className: 'ghost', textContent: '↺ 重新排列', title: '拖過的格子回到原本自動排好的位置', onclick: () => flow.relayout() }),
+          h('button', { className: 'ghost', textContent: '關閉', onclick: close }))));
+    dialog.addEventListener('pointerdown', e => { if (e.target === dialog) close(); });
+    document.body.append(dialog);
+    flow.fit();
+    requestAnimationFrame(() => dialog.classList.add('show'));
+  }
+
   /** 「新專案」視窗：空白專案或從模板開始 */
   private openNewProjectDialog() {
     const close = () => { dialog.classList.remove('show'); setTimeout(() => dialog.remove(), 300); };
@@ -499,7 +533,8 @@ export class Editor implements EditorContext {
       h('section', { className: 'ed-section' }, h('h4', {}, '房間'), this.sceneList,
         h('div', { className: 'ed-row ed-room-actions' },
           h('button', { className: 'ghost small', textContent: '＋ 新增房間', onclick: () => this.addScene() }),
-          h('button', { className: 'ghost small', textContent: '🗺 房間地圖', title: '看所有房間怎麼連在一起', onclick: () => this.openRoomMap() }))),
+          h('button', { className: 'ghost small', textContent: '🗺 房間地圖', title: '看所有房間怎麼連在一起', onclick: () => this.openRoomMap() }),
+          h('button', { className: 'ghost small', textContent: '🧩 謎題流程', title: '用圖看什麼東西打開什麼、密碼的線索在哪裡', onclick: () => this.openFlowMap() }))),
       h('section', { className: 'ed-section' }, h('h4', {}, '物件庫'), h('small', { className: 'help' }, '點一下加入目前的房間'), ...palettes),
       h('section', { className: 'ed-section' }, h('h4', {}, '這個房間的物件'), this.objectList, this.floorDrop,
         h('small', { className: 'help' }, '可以把鑰匙、信封拖到箱子上，直接放進箱子裡')),

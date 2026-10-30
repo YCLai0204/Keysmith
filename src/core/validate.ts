@@ -37,6 +37,10 @@ export function validateProject(p: Project): Issue[] {
         const problem = answerProblem(o.lock);
         if (problem) issues.push({ level: 'error', text: `${name}的${problem}`, ...at });
       }
+      if (o.lock?.type === 'sequence' && !o.lock.answerHash) {
+        const missing = o.lock.answer.split(',').filter(Boolean).some(id => objects.find(x => x.id === id)?.kind !== 'button');
+        if (missing) issues.push({ level: 'error', text: `${name}的按鈕順序裡有按鈕已經被刪除`, ...at });
+      }
       if (o.requires === '') issues.push({ level: 'error', text: `${name}還沒選擇要用哪把鑰匙打開`, ...at });
       else if (o.requires && !itemIds.has(o.requires)) issues.push({ level: 'error', text: `${name}需要的鑰匙已經被刪除`, ...at });
       else if (o.requires && !given.has(o.requires)) issues.push({ level: 'error', text: `${name}需要的鑰匙沒有放在任何地方，玩家拿不到`, ...at });

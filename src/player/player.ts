@@ -3,6 +3,7 @@ import { DEFAULT_BRIGHTNESS, LOW, TEX } from '../config';
 import { GameEngine, type GameEvent } from '../core/engine';
 import type { ItemDef, Project, SceneDef, TimeKey } from '../core/types';
 import { InspectView } from '../inspect3d/inspectView';
+import { animateButtonPress, pressButton } from '../objects/button';
 import { REVEAL } from '../objects/clue';
 import { attachTarget, buildObject, findObjectId, isDecor, isVisible, syncObjects } from '../objects/registry';
 import { applyMetalEnvironment, createMetalEnvironment, setMetalReflection } from '../scene/environment';
@@ -15,6 +16,7 @@ import { LockDialog } from '../ui/lockDialog';
 import { fadeTransition, showEnding, showRotateHint, toast } from '../ui/overlays';
 import { $ } from '../ui/dom';
 import { Panel } from '../ui/panel';
+import { sound } from '../ui/sound';
 
 interface LoadedScene {
   def: SceneDef;
@@ -55,6 +57,8 @@ export class Player {
   /** 最後一次滑鼠 / 手指的位置，手電筒照這裡 */
   private readonly pointer = { x: innerWidth / 2, y: innerHeight / 2 };
   private readonly hasFlashlight: boolean;
+  /** 正在播放按下動畫的按鈕 */
+  private readonly pressing = new Set<THREE.Object3D>();
 
   private baseExposure = 1;
   private brightness = DEFAULT_BRIGHTNESS;
@@ -238,6 +242,10 @@ export class Player {
     const stateOf = (id: string) => this.engine.stateOf(id);
     let roomMoved = false;
     for (const r of this.active.roots) if (syncObjects(r, stateOf)) roomMoved = true;
+    for (const n of this.pressing) {
+      if (animateButtonPress(n)) this.needsRender = true;
+      if (n.userData.pressedAt === undefined) this.pressing.delete(n);
+    }
     if (roomMoved) this.needsShadow = true;
 
     if (this.inspected) {
@@ -304,6 +312,10 @@ export class Player {
 
   private openLock(id: string) {
     const def = this.engine.object(id);
+    if (def?.lock?.type === 'sequence' && !this.engine.isSolved(id)) {
+      toast('鎖住了。好像要照某個順序按下按鈕才會打開…');
+      return;
+    }
     if (def?.lock && !this.engine.isSolved(id)) {
       this.lockDialog.open(def.lock, def.name, input => this.engine.submitLock(id, input));
     }
@@ -419,6 +431,15 @@ export class Player {
       return;
     }
 
+    // 按鈕：按下去的動畫、聲音，交給引擎判斷順序
+    if (def.kind === 'button') {
+      const node = this.inspected ? undefined : this.active.nodes.get(id);
+      if (node) { pressButton(node); this.pressing.add(node); }
+      sound.tick();
+      this.engine.press(id);
+      this.engine.trigger({ event: 'object.clicked', target: id });
+      return;
+    }
     if (this.engine.trigger({ event: 'object.clicked', target: id })) return;
     if (!this.inspected && def.inspectable) this.enterInspect(id);
     else if (def.lock && !this.engine.isSolved(id)) this.openLock(id);
@@ -439,6 +460,7 @@ export class Player {
         void fadeTransition(() => this.enterScene(e.scene)).then(() => { this.transitioning = false; });
         break;
       case 'end': showEnding(e.text); break;
+      case 'wrong': toast(e.text); sound.wrong(); break;
     }
   }
 

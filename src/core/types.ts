@@ -14,7 +14,7 @@ export type TimeKey = 'day' | 'dusk' | 'night';
  */
 export type ObjectKind =
   | 'chest' | 'safe' | 'cabinet' | 'key' | 'flashlight' | 'door' | 'stairs' | 'letter' | 'note'
-  | 'window' | 'table' | 'rug' | 'clue' | 'bookshelf' | 'painting' | 'clock' | 'plant';
+  | 'window' | 'table' | 'rug' | 'clue' | 'bookshelf' | 'painting' | 'clock' | 'plant' | 'button';
 
 /** 所有鎖共用的欄位 */
 interface LockBase {
@@ -46,7 +46,14 @@ export interface PatternLock extends LockBase { type: 'pattern' }
 /** 保險箱的刻度轉盤：依序轉到 count 個數字（0 ~ ticks-1）；answer 用「-」隔開，例如 30-12-5 */
 export interface DialLock extends LockBase { type: 'dial'; count: number; ticks: number }
 
-export type LockDef = NumberLock | DateLock | LetterLock | TextLock | ColorLock | SymbolLock | DirectionLock | PatternLock | DialLock;
+/**
+ * 按鈕順序：依序按下房間裡的按鈕（button 物件）就會打開，不用輸入密碼。
+ * answer 是按鈕的 id 用「,」隔開（可以重複，例如 紅,藍,紅）；length = 要按幾下；
+ * buttons = 用到哪些按鈕（不含順序；匯出後答案被藏起來，靠它知道哪些按鈕算數）
+ */
+export interface SequenceLock extends LockBase { type: 'sequence'; length: number; buttons?: string[] }
+
+export type LockDef = NumberLock | DateLock | LetterLock | TextLock | ColorLock | SymbolLock | DirectionLock | PatternLock | DialLock | SequenceLock;
 export type LockType = LockDef['type'];
 
 export interface ItemDef {

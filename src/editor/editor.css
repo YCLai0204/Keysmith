@@ -333,6 +333,12 @@ body.mode-edit #playUI { display: none; }
 .ed-pattern-dot.on { border-color: var(--gold); background: var(--gold); }
 .ed-pattern-dot:hover { border-color: var(--gold); }
 .ed-dial { align-items: center; }
+.ed-seq { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 8px; padding: 8px; border-radius: 8px; background: #0f0c09; }
+.ed-seq-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, .08); font-size: 12px; }
+.ed-seq-arrow { color: var(--muted); font-size: 12px; }
+.ed-seq-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #888; box-shadow: inset 0 -1px 2px rgba(0, 0, 0, .4); }
+.ed-seq-add { flex-wrap: wrap; }
+.ed-seq-add button { display: inline-flex; align-items: center; gap: 4px; }
 .ed-field input.ed-dial-num { width: 52px; text-align: center; font: 700 18px var(--font-serif); }
 .ed-field input[type="color"] {
   width: 48px;
@@ -450,6 +456,41 @@ body.mode-edit #playUI { display: none; }
 .ed-map-card { width: min(900px, 100%); }
 .ed-map-scroll { max-height: 60vh; margin: 12px 0; overflow: auto; border-radius: 10px; background: rgba(0, 0, 0, .3); }
 .ed-map { display: block; }
+/* 謎題流程圖 */
+.ed-flow-card { width: min(1500px, calc(100vw - 48px)); }
+.ed-room-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ed-room-actions button:last-child { grid-column: 1 / -1; }
+.ed-flow-view { height: 62vh; margin: 12px 0; border-radius: 10px; background: rgba(0, 0, 0, .3); overflow: hidden; }
+.ed-flow { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
+.ed-flow.dragging, .ed-flow.dragging .ed-flow-node { cursor: grabbing; }
+.ed-flow-hint { flex: 1; align-self: center; }
+.ed-flow-node { cursor: pointer; }
+.ed-flow-node rect { fill: #2a2119; stroke: var(--glass-border); stroke-width: 1.5; }
+.ed-flow-node:hover rect { stroke: var(--gold); }
+.ed-flow-node.start rect { fill: #1f2a1f; stroke: rgba(159, 217, 154, .5); }
+.ed-flow-node.room rect { fill: #1d2430; stroke: rgba(143, 184, 232, .5); }
+.ed-flow-node.item rect { fill: #33281a; stroke: rgba(243, 210, 141, .5); }
+.ed-flow-node.end rect { fill: #2c1f2a; stroke: rgba(232, 160, 200, .6); }
+.ed-flow-node.warn rect { stroke: #e8a04a; stroke-dasharray: 5 3; }
+.ed-flow-node.lost rect { stroke: var(--danger); stroke-dasharray: 4 3; }
+.ed-flow-node.start { cursor: default; }
+.ed-flow-title { fill: var(--gold-light); font: 700 13px var(--font-serif); }
+.ed-flow-sub { fill: var(--muted); font-size: 11px; }
+.ed-flow-note { fill: #b8d4a8; font-size: 11px; }
+.ed-flow-note.warn { fill: #e8a04a; }
+.ed-flow-node.lost .ed-flow-sub { fill: var(--danger); }
+.ed-flow-link { fill: none; stroke: #7d7266; stroke-width: 1.6; }
+.ed-flow-link.opens { stroke: var(--gold); stroke-width: 2.2; }
+.ed-flow-link.goes, .ed-flow-link.turn { stroke: #8fb8e8; stroke-dasharray: 6 4; }
+.ed-flow-link.back { opacity: .5; }
+.ed-flow-head { fill: #a89c8e; }
+/* 最快的破關路線：鮮艷的粉紅色，其他線變淡 */
+.ed-flow.has-fast .ed-flow-link:not(.fast) { opacity: .35; }
+.ed-flow-link.fast { stroke: #ff3d9a; stroke-width: 3.5; stroke-dasharray: none; opacity: 1; }
+.ed-flow-head.fast { fill: #ff3d9a; }
+.ed-flow-node.fast rect { stroke: #ff3d9a; stroke-width: 2.5; }
+.ed-flow-step { fill: #ff3d9a; stroke: #1a1410; stroke-width: 2; }
+.ed-flow-step-num { fill: #fff; font: 700 12px sans-serif; text-anchor: middle; }
 .ed-map-node { cursor: pointer; }
 .ed-map-node rect { fill: #2a2119; stroke: var(--glass-border); stroke-width: 1.5; }
 .ed-map-node:hover rect { stroke: var(--gold); }

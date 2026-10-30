@@ -1,10 +1,11 @@
 import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, extendPattern, formatAnswer, normalizeAnswer } from '../core/locks';
 import type { Color, FloorKind, LockDef, LockType, ObjectDef, Project, SceneDef, TimeKey, WallKind } from '../core/types';
 import { h } from '../ui/dom';
+import { BUTTON_COLORS } from '../objects/button';
 import { CLUE_COLORS, DEFAULT_CLUE_SIZE } from '../objects/clue';
 import { isContainer } from '../objects/containers';
 import {
-  DEFAULT_WAINSCOT, DEFAULT_WALL, KIND_ICON, KIND_LABEL, WAINSCOT_PRESETS, WALL_PRESETS, fromHex, toHex,
+  DEFAULT_WAINSCOT, DEFAULT_WALL, KIND_ICON, KIND_LABEL, buttonName, WAINSCOT_PRESETS, WALL_PRESETS, fromHex, toHex,
 } from './catalog';
 import { pickImage } from './imageUpload';
 import { FLOOR_LABEL, THEMES, WALL_LABEL, matchTheme } from './themes';
@@ -231,6 +232,7 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
     isContainer(o.kind) && chestSection(ctx, o),
     (isContainer(o.kind) || o.kind === 'door' || o.kind === 'stairs') && lockSection(ctx, o),
     o.kind === 'clock' && clockSection(ctx, o),
+    o.kind === 'button' && buttonSection(ctx, o),
     o.kind === 'painting' && paintingSection(ctx, o),
     (o.kind === 'key' || o.kind === 'flashlight' || o.kind === 'letter' || o.kind === 'note') && placeSection(ctx, o, parent),
     o.kind === 'flashlight' && section('手電筒',
@@ -247,6 +249,7 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
 const DECOR_HELP: Partial<Record<string, string>> = {
   bookshelf: '書背上可以貼線索：選書櫃後按「特寫編輯」，點書背就能貼',
   painting: '按住拖曳可以在牆上移動；之後可以換成自己上傳的照片',
+  button: '按住拖曳可以在牆上移動',
   clock: '按住拖曳可以在牆上移動；下面可以設定指針時間',
   plant: '擺飾；按住拖曳移動',
   window: '按住拖曳可以在牆上左右、上下移動，陽光會跟著從窗戶照進來',
@@ -307,7 +310,58 @@ const NEW_LOCK: Record<LockType, () => LockDef> = {
   directions: () => ({ type: 'directions', length: 4, answer: 'UDLR', wrongMessage: '方向不對…' }),
   pattern: () => ({ type: 'pattern', answer: '14789', wrongMessage: '圖案不對…' }),
   dial: () => ({ type: 'dial', ticks: 40, count: 3, answer: '30-12-5', wrongMessage: '轉盤沒有反應…' }),
+  sequence: () => ({ type: 'sequence', length: 0, answer: '', wrongMessage: '好像按錯了順序…' }),
 };
+
+/** 按鈕順序：從專案裡的按鈕選，依序加進去（同一個按鈕可以按好幾次） */
+function sequenceInput(ctx: EditorContext, lock: LockDef & { type: 'sequence' }, save: (fn: () => void) => void, refresh: () => void) {
+  const wrap = h('div', {});
+  const buttons = ctx.project.scenes.flatMap(s => s.objects.filter(o => o.kind === 'button').map(o => ({ o, scene: s })));
+  const render = () => {
+    const ids = lock.answer.split(',').filter(Boolean);
+    const set = (next: string[]) => { save(() => { lock.answer = next.join(','); lock.length = next.length; }); refresh(); render(); };
+    const nameOf = (id: string) => buttons.find(b => b.o.id === id)?.o.name ?? '（已刪除的按鈕）';
+    const dot = (id: string) => {
+      const c = BUTTON_COLORS[buttons.find(b => b.o.id === id)?.o.props?.color ?? ''];
+      const i = h('i', { className: 'ed-seq-dot' });
+      if (c) i.style.background = `#${c.hex.toString(16).padStart(6, '0')}`;
+      return i;
+    };
+    wrap.replaceChildren(
+      h('div', { className: 'ed-seq' }, ...(ids.length
+        ? ids.flatMap((id, k) => [k ? h('span', { className: 'ed-seq-arrow' }, '→') : null, h('span', { className: 'ed-seq-chip' }, dot(id), nameOf(id))].filter(Boolean) as HTMLElement[])
+        : [h('span', { className: 'help' }, '（還沒有設定）')])),
+      buttons.length
+        ? h('div', { className: 'ed-row ed-seq-add' },
+          ...buttons.map(({ o, scene }) => h('button', {
+            className: 'ghost small', title: `加入「${o.name}」（${scene.name}）`,
+            onclick: () => { if (ids.length < 12) set([...ids, o.id]); },
+          }, dot(o.id), `＋ ${o.name}`)),
+          h('button', { className: 'ghost small', textContent: '⌫', title: '退一步', onclick: () => set(ids.slice(0, -1)) }),
+          h('button', { className: 'ghost small', textContent: '清除', onclick: () => set([]) }))
+        : h('p', { className: 'help warn' }, '專案裡還沒有按鈕，先從左邊物件庫加入「按鈕」掛在牆上'));
+  };
+  render();
+  return wrap;
+}
+
+/** 按鈕：顏色、上面寫的字 */
+function buttonSection(ctx: EditorContext, o: ObjectDef) {
+  const props = o.props ?? {};
+  return section('按鈕',
+    field('顏色', seg(Object.entries(BUTTON_COLORS).map(([k, c]) => [k, c.name] as [string, string]), props.color ?? 'red', v => ctx.edit(() => {
+      // 名稱還是預設的（例如「紅色按鈕」）就跟著改顏色
+      if (o.name === buttonName(props.color ?? 'red')) o.name = buttonName(v);
+      o.props = { ...o.props, color: v };
+    }, { rebuildInspector: true }))),
+    field('上面寫的字', text(props.label ?? '', v => ctx.edit(() => {
+      const p = { ...o.props };
+      if (v) p.label = v; else delete p.label;
+      o.props = p;
+    }, { merge: `btn-label-${o.id}`, deferStage: true }), { maxLength: 4, placeholder: '例如 1、A、★' }), '可以不寫；寫數字或符號可以當線索的一部分'),
+    h('small', { className: 'help' }, '玩家點一下就會按下去。要讓門或箱子「照順序按按鈕才打開」：選那扇門或箱子，在「怎麼打開」選「照順序按按鈕」。'),
+  );
+}
 
 /** 手勢密碼：依序點九宮格的點（跨過的中間點會自動補上），每個點上顯示第幾個 */
 function patternInput(lock: LockDef & { type: 'pattern' }, save: (fn: () => void) => void, refresh: () => void) {
@@ -428,7 +482,7 @@ function lockSection(ctx: EditorContext, o: ObjectDef) {
 
   const options: [LockMode, string][] = [
     ['none', '不上鎖'],
-    ...(Object.keys(LOCK_LABEL) as LockType[]).map(t => [t, `輸入${LOCK_LABEL[t]}`] as [LockMode, string]),
+    ...(Object.keys(LOCK_LABEL) as LockType[]).map(t => [t, t === 'sequence' ? '照順序按按鈕' : `輸入${LOCK_LABEL[t]}`] as [LockMode, string]),
     ['key', '使用鑰匙'],
   ];
   return section('上鎖',
@@ -524,6 +578,10 @@ function lockFields(ctx: EditorContext, o: ObjectDef, lock: LockDef) {
         }, { rebuildInspector: true }))),
         field('正確答案', faceSlots(lock, faces, fn => save(fn), refresh),
           isColor ? '先點上面的一格，再點下面的顏色。可以搭配同色的線索，例如四本不同顏色的書。' : '先點上面的一格，再點下面的符號。可以把符號畫在牆上或箱子上當線索。'));
+      break;
+    }
+    case 'sequence': {
+      answerField = field('要依序按哪些按鈕', sequenceInput(ctx, lock, fn => save(fn), refresh), '點下面的按鈕依序加進去，同一個按鈕可以按好幾次。玩家按錯順序會聽到錯誤音效，要重新按。');
       break;
     }
     case 'pattern': {

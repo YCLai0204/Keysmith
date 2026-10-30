@@ -3,6 +3,7 @@ import type { ObjectDef, ObjectKind } from '../core/types';
 import { LID_PIVOT, animateLid, buildChest } from './chest';
 import { buildClue, orientOnSurface } from './clue';
 import { DOOR_LEAF, animateDoor, buildDoor } from './door';
+import { buildButton } from './button';
 import { buildFlashlight } from './flashlight';
 import { buildKey } from './key';
 import { SAFE_DOOR, animateHingedDoor, buildBookshelf, buildCabinet, buildClock, buildPainting, buildPlant, buildSafe, buildStairs } from './furniture';
@@ -44,6 +45,7 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
   table: { build: buildTable },
   rug: { build: buildRug },
   clue: { build: buildClue },
+  button: { build: buildButton },
 };
 
 /** 擺飾：可以移動，但玩家點了沒有反應，點擊判定也會穿過它們（例如點到箱子上的線索文字＝點箱子） */
