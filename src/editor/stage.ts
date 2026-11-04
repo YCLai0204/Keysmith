@@ -5,6 +5,8 @@ import type { ObjectDef, SceneDef, Vec3 } from '../core/types';
 import { InspectView } from '../inspect3d/inspectView';
 import { CONTAINERS, isContainer } from '../objects/containers';
 import { CLUE_LIFT, REVEAL, baseUp } from '../objects/clue';
+import { setHotspotGhost } from '../objects/hotspot';
+import { isOnSurface } from '../core/compile';
 import { MOVING_PARTS, applyTransform, attachTarget, buildObject, findObjectId, isVisible, syncObjects } from '../objects/registry';
 import { disposeTree } from '../scene/dispose';
 import { applyMetalEnvironment, createMetalEnvironment } from '../scene/environment';
@@ -91,6 +93,7 @@ export class Stage {
 
     onImageLoaded(() => { this.needsRender = true; });
     REVEAL.base.value = 0.5;   // 隱藏的字在編輯器裡顯示成半透明
+    setHotspotGhost(true);      // 看不出來的暗格在編輯器裡顯示成半透明的框
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
     this.bindInput();
@@ -169,6 +172,7 @@ export class Stage {
   /** 「貼上線索」模式：下一次點擊表面就貼上 */
   setPlacing(on: boolean) {
     this.placing = on;
+    if (on && this.focusId) this.focusView.freeze();     // 還在慣性滑動的話先停住，才點得準
     this.renderer.domElement.style.cursor = on ? 'crosshair' : 'default';
   }
 
@@ -302,12 +306,12 @@ export class Stage {
   private bindInput() {
     const canvas = this.renderer.domElement;
     let drag: { id: string; pointer: number; startX: number; startY: number; mode: DragMode; started: boolean } | null = null;
-    let tap: { x: number; y: number; pointer: number } | null = null;
+    let tap: { x: number; y: number; pointer: number; camera: THREE.Vector3 } | null = null;
 
     // capture：比特寫模式的旋轉控制先收到事件，按在可拖曳的東西上時先暫停旋轉
     canvas.addEventListener('pointerdown', e => {
       if (e.button !== 0 || !e.isPrimary) return;
-      tap = { x: e.clientX, y: e.clientY, pointer: e.pointerId };
+      tap = { x: e.clientX, y: e.clientY, pointer: e.pointerId, camera: this.focusView.camera.position.clone() };
       if (this.placing) return;
       const id = this.pick(e);
       if (id || !this.focusId) this.handlers.onSelect(id);
@@ -334,6 +338,8 @@ export class Stage {
 
     const end = (e: PointerEvent) => {
       const wasTap = tap && e.pointerId === tap.pointer && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < DRAG_THRESHOLD;
+      // 特寫時點一下（不是拖曳）：手抖造成的一點點轉動不算，鏡頭回到按下去時的位置
+      if (wasTap && this.focusId) this.focusView.freeze(tap!.camera);
       tap = null;
       if (this.placing && wasTap && e.type === 'pointerup') {
         const placement = this.surfaceAt(e);
@@ -353,7 +359,7 @@ export class Stage {
   private dragMode(id: string, e: PointerEvent): DragMode | null {
     const def = this.defs.get(id), node = this.nodes.get(id);
     if (!def || !node) return null;
-    if (def.kind === 'clue') return { kind: 'surface' };
+    if (isOnSurface(def)) return { kind: 'surface' };
     if (this.focusId === id) return null;             // 特寫中的物件本身用來旋轉，不拖曳
 
     let plane: THREE.Plane, parent: THREE.Object3D | null = null;
@@ -541,7 +547,7 @@ export class Stage {
       if (!mesh.isMesh || !h.face || !isVisible(mesh) || mesh.userData.noPlace) continue;
       const ownerId = findObjectId(mesh);
       const owner = ownerId ? this.defs.get(ownerId) : undefined;
-      if (owner && (owner.kind === 'clue' || owner.kind === 'key' || owner.kind === 'flashlight' || owner.kind === 'lighter')) continue;
+      if (owner && (isOnSurface(owner) || owner.kind === 'key' || owner.kind === 'flashlight' || owner.kind === 'lighter')) continue;
 
       const normal = h.face.normal.clone().transformDirection(mesh.matrixWorld);
       if (normal.dot(this.raycaster.ray.direction) > 0) normal.negate();   // 雙面材質（燈罩）的背面

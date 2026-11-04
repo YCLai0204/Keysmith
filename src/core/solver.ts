@@ -1,4 +1,4 @@
-import { allObjects, isLockable, isReusable } from './compile';
+import { allObjects, isLockable, isOnSurface, isReusable } from './compile';
 import { GameEngine, type EngineSnapshot } from './engine';
 import { LOCK_LABEL, answerProblem, formatAnswer } from './locks';
 import type { ObjectDef, Project, Trigger } from './types';
@@ -55,6 +55,7 @@ export function solveProject(project: Project): SolveResult {
     if (engine.stateOf(o.id) === 'taken') return false;
     const parent = o.parent ? objects.get(o.parent) : undefined;
     if (!parent) return true;
+    if (isOnSurface(o)) return reachable(parent);      // 暗格貼在外面，箱子鎖著也碰得到
     if (isLockable(parent) && engine.stateOf(parent.id) !== 'open') return false;
     return reachable(parent);
   };
@@ -240,6 +241,7 @@ export function describeStep(project: Project, step: SolveStep): string {
     case 'use': return `用「${project.items.find(i => i.id === step.item)?.name ?? '道具'}」打開${name}`;
     case 'click':
       if (obj?.ending) return `打開${name} → 通關！`;
+      if (obj?.kind === 'hotspot') return `找到並打開${name}${obj.gives ? `，拿到「${project.items.find(i => i.id === obj.gives)?.name ?? '道具'}」` : ''}`;
       if (obj?.gives) return `拿起${name}`;
       if (obj?.goto) return `走${name}到${sceneName(obj.goto)}`;
       if (obj?.message) return `讀${name}`;

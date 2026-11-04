@@ -1,13 +1,15 @@
 import { ANY_LIGHTER } from '../core/compile';
+import { newId } from '../core/ids';
 import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, extendPattern, formatAnswer, normalizeAnswer } from '../core/locks';
-import type { Ambience, Color, FloorKind, LockDef, LockType, ObjectDef, Project, SceneDef, TimeKey, WallKind } from '../core/types';
+import type { Ambience, Color, FloorKind, ItemDef, LockDef, LockType, ObjectDef, Project, SceneDef, TimeKey, WallKind } from '../core/types';
 import { h } from '../ui/dom';
 import { AMBIENCE_LABEL, previewAmbience } from '../ui/sound';
 import { BUTTON_COLORS } from '../objects/button';
 import { CLUE_COLORS, DEFAULT_CLUE_SIZE } from '../objects/clue';
+import { DEFAULT_HOTSPOT_SIZE, HOTSPOT_LOOKS } from '../objects/hotspot';
 import { isContainer } from '../objects/containers';
 import {
-  DEFAULT_WAINSCOT, DEFAULT_WALL, KIND_ICON, KIND_LABEL, buttonName, WAINSCOT_PRESETS, WALL_PRESETS, fromHex, toHex,
+  DEFAULT_WAINSCOT, DEFAULT_WALL, KIND_ICON, KIND_LABEL, buttonName, isSurfaceKind, type SurfaceKind, WAINSCOT_PRESETS, WALL_PRESETS, fromHex, toHex,
 } from './catalog';
 import { pickImage } from './imageUpload';
 import { FLOOR_LABEL, THEMES, WALL_LABEL, matchTheme } from './themes';
@@ -38,7 +40,7 @@ export interface EditorContext {
   /** 進入 / 離開物件特寫 */
   focus(id: string | null): void;
   /** 進入「點表面貼上線索」模式；onObject 有值時先進入那個物件的特寫 */
-  startPlacing(onObject?: string): void;
+  startPlacing(onObject?: string, kind?: SurfaceKind): void;
 }
 
 /** 可以進入特寫（翻轉查看、貼線索）的物件 */
@@ -227,6 +229,7 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
     section('基本',
       field('名稱', text(o.name, rename), o.kind === 'key' || o.kind === 'flashlight' || o.kind === 'lighter' ? '玩家撿起來後，背包裡顯示的就是這個名稱' : undefined),
       o.kind !== 'door' && o.kind !== 'window' && field(o.kind === 'clue' ? '文字方向' : '方向', rotation(ctx, o)),
+      o.kind === 'hotspot' && h('small', { className: 'help' }, '玩家要找到它、點一下才會打開；貼在箱底、書櫃側面、畫框旁邊這種要轉過去或仔細看才發現的地方最好玩'),
       isContainer(o.kind) && check('點一下可以拿起來 360° 查看', !!o.inspectable,
         v => ctx.edit(() => { o.inspectable = v || undefined; })),
       FOCUSABLE.has(o.kind) && (ctx.focusedId === o.id
@@ -235,6 +238,7 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
       !!DECOR_HELP[o.kind] && h('small', { className: 'help' }, DECOR_HELP[o.kind]),
     ),
     o.kind === 'clue' && clueSection(ctx, o, parent),
+    o.kind === 'hotspot' && hotspotSection(ctx, o, parent),
     isContainer(o.kind) && chestSection(ctx, o),
     (isContainer(o.kind) || o.kind === 'door' || o.kind === 'stairs') && lockSection(ctx, o),
     o.kind === 'clock' && clockSection(ctx, o),
@@ -306,6 +310,50 @@ function clueSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | undef
     }, { rebuildInspector: true })), '像螢光墨水：平常看不到，玩家要拿手電筒照這裡才會浮現。編輯器裡會顯示成半透明。'),
     h('p', { className: 'ed-badge' }, `📍 ${where}`),
     h('small', { className: 'help' }, '在畫面上按住文字拖曳，可以移到任何表面：牆、地板、窗框、箱子的任何一面。要貼在箱底或箱子裡，先選箱子按「特寫編輯」。'),
+  );
+}
+
+/** 暗格裡可以藏的東西：沒有、鑰匙、手電筒、打火機 */
+type Hidden = 'none' | ItemDef['icon'];
+const HIDDEN_ITEM: Record<ItemDef['icon'], { name: string; description: string }> = {
+  key: { name: '小鑰匙', description: '從暗格裡找到的鑰匙。' },
+  flashlight: { name: '手電筒', description: '打開後可以照出隱藏的字。' },
+  lighter: { name: '打火機', description: '可以點亮燭台。' },
+};
+const HOTSPOT_SIZES: [string, string][] = [['0.1', '小'], ['0.14', '中'], ['0.2', '大']];
+
+function hotspotSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | undefined) {
+  const props = o.props ?? {};
+  const item = o.gives ? ctx.project.items.find(i => i.id === o.gives) : undefined;
+  const hidden: Hidden = item?.icon ?? 'none';
+  const setProp = (key: string, v: string) => ctx.edit(() => { o.props = { ...o.props, [key]: v }; }, { rebuildInspector: true });
+  // 換藏的東西：舊的道具刪掉（需要它的鎖改成「還沒選」），再建一個新的
+  const setHidden = (v: Hidden) => ctx.edit(() => {
+    if (o.gives) {
+      const old = o.gives;
+      const items = ctx.project.items;
+      items.splice(items.findIndex(i => i.id === old), 1);
+      for (const s of ctx.project.scenes) for (const x of s.objects) if (x.requires === old) x.requires = '';
+      delete o.gives;
+    }
+    if (v === 'none') return;
+    const next: ItemDef = { id: newId('item'), ...HIDDEN_ITEM[v], icon: v };
+    ctx.project.items.push(next);
+    o.gives = next.id;
+  }, { rebuildInspector: true });
+  const where = parent ? `貼在「${parent.name}」上（會跟著它一起移動）` : (o.normal?.[1] ?? 0) > 0.9 ? '貼在地板上' : '貼在牆上';
+  return section('暗格',
+    field('看起來', seg(Object.entries(HOTSPOT_LOOKS), props.look ?? 'panel', v => setProp('look', v)),
+      props.look === 'hidden' ? '玩家完全看不出來，只有滑鼠移過去時游標會變成手指（編輯器裡顯示成綠色半透明的框）' : undefined),
+    field('大小', seg(HOTSPOT_SIZES, HOTSPOT_SIZES.find(([v]) => Number(v) === (Number(props.size) || DEFAULT_HOTSPOT_SIZE))?.[0] ?? '0.14',
+      v => setProp('size', v))),
+    field('裡面藏的東西', seg<Hidden>([['none', '沒有'], ['key', '🔑 鑰匙'], ['flashlight', '🔦 手電筒'], ['lighter', '🔥 打火機']], hidden, setHidden)),
+    item && field('東西的名稱', text(item.name, v => ctx.edit(() => { item.name = v; }, { merge: `hidden-${o.id}` })),
+      hidden === 'key' ? '玩家拿到後背包裡顯示的名稱；門或箱子的「需要哪一把鑰匙」可以選它' : '玩家拿到後背包裡顯示的名稱'),
+    field('打開時顯示', text(o.message ?? '', v => ctx.edit(() => { o.message = v || undefined; }, { merge: `msg-${o.id}` }),
+      { placeholder: item ? `（沒寫就只顯示「獲得：${item.name}」）` : '例如：裡面刻著 0315' })),
+    h('p', { className: 'ed-badge' }, `📍 ${where}`),
+    h('small', { className: 'help' }, '在畫面上按住暗格拖曳，可以移到任何表面。要貼在箱底或箱子背面，先選箱子按「特寫編輯」，再按「＋ 貼暗格」。'),
   );
 }
 
@@ -689,15 +737,16 @@ function chestSection(ctx: EditorContext, o: ObjectDef) {
   const chip = (c: ObjectDef) => h('button', { className: 'chip-btn', textContent: `${KIND_ICON[c.kind]} ${c.name}`, onclick: () => ctx.select(c.id) });
   return section(KIND_LABEL[o.kind],
     field('裡面的東西', h('div', { className: 'ed-contents' },
-      ...children.filter(c => c.kind !== 'clue').map(chip),
+      ...children.filter(c => !isSurfaceKind(c.kind)).map(chip),
       // 托盤還有空位才顯示（用一把假想的鑰匙試放看看）
       findTraySpot(ctx.scene, { id: '', kind: 'key', name: '', position: [0, 0, 0] }, o.id)
         ? h('button', { className: 'ghost small', textContent: '＋ 放一把鑰匙進去', onclick: () => ctx.addKeyInto(o.id) })
         : h('small', { className: 'help warn' }, '已經放滿了')),
     '選取裡面的鑰匙後，可以在畫面上拖曳換位置'),
-    field('上面的線索', h('div', { className: 'ed-contents' },
-      ...children.filter(c => c.kind === 'clue').map(chip),
-      h('button', { className: 'ghost small', textContent: '＋ 貼線索', onclick: () => ctx.startPlacing(o.id) })),
+    field('上面的線索、暗格', h('div', { className: 'ed-contents' },
+      ...children.filter(c => isSurfaceKind(c.kind)).map(chip),
+      h('button', { className: 'ghost small', textContent: '＋ 貼線索', onclick: () => ctx.startPlacing(o.id) }),
+      h('button', { className: 'ghost small', textContent: '＋ 貼暗格', onclick: () => ctx.startPlacing(o.id, 'hotspot') })),
     o.kind === 'chest' ? '會打開箱子的特寫，點箱子的任何地方（箱底、側面、箱蓋內側…）就能貼上' : '會打開特寫，點任何一面（包括門的內側）就能貼上'),
   );
 }

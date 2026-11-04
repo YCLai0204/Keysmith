@@ -486,6 +486,7 @@ export class Player {
   private stateSound(id: string, state: string) {
     const def = this.engine.object(id);
     if (!def) return;
+    if (def.kind === 'hotspot' && state === 'open') { sound.tick(); if (def.gives) sound.pickup(); return; }
     if (state === 'taken') {
       sound.pickup();
       // 在 3D 檢視裡撿的：飄起來的動畫在檢視裡播，房間裡的那一個回去時直接不見，不要再播一次

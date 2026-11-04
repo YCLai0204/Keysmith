@@ -295,7 +295,7 @@ body.mode-edit #playUI { display: none; }
 }
 .ed-focus-bar:empty { display: none; }
 .ed-focus-bar span { font: 700 15px var(--font-serif); color: var(--gold-light); white-space: nowrap; }
-.ed-focus-bar .ghost { background: var(--glass); }
+.ed-focus-bar .ghost { background: var(--glass); white-space: nowrap; }
 
 .ed-group { margin: 12px 0 0; color: var(--muted); font-size: 12px; font-weight: 500; }
 

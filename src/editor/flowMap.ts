@@ -1,4 +1,4 @@
-import { ANY_LIGHTER, isLockable, requiredItems } from '../core/compile';
+import { ANY_LIGHTER, isLockable, isOnSurface, requiredItems } from '../core/compile';
 import { LOCK_LABEL, formatAnswer, normalizeAnswer } from '../core/locks';
 import type { SolveResult, SolveStep } from '../core/solver';
 import type { LockDef, ObjectDef, Project } from '../core/types';
@@ -107,7 +107,8 @@ export function buildFlow(project: Project): { nodes: FlowNode[]; edges: FlowEdg
     const at = { scene: sceneOf.get(o.id), object: o.id };
     if (o.gives) {
       const item = project.items.find(i => i.id === o.gives);
-      return add({ id: `item:${o.gives}`, kind: 'item', title: item?.name ?? o.name, sub: item?.icon === 'flashlight' ? '手電筒' : item?.icon === 'lighter' ? '打火機' : '撿起來', ...at });
+      const sub = o.kind === 'hotspot' ? '藏在暗格' : item?.icon === 'flashlight' ? '手電筒' : item?.icon === 'lighter' ? '打火機' : '撿起來';
+      return add({ id: `item:${o.gives}`, kind: 'item', title: item?.name ?? o.name, sub, ...at });
     }
     if (o.ending) return add({ id: `obj:${o.id}`, kind: 'end', title: o.name, sub: '通關', ...at });
     if (isLockable(o)) return add({ id: `obj:${o.id}`, kind: (o.goto ? 'door' : 'lock'), title: o.name, ...lockSub(project, o), ...at });
@@ -120,8 +121,11 @@ export function buildFlow(project: Project): { nodes: FlowNode[]; edges: FlowEdg
       const me = nodeOf(o);
       if (!me) continue;
       // 放在有鎖的箱子裡 → 從箱子連過來；否則從房間連過來
+      // 暗格貼在箱子外面，不用等箱子打開：從箱子所在的地方開始找
       let holder: string | null = null;
-      for (let p = o.parent ? objects.get(o.parent) : undefined; p && !holder; p = p.parent ? objects.get(p.parent) : undefined) {
+      let first = o.parent ? objects.get(o.parent) : undefined;
+      if (first && isOnSurface(o)) first = first.parent ? objects.get(first.parent) : undefined;
+      for (let p = first; p && !holder; p = p.parent ? objects.get(p.parent) : undefined) {
         if (isLockable(p)) holder = nodeOf(p);
       }
       edges.push({ from: holder ?? roomId(s.id), to: me, kind: 'contains' });

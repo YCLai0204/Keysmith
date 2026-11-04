@@ -4,9 +4,13 @@ import { defaultDecor } from '../core/migrate';
 import type { Color, ItemDef, ObjectDef, ObjectKind, SceneDef, Vec3 } from '../core/types';
 import { freeSpot } from './layout';
 
+/** 貼在表面上的物件：從物件庫選了之後要點畫面上的表面貼上 */
+export type SurfaceKind = 'clue' | 'hotspot';
+export const isSurfaceKind = (kind: ObjectKind): kind is SurfaceKind => kind === 'clue' || kind === 'hotspot';
+
 /**
  * 物件庫：編輯器左側可以加入的物件，相關的放在同一組（可以展開、收合）；
- * clue 是「點表面貼上」，不是直接加入。id 用來記住每一組有沒有收起來。
+ * clue、hotspot 是「點表面貼上」，不是直接加入。id 用來記住每一組有沒有收起來。
  */
 export const PALETTE: { id: string; icon: string; group: string; items: { kind: ObjectKind; icon: string; label: string; desc: string }[] }[] = [
   {
@@ -45,6 +49,7 @@ export const PALETTE: { id: string; icon: string; group: string; items: { kind: 
     id: 'light', icon: '🕯️', group: '機關與燈光',
     items: [
       { kind: 'button', icon: '🔴', label: '按鈕', desc: '掛在牆上，照順序按可以開鎖' },
+      { kind: 'hotspot', icon: '🔳', label: '暗格', desc: '貼在任何表面，點開拿到藏的東西' },
       { kind: 'candle', icon: '🕯️', label: '燭台', desc: '照亮周圍，可以讓玩家用打火機點' },
       { kind: 'table', icon: '🛋️', label: '邊桌檯燈', desc: '晚上檯燈會亮' },
     ],
@@ -62,11 +67,11 @@ export const PALETTE: { id: string; icon: string; group: string; items: { kind: 
 ];
 
 export const KIND_LABEL: Record<ObjectKind, string> = {
-  chest: '木箱', safe: '保險箱', cabinet: '櫃子', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', door: '門', stairs: '樓梯', letter: '信封', note: '提示紙條',
+  chest: '木箱', safe: '保險箱', cabinet: '櫃子', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', hotspot: '暗格', door: '門', stairs: '樓梯', letter: '信封', note: '提示紙條',
   window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字', bookshelf: '書櫃', painting: '畫框', clock: '時鐘', plant: '盆栽', button: '按鈕', candle: '燭台',
 };
 export const KIND_ICON: Record<ObjectKind, string> = {
-  chest: '📦', safe: '🔐', cabinet: '🗄️', key: '🔑', flashlight: '🔦', lighter: '🔥', door: '🚪', stairs: '🪜', letter: '✉️', note: '📝',
+  chest: '📦', safe: '🔐', cabinet: '🗄️', key: '🔑', flashlight: '🔦', lighter: '🔥', hotspot: '🔳', door: '🚪', stairs: '🪜', letter: '✉️', note: '📝',
   window: '🪟', table: '🛋️', rug: '🟥', clue: '🔢', bookshelf: '📚', painting: '🖼️', clock: '🕰️', plant: '🪴', button: '🔴', candle: '🕯️',
 };
 
@@ -96,7 +101,7 @@ export const DEFAULT_WAINSCOT: Color = [92, 58, 34];
 export const buttonName = (color: string) => `${BUTTON_COLORS[color]?.name ?? ''}色按鈕`;
 
 /** 建立新物件的預設值（放在房間裡空的地方）；鑰匙、手電筒、打火機會一起建立對應的背包道具 */
-export function createObject(kind: Exclude<ObjectKind, 'clue'>, scene: SceneDef): { object: ObjectDef; item?: ItemDef } {
+export function createObject(kind: Exclude<ObjectKind, SurfaceKind>, scene: SceneDef): { object: ObjectDef; item?: ItemDef } {
   const object: ObjectDef = { id: newId('obj'), kind, name: KIND_LABEL[kind], position: [0, 0, 0], rotationY: 0 };
   let item: ItemDef | undefined;
   switch (kind) {
@@ -173,6 +178,18 @@ export function createClue(placement: Placement, text = '1234'): ObjectDef {
     ...placement,
     props: { text, color: 'ink', size: '0.2' },
   };
+}
+
+/** 貼在表面上的暗格，預設裡面藏一把鑰匙 */
+export function createHotspot(placement: Placement): { object: ObjectDef; item: ItemDef } {
+  const item: ItemDef = { id: newId('item'), name: '小鑰匙', description: '從暗格裡找到的鑰匙。', icon: 'key' };
+  const object: ObjectDef = {
+    id: newId('obj'), kind: 'hotspot', name: '暗格',
+    ...placement, rotationY: 0,     // 不跟線索一樣自動轉正：一律和表面對齊，要轉再自己調「方向」
+    gives: item.id,
+    props: { look: 'panel' },
+  };
+  return { object, item };
 }
 
 export function createScene(index: number): SceneDef {

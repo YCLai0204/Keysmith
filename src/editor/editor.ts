@@ -7,7 +7,7 @@ import { TEMPLATES } from '../data/templates';
 import { saveProject } from '../data/storage';
 import { h } from '../ui/dom';
 import { toast } from '../ui/overlays';
-import { KIND_ICON, PALETTE, createClue, createObject, createScene, type Placement } from './catalog';
+import { KIND_ICON, PALETTE, createClue, createHotspot, createObject, createScene, isSurfaceKind, type Placement, type SurfaceKind } from './catalog';
 import { buildGameHtml, download, safeFileName, type ExportQuality } from './exportGame';
 import { History } from './history';
 import { renderFlowMap } from './flowMap';
@@ -46,6 +46,8 @@ export class Editor implements EditorContext {
   private flowMoved = new Map<string, { x: number; y: number }>();
   /** 「點表面貼上線索」模式 */
   private placing = false;
+  /** 正在貼的是線索文字還是暗格 */
+  private placingKind: SurfaceKind = 'clue';
   /** 正在從左側清單拖曳的物件 */
   private listDrag: string | null = null;
   /** 左側欄（物件很多時可以捲動） */
@@ -86,7 +88,7 @@ export class Editor implements EditorContext {
       onDrag: (id, p) => this.dragTo(id, p),
       onSurfaceDrag: (id, placement) => this.stickTo(id, placement),
       onDragEnd: () => this.edit(() => {}, { snapshot: this.dragSnapshot, rebuildInspector: true }),
-      onPlace: placement => this.placeClue(placement),
+      onPlace: placement => this.placeOnSurface(placement),
     });
 
     this.bindKeys();
@@ -200,7 +202,8 @@ export class Editor implements EditorContext {
     this.renderAll();
   }
 
-  startPlacing(onObject?: string) {
+  startPlacing(onObject?: string, kind: SurfaceKind = 'clue') {
+    this.placingKind = kind;
     if (onObject) {
       this.selected = onObject;
       this.stage.focus(onObject);
@@ -216,24 +219,37 @@ export class Editor implements EditorContext {
     this.stage.setPlacing(false);
   }
 
-  /** 貼上新的線索；貼在有密碼鎖的箱子上時，預設文字就是那個密碼 */
-  private placeClue(placement: Placement) {
+  /** 貼上新的線索或暗格；線索貼在有密碼鎖的箱子上時，預設文字就是那個密碼 */
+  private placeOnSurface(placement: Placement) {
     const owner = placement.parent ? this.object(placement.parent) : undefined;
-    const clue = createClue(placement, owner?.lock ? formatAnswer(owner.lock) : '1234');
+    const kind = this.placingKind;
     this.stopPlacing();
+    if (kind === 'hotspot') {
+      const { object, item } = createHotspot(placement);
+      this.edit(() => {
+        this.scene.objects.push(object);
+        this.project.items.push(item);
+        this.selected = object.id;
+      }, { rebuildInspector: true });
+      return;
+    }
+    const clue = createClue(placement, owner?.lock ? formatAnswer(owner.lock) : '1234');
     this.edit(() => {
       this.scene.objects.push(clue);
       this.selected = clue.id;
     }, { rebuildInspector: true });
   }
 
-  /** 線索拖到另一個表面（可能換貼到別的物件上） */
+  /**
+   * 線索、暗格拖到另一個表面（可能換貼到別的物件上）。
+   * 線索文字會自動轉正方便閱讀；暗格的方向只由使用者在「方向」自己調，拖曳時不改
+   */
   private stickTo(id: string, placement: Placement) {
     const o = this.object(id);
     if (!o) return;
     delete o.parent;
     delete o.part;
-    Object.assign(o, placement);
+    Object.assign(o, o.kind === 'hotspot' ? { ...placement, rotationY: o.rotationY ?? 0 } : placement);
     if (!placement.parent) delete o.parent;
     if (!placement.part) delete o.part;
     this.showStage();
@@ -251,7 +267,7 @@ export class Editor implements EditorContext {
   }
 
   private addObject(kind: ObjectKind) {
-    if (kind === 'clue') return this.startPlacing();
+    if (isSurfaceKind(kind)) return this.startPlacing(undefined, kind);
     const { object, item } = createObject(kind, this.scene);
     this.edit(() => {
       this.scene.objects.push(object);
@@ -293,7 +309,7 @@ export class Editor implements EditorContext {
       item = { ...this.project.items.find(i => i.id === src.gives)!, id: newId('item'), name: copy.name };
       copy.gives = item.id;
     }
-    if (copy.kind === 'clue') {
+    if (isSurfaceKind(copy.kind)) {
       copy.position = slideAlongSurface(copy.position, copy.normal ?? [0, 0, 1], Number(copy.props?.size) || 0.1);
     } else if (copy.parent) {
       copy.position = freeTraySpot(this.scene, copy);
@@ -312,12 +328,13 @@ export class Editor implements EditorContext {
     if (!o) return;
     if (this.stage.focused === id) this.stage.focus(null);
     this.edit(() => {
-      // 箱子裡的東西改放到箱子旁邊的地上；貼在上面的線索一起刪除
+      // 箱子裡的東西改放到箱子旁邊的地上；貼在上面的線索、暗格一起刪除
       const children = this.scene.objects.filter(x => x.parent === id);
-      for (const child of children) if (child.kind !== 'clue') moveInto(this.scene, child, undefined);
-      const removed = new Set([id, ...children.filter(c => c.kind === 'clue').map(c => c.id)]);
+      for (const child of children) if (!isSurfaceKind(child.kind)) moveInto(this.scene, child, undefined);
+      const stuck = children.filter(c => isSurfaceKind(c.kind));
+      const removed = new Set([id, ...stuck.map(c => c.id)]);
       this.scene.objects = this.scene.objects.filter(x => !removed.has(x.id));
-      if (o.gives) this.removeItem(o.gives);
+      for (const x of [o, ...stuck]) if (x.gives) this.removeItem(x.gives);
       // 刪掉箱子裡（或貼在物件上）的東西後，選回它所在的物件，右側面板停在原本的箱子
       if (this.selected && removed.has(this.selected)) this.selected = o.parent && !removed.has(o.parent) ? o.parent : null;
     }, { rebuildInspector: true });
@@ -590,7 +607,7 @@ export class Editor implements EditorContext {
 
     const focused = this.stage.focused ? this.object(this.stage.focused) : undefined;
     this.stageHint.textContent = this.placing
-      ? '點一下要貼線索的地方（牆、地板、箱子的任何一面…）｜Esc 取消'
+      ? `點一下要貼${this.placingKind === 'hotspot' ? '暗格' : '線索'}的地方（牆、地板、箱子的任何一面…）｜Esc 取消`
       : focused
         ? '拖曳旋轉、滾輪縮放｜按住線索或鑰匙可以拖曳｜Esc 回到房間'
         : roots.length
@@ -601,6 +618,7 @@ export class Editor implements EditorContext {
       h('button', { className: 'ghost small', textContent: '← 回到房間', onclick: () => this.focus(null) }),
       h('span', {}, `${KIND_ICON[focused.kind]} ${focused.name} 特寫`),
       h('button', { className: 'ghost small', textContent: '＋ 貼線索', onclick: () => this.startPlacing() }),
+      h('button', { className: 'ghost small', textContent: '＋ 貼暗格', onclick: () => this.startPlacing(undefined, 'hotspot') }),
     ] : []));
 
     this.renderIssues();

@@ -6,11 +6,15 @@ import type { Action, Condition, ItemDef, ObjectDef, Project, Rule } from './typ
  * 使用者另外手寫的規則放在 project.rules，兩者一起執行。
  */
 
-/** 物件一開始的狀態：有鎖（密碼或鑰匙）就是 locked，否則是 open */
+/** 物件一開始的狀態：有鎖（密碼或鑰匙）就是 locked，暗格是 closed，否則是 open */
 export function initialStateOf(o: ObjectDef): string {
   if (o.initialState) return o.initialState;
+  if (o.kind === 'hotspot') return 'closed';
   return isLockable(o) ? 'locked' : 'open';
 }
+
+/** 貼在表面上的東西（線索文字、暗格）：parent 是「貼在哪個物件上」，不是「放在哪個箱子裡」，箱子鎖著也碰得到 */
+export const isOnSurface = (o: Pick<ObjectDef, 'kind'>) => o.kind === 'clue' || o.kind === 'hotspot';
 
 /** 有密碼鎖或需要鑰匙 */
 export function isLockable(o: ObjectDef): boolean {
@@ -43,11 +47,37 @@ export function compileRules(project: Project): Rule[] {
   const rules: Rule[] = [];
 
   for (const o of objects.values()) {
+    const say = (text: string | undefined): Action[] => (text ? [{ action: 'ui.message', text }] : []);
+
+    // 暗格：點一下打開，拿到裡面的東西；打開後再點，再顯示一次上面的字
+    if (o.kind === 'hotspot') {
+      const found = o.gives ? `獲得：${itemName(o.gives)}` : '';
+      const text = [o.message, found].filter(Boolean).join('｜') || '裡面是空的。';
+      rules.push({
+        id: `auto_${o.id}_open`,
+        when: { event: 'object.clicked', target: o.id },
+        if: [{ type: 'objectState', target: o.id, state: 'closed' }],
+        then: [
+          { action: 'object.setState', target: o.id, state: 'open' },
+          ...(o.gives ? [{ action: 'inventory.add', item: o.gives } as const] : []),
+          { action: 'ui.message', text },
+        ],
+      });
+      if (o.message) {
+        rules.push({
+          id: `auto_${o.id}_reread`,
+          when: { event: 'object.clicked', target: o.id },
+          if: [{ type: 'objectState', target: o.id, state: 'open' }],
+          then: say(o.message),
+        });
+      }
+      continue;
+    }
+
     // 放在有鎖的箱子裡時，要等箱子打開才能互動
     const parent = o.parent ? objects.get(o.parent) : undefined;
     const parentOpen: Condition[] = parent && isLockable(parent) ? [{ type: 'objectState', target: parent.id, state: 'open' }] : [];
     const opened: Condition[] = [...parentOpen, ...(isLockable(o) ? [{ type: 'objectState', target: o.id, state: 'open' } as const] : [])];
-    const say = (text: string | undefined): Action[] => (text ? [{ action: 'ui.message', text }] : []);
 
     if (o.lock) {
       rules.push({

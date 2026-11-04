@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isOnSurface } from '../core/compile';
 import type { ObjectDef, ObjectKind } from '../core/types';
 import { LID_PIVOT, animateLid, buildChest } from './chest';
 import { buildClue, orientOnSurface } from './clue';
@@ -6,6 +7,7 @@ import { DOOR_LEAF, animateDoor, buildDoor } from './door';
 import { buildButton } from './button';
 import { buildCandle, setCandleLit } from './candle';
 import { buildFlashlight } from './flashlight';
+import { animateHotspot, buildHotspot } from './hotspot';
 import { buildKey } from './key';
 import { buildLighter } from './lighter';
 import { SAFE_DOOR, animateHingedDoor, buildBookshelf, buildCabinet, buildClock, buildPainting, buildPlant, buildSafe, buildStairs } from './furniture';
@@ -73,6 +75,7 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
   table: { build: buildTable },
   rug: { build: buildRug },
   clue: { build: buildClue },
+  hotspot: { build: buildHotspot, update: (n, s) => animateHotspot(n, s === 'open') },
   button: { build: buildButton },
   candle: { build: buildCandle, update: (n, s) => setCandleLit(n, s === 'open') },
 };
@@ -95,10 +98,10 @@ export function buildObject(def: ObjectDef): THREE.Object3D {
   return node;
 }
 
-/** 套用位置與方向；線索文字依表面方向貼合，其他物件只繞垂直軸旋轉 */
+/** 套用位置與方向；線索文字、暗格依表面方向貼合，其他物件只繞垂直軸旋轉 */
 export function applyTransform(node: THREE.Object3D, def: ObjectDef) {
   node.position.set(...def.position);
-  if (def.kind === 'clue') orientOnSurface(node, def.normal ?? [0, 0, 1], def.rotationY ?? 0);
+  if (isOnSurface(def)) orientOnSurface(node, def.normal ?? [0, 0, 1], def.rotationY ?? 0);
   // 貼在牆上的紙條：先往前翻 90° 讓紙面朝向房間（問號朝上），rotationY 變成在牆面上的旋轉
   else if (isWallMounted(def)) node.rotation.set(Math.PI / 2, def.rotationY ?? 0, 0);
   else node.rotation.set(0, def.rotationY ?? 0, 0);

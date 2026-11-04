@@ -1,3 +1,4 @@
+import { isOnSurface } from '../core/compile';
 import type { ObjectDef, ObjectKind, SceneDef, Vec3 } from '../core/types';
 import { CONTAINERS } from '../objects/containers';
 import { isWallMounted } from '../objects/registry';
@@ -60,7 +61,7 @@ export const DOOR_Z = BACK_Z + 0.1;
 interface Box2 { cx: number; cy: number; hx: number; hy: number; rot: number }
 
 function layerOf(def: ObjectDef): Layer | null {
-  if (def.kind === 'clue' || def.kind === 'rug') return null;
+  if (isOnSurface(def) || def.kind === 'rug') return null;
   if (def.parent) return `tray:${def.parent}`;
   return isOnWall(def) ? 'wall' : 'floor';
 }
@@ -104,7 +105,7 @@ function halfExtents(def: ObjectDef, rot = def.rotationY ?? 0): [number, number]
 /** scene：放在容器裡的東西要知道是哪種容器（不同容器裡面的空間大小不同） */
 export function clampPosition(def: ObjectDef, p: Vec3, scene?: SceneDef, rot = def.rotationY ?? 0): Vec3 {
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-  if (def.kind === 'clue') return p;
+  if (isOnSurface(def)) return p;
   if (def.parent) {
     const [hx, hz] = halfExtents(def, rot);
     const tray = CONTAINERS[parentKind(def, scene)] ?? CONTAINERS.chest!;

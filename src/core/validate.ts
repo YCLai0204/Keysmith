@@ -50,6 +50,7 @@ export function validateProject(p: Project): Issue[] {
       if (o.gives && !itemIds.has(o.gives)) issues.push({ level: 'error', text: `${name}給的道具不存在`, ...at });
       if (o.goto && !sceneIds.has(o.goto)) issues.push({ level: 'error', text: `${name}通往的房間已經被刪除`, ...at });
       if (o.goto === s.id) issues.push({ level: 'warning', text: `${name}通往自己所在的房間`, ...at });
+      if (o.kind === 'hotspot' && !o.gives && !o.message) issues.push({ level: 'warning', text: `${name}裡面什麼都沒有，也沒有寫打開時要顯示的字`, ...at });
       if ((o.kind === 'door' || o.kind === 'stairs') && !o.goto) issues.push({ level: 'warning', text: `${name}還沒設定通往哪個房間`, ...at });
     }
   }

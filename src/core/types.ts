@@ -13,12 +13,14 @@ export type TimeKey = 'day' | 'dusk' | 'night';
  * 可互動物件 + 擺飾（窗戶、邊桌、地毯、線索文字）；擺飾也能移動，但玩家點了不會有反應。
  * letter = 信封（劇情、通關），note = 提示紙條（給玩家的提示），flashlight = 手電筒（撿起來後可以照出隱藏的字），
  * lighter = 打火機（撿起來後可以點燭台），
+ * hotspot = 暗格（和線索文字一樣貼在任何表面上；玩家點開後拿到 gives 的道具、看到 message；
+ *           props.look = 'panel' 小木板 / 'button' 小按鈕 / 'hidden' 看不出來，props.size = 邊長；一開始是 closed，點開後是 open），
  * candle = 燭台（會照亮周圍；props.arms = '1' 或 '3' 支蠟燭；props.lit = '0' 表示沒點火；
  *          有 requires 時一開始沒點火，玩家用那個打火機點了才亮，點著 = 狀態 open）。
  */
 export type ObjectKind =
   | 'chest' | 'safe' | 'cabinet' | 'key' | 'flashlight' | 'lighter' | 'door' | 'stairs' | 'letter' | 'note'
-  | 'window' | 'table' | 'rug' | 'clue' | 'bookshelf' | 'painting' | 'clock' | 'plant' | 'button' | 'candle';
+  | 'window' | 'table' | 'rug' | 'clue' | 'hotspot' | 'bookshelf' | 'painting' | 'clock' | 'plant' | 'button' | 'candle';
 
 /** 所有鎖共用的欄位 */
 interface LockBase {

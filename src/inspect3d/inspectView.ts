@@ -24,7 +24,8 @@ export class InspectView {
     this.setAspect(aspect);
     this.controls = new OrbitControls(this.camera, dom);
     Object.assign(this.controls, {
-      enableDamping: true, enablePan: false, enabled: false,
+      // 放開滑鼠後的慣性：0.15 大約 0.3 秒就停（預設 0.05 要滑 1 秒多，像在亂轉）
+      enableDamping: true, dampingFactor: 0.15, enablePan: false, enabled: false,
       minDistance: 0.8, maxDistance: 4, minPolarAngle: 0, maxPolarAngle: Math.PI,
     });
   }
@@ -57,6 +58,16 @@ export class InspectView {
     this.camera.position.set(1.1, 1.3, 1.4);   // 稍微從上往下看，打開的容器能看到裡面
     this.controls.target.set(0, 0, 0);
     this.controls.enabled = true;
+    this.controls.update();
+  }
+
+  /** 馬上停住（不再慣性滑動）；有給 at 的話鏡頭回到那個位置 */
+  freeze(at?: THREE.Vector3) {
+    const pos = (at ?? this.camera.position).clone();
+    this.controls.enableDamping = false;
+    this.controls.update();          // 沒有慣性時，update 會把還沒轉完的量清掉
+    this.controls.enableDamping = true;
+    this.camera.position.copy(pos);
     this.controls.update();
   }
 
