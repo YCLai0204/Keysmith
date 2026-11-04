@@ -17,6 +17,7 @@ export function defaultDecor(): ObjectDef[] {
  * 把舊版專案升級成目前的格式（直接修改並回傳同一份資料）：
  * v1 → v2：窗戶、邊桌、地毯從「固定在房間裡」改成可以移動的物件；
  *          箱底刻字（props.clue）改成可以貼在任何地方的線索物件。
+ * 不分版本：曾經短暫有過「燭光」時段，改成「夜晚 + 停電」（燭台照樣會亮）。
  */
 export function migrateProject(p: Project): Project {
   const version = p.meta.version ?? 1;
@@ -35,6 +36,9 @@ export function migrateProject(p: Project): Project {
       scene.objects.unshift(...defaultDecor());
       scene.objects.push(...clues);
     }
+  }
+  for (const scene of p.scenes) {
+    if ((scene.time as string) === 'candle') { scene.time = 'night'; scene.dark = true; }
   }
   p.meta.version = PROJECT_VERSION;
   return p;

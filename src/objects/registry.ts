@@ -4,8 +4,10 @@ import { LID_PIVOT, animateLid, buildChest } from './chest';
 import { buildClue, orientOnSurface } from './clue';
 import { DOOR_LEAF, animateDoor, buildDoor } from './door';
 import { buildButton } from './button';
+import { buildCandle, setCandleLit } from './candle';
 import { buildFlashlight } from './flashlight';
 import { buildKey } from './key';
+import { buildLighter } from './lighter';
 import { SAFE_DOOR, animateHingedDoor, buildBookshelf, buildCabinet, buildClock, buildPainting, buildPlant, buildSafe, buildStairs } from './furniture';
 import { buildLetter } from './letter';
 import { buildNote } from './note';
@@ -19,11 +21,36 @@ interface ObjectBehavior {
   update?(node: THREE.Object3D, state: string): boolean;
 }
 
-/** 撿起來的東西：被拿走後消失 */
+/** 撿起東西的動畫多久（毫秒）、往上飄多高（公尺） */
+const PICKUP_MS = 450, PICKUP_RISE = 0.3;
+
+/**
+ * 撿起來的東西：被拿走時往上飄、轉半圈、縮小，然後消失。
+ * 動畫進行中回傳 true（畫面要繼續重畫），播完就一直是 false。
+ */
 const hideWhenTaken = (n: THREE.Object3D, s: string) => {
-  const visible = s !== 'taken';
-  if (n.visible === visible) return false;
-  n.visible = visible;
+  const ud = n.userData as { takenAt?: number; baseY?: number; baseRotY?: number; baseScale?: number };
+  if (s !== 'taken') {
+    if (n.visible && ud.takenAt === undefined) return false;
+    // 回到沒被拿走的狀態（例如重新開始）：放回原位
+    if (ud.takenAt !== undefined) {
+      n.position.y = ud.baseY!;
+      n.rotation.y = ud.baseRotY!;
+      n.scale.setScalar(ud.baseScale!);
+      delete ud.takenAt;
+    }
+    n.visible = true;
+    return true;
+  }
+  if (!n.visible) return false;
+  const now = performance.now();
+  if (ud.takenAt === undefined) Object.assign(ud, { takenAt: now, baseY: n.position.y, baseRotY: n.rotation.y, baseScale: n.scale.x });
+  const t = Math.min(1, (now - ud.takenAt!) / PICKUP_MS);
+  const ease = 1 - (1 - t) ** 3;           // 一開始快、最後慢下來
+  n.position.y = ud.baseY! + PICKUP_RISE * ease;
+  n.rotation.y = ud.baseRotY! + Math.PI * ease;
+  n.scale.setScalar(ud.baseScale! * (1 - t * t));
+  if (t >= 1) n.visible = false;
   return true;
 };
 
@@ -31,6 +58,7 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
   chest: { build: buildChest, update: (n, s) => animateLid(n, s === 'open') },
   key: { build: buildKey, update: hideWhenTaken },
   flashlight: { build: buildFlashlight, update: hideWhenTaken },
+  lighter: { build: buildLighter, update: hideWhenTaken },
   door: { build: buildDoor, update: (n, s) => animateDoor(n, s === 'open') },
   safe: { build: buildSafe, update: (n, s) => animateHingedDoor(n, s === 'open') },
   cabinet: { build: buildCabinet, update: (n, s) => animateHingedDoor(n, s === 'open') },
@@ -46,11 +74,15 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
   rug: { build: buildRug },
   clue: { build: buildClue },
   button: { build: buildButton },
+  candle: { build: buildCandle, update: (n, s) => setCandleLit(n, s === 'open') },
 };
 
-/** 擺飾：可以移動，但玩家點了沒有反應，點擊判定也會穿過它們（例如點到箱子上的線索文字＝點箱子） */
-const DECOR = new Set<ObjectKind>(['window', 'table', 'rug', 'clue', 'bookshelf', 'painting', 'clock', 'plant']);
-export const isDecor = (kind: ObjectKind) => DECOR.has(kind);
+/**
+ * 擺飾：可以移動，但玩家點了沒有反應，點擊判定也會穿過它們（例如點到箱子上的線索文字＝點箱子）。
+ * 燭台設成要用打火機點的話就不算擺飾（玩家要點得到它）。
+ */
+const DECOR = new Set<ObjectKind>(['window', 'table', 'rug', 'clue', 'bookshelf', 'painting', 'clock', 'plant', 'candle']);
+export const isDecor = (def: Pick<ObjectDef, 'kind' | 'requires'>) => DECOR.has(def.kind) && def.requires == null;
 
 /** 物件上會動的部分；貼在上面的線索會跟著一起動 */
 export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF, SAFE_DOOR];
@@ -58,7 +90,7 @@ export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF, SAFE_DOOR];
 /** 依資料建立物件的 3D 模型，並標記 objectId 供點擊判斷 */
 export function buildObject(def: ObjectDef): THREE.Object3D {
   const node = behaviors[def.kind].build(def);
-  node.userData = { objectId: def.id, kind: def.kind };
+  node.userData = { objectId: def.id, kind: def.kind, decor: isDecor(def) };
   applyTransform(node, def);
   return node;
 }
@@ -93,8 +125,8 @@ export function syncObjects(root: THREE.Object3D, stateOf: (id: string) => strin
 /** 從被點到的網格往上找，回傳所屬物件的 id；skipDecor 時跳過擺飾，找它所在的物件 */
 export function findObjectId(obj: THREE.Object3D | null, skipDecor = false): string | null {
   for (let n = obj; n; n = n.parent) {
-    const { objectId, kind } = n.userData as { objectId?: string; kind?: ObjectKind };
-    if (typeof objectId === 'string' && !(skipDecor && kind && isDecor(kind))) return objectId;
+    const { objectId, decor } = n.userData as { objectId?: string; decor?: boolean };
+    if (typeof objectId === 'string' && !(skipDecor && decor)) return objectId;
   }
   return null;
 }

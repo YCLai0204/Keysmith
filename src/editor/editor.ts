@@ -522,12 +522,21 @@ export class Editor implements EditorContext {
   }
 
   private buildLeft() {
-    const palettes = PALETTE.flatMap(group => [
-      h('h5', { className: 'ed-group' }, group.group),
-      h('div', { className: 'ed-palette' }, ...group.items.map(p => h('button', {
-        className: 'ed-card', title: p.desc, onclick: () => this.addObject(p.kind),
-      }, h('span', { className: 'ed-card-icon' }, p.icon), h('strong', {}, p.label), h('small', {}, p.desc)))),
-    ]);
+    // 每一組可以展開、收合；收起來的組記在這台電腦的瀏覽器裡，下次打開還是一樣
+    const closed = loadClosedGroups();
+    const palettes = PALETTE.map(group => {
+      const el = h('details', { className: 'ed-fold', open: !closed.has(group.id) },
+        h('summary', {}, h('span', {}, group.icon), h('span', { className: 'grow' }, group.group), h('small', {}, `${group.items.length}`)),
+        h('div', { className: 'ed-palette' }, ...group.items.map(p => h('button', {
+          className: 'ed-card', title: p.desc, onclick: () => this.addObject(p.kind),
+        }, h('span', { className: 'ed-card-icon' }, p.icon), h('strong', {}, p.label), h('small', {}, p.desc)))));
+      el.dataset.group = group.id;
+      el.ontoggle = () => {
+        if (el.open) closed.delete(group.id); else closed.add(group.id);
+        saveClosedGroups(closed);
+      };
+      return el;
+    });
 
     return this.leftPanel = h('aside', { className: 'ed-left' },
       h('section', { className: 'ed-section' }, h('h4', {}, '房間'), this.sceneList,
@@ -847,4 +856,13 @@ function slideAlongSurface(p: Vec3, normal: Vec3, size: number): Vec3 {
   tx /= len; ty /= len; tz /= len;
   const d = size * 1.5;
   return [p[0] + tx * d, p[1] + ty * d, p[2] + tz * d];
+}
+
+/** 物件庫收起來的組（只記在這台電腦的瀏覽器；讀不到、存不了就當作全部展開） */
+const CLOSED_GROUPS_KEY = 'ed.paletteClosed';
+function loadClosedGroups(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(CLOSED_GROUPS_KEY) ?? '[]') as string[]); } catch { return new Set(); }
+}
+function saveClosedGroups(closed: Set<string>) {
+  try { localStorage.setItem(CLOSED_GROUPS_KEY, JSON.stringify([...closed])); } catch { /* 無法儲存時只是不記住 */ }
 }

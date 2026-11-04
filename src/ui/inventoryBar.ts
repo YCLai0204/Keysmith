@@ -21,6 +21,14 @@ const ICONS: Record<ItemDef['icon'], string> = {
       <rect x="26" y="22" width="6" height="4" rx="1" fill="#c0392b"/>
     </g>
   </svg>`,
+  lighter: `<svg viewBox="0 0 64 64" aria-hidden="true">
+    <g transform="rotate(12 32 32)">
+      <rect x="21" y="24" width="22" height="32" rx="4" fill="#c0392b" stroke="#7d2219" stroke-width="1.5"/>
+      <rect x="22" y="14" width="20" height="11" rx="1.5" fill="#c9ccd1" stroke="#8d9198" stroke-width="1.5"/>
+      <circle cx="28" cy="12" r="4" fill="#9ea3aa" stroke="#6f747b" stroke-width="1.5"/>
+      <rect x="33" y="10" width="9" height="4" rx="1" fill="#2b2826"/>
+    </g>
+  </svg>`,
 };
 
 /** 畫面底部的背包欄：點一下選取道具，再點物件即可使用 */

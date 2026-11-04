@@ -1,4 +1,4 @@
-import { isLockable } from '../core/compile';
+import { ANY_LIGHTER, isLockable, requiredItems } from '../core/compile';
 import { LOCK_LABEL, formatAnswer, normalizeAnswer } from '../core/locks';
 import type { SolveResult, SolveStep } from '../core/solver';
 import type { LockDef, ObjectDef, Project } from '../core/types';
@@ -72,6 +72,7 @@ function findClues(project: Project, lock: LockDef): ObjectDef[] {
 /** 鎖的說明：第一行是怎麼開，第二行是線索在哪裡 */
 function lockSub(project: Project, o: ObjectDef): { sub: string; note?: string; warn?: boolean } {
   if (o.requires != null) {
+    if (o.requires === ANY_LIGHTER) return { sub: '需要任何一個打火機', warn: !requiredItems(project, o).length };
     const item = project.items.find(i => i.id === o.requires);
     return { sub: item ? `需要「${item.name}」` : '還沒選鑰匙', warn: !item };
   }
@@ -106,7 +107,7 @@ export function buildFlow(project: Project): { nodes: FlowNode[]; edges: FlowEdg
     const at = { scene: sceneOf.get(o.id), object: o.id };
     if (o.gives) {
       const item = project.items.find(i => i.id === o.gives);
-      return add({ id: `item:${o.gives}`, kind: 'item', title: item?.name ?? o.name, sub: item?.icon === 'flashlight' ? '手電筒' : '撿起來', ...at });
+      return add({ id: `item:${o.gives}`, kind: 'item', title: item?.name ?? o.name, sub: item?.icon === 'flashlight' ? '手電筒' : item?.icon === 'lighter' ? '打火機' : '撿起來', ...at });
     }
     if (o.ending) return add({ id: `obj:${o.id}`, kind: 'end', title: o.name, sub: '通關', ...at });
     if (isLockable(o)) return add({ id: `obj:${o.id}`, kind: (o.goto ? 'door' : 'lock'), title: o.name, ...lockSub(project, o), ...at });
@@ -124,7 +125,7 @@ export function buildFlow(project: Project): { nodes: FlowNode[]; edges: FlowEdg
         if (isLockable(p)) holder = nodeOf(p);
       }
       edges.push({ from: holder ?? roomId(s.id), to: me, kind: 'contains' });
-      if (o.requires) edges.push({ from: `item:${o.requires}`, to: me, kind: 'opens' });
+      for (const need of requiredItems(project, o)) edges.push({ from: `item:${need}`, to: me, kind: 'opens' });
       if (o.goto && project.scenes.some(x => x.id === o.goto)) edges.push({ from: me, to: roomId(o.goto), kind: 'goes' });
     }
     for (const side of ['left', 'right'] as const) {

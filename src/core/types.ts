@@ -6,15 +6,19 @@
 export type Vec3 = [number, number, number];
 export type Color = [r: number, g: number, b: number];
 
+/** 白天、黃昏、夜晚 */
 export type TimeKey = 'day' | 'dusk' | 'night';
 
 /**
  * 可互動物件 + 擺飾（窗戶、邊桌、地毯、線索文字）；擺飾也能移動，但玩家點了不會有反應。
- * letter = 信封（劇情、通關），note = 提示紙條（給玩家的提示），flashlight = 手電筒（撿起來後可以照出隱藏的字）。
+ * letter = 信封（劇情、通關），note = 提示紙條（給玩家的提示），flashlight = 手電筒（撿起來後可以照出隱藏的字），
+ * lighter = 打火機（撿起來後可以點燭台），
+ * candle = 燭台（會照亮周圍；props.arms = '1' 或 '3' 支蠟燭；props.lit = '0' 表示沒點火；
+ *          有 requires 時一開始沒點火，玩家用那個打火機點了才亮，點著 = 狀態 open）。
  */
 export type ObjectKind =
-  | 'chest' | 'safe' | 'cabinet' | 'key' | 'flashlight' | 'door' | 'stairs' | 'letter' | 'note'
-  | 'window' | 'table' | 'rug' | 'clue' | 'bookshelf' | 'painting' | 'clock' | 'plant' | 'button';
+  | 'chest' | 'safe' | 'cabinet' | 'key' | 'flashlight' | 'lighter' | 'door' | 'stairs' | 'letter' | 'note'
+  | 'window' | 'table' | 'rug' | 'clue' | 'bookshelf' | 'painting' | 'clock' | 'plant' | 'button' | 'candle';
 
 /** 所有鎖共用的欄位 */
 interface LockBase {
@@ -60,8 +64,8 @@ export interface ItemDef {
   id: string;
   name: string;
   description: string;
-  /** 背包裡的圖示；flashlight 的道具選取時會變成「打開手電筒」 */
-  icon: 'key' | 'flashlight';
+  /** 背包裡的圖示；flashlight 的道具選取時會變成「打開手電筒」；lighter 用了不會消失（可以點很多個燭台） */
+  icon: 'key' | 'flashlight' | 'lighter';
 }
 
 export interface ObjectDef {
@@ -82,7 +86,10 @@ export interface ObjectDef {
   inspectable?: boolean;
   /** 數字密碼鎖 */
   lock?: LockDef;
-  /** 需要先對它使用這個道具才能打開；空字串表示「要鑰匙但還沒選哪一把」 */
+  /**
+   * 需要先對它使用這個道具才能打開（燭台：用打火機點火）；空字串表示「要鑰匙但還沒選哪一把」；
+   * '*lighter' 表示任何一個打火機都可以（見 core/compile.ts 的 ANY_LIGHTER）
+   */
   requires?: string;
   /** 打開時顯示的訊息 */
   openMessage?: string;
@@ -127,7 +134,12 @@ export interface SceneDef {
   dark?: boolean;
   /** 畫面左右邊的箭頭：往左轉 / 往右轉會到哪個房間（例如同一個房間的另一面牆） */
   exits?: { left?: string; right?: string };
+  /** 房間的背景聲，沒有就是安靜 */
+  ambience?: Ambience;
 }
+
+/** 背景聲：雨聲、風聲、壁爐的火、時鐘滴答（程式合成，見 ui/sound.ts） */
+export type Ambience = 'rain' | 'wind' | 'fire' | 'clock';
 
 /** 當…（觸發） */
 export type Trigger =

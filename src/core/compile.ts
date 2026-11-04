@@ -1,4 +1,4 @@
-import type { Action, Condition, ObjectDef, Project, Rule } from './types';
+import type { Action, Condition, ItemDef, ObjectDef, Project, Rule } from './types';
 
 /**
  * 編輯器只讓使用者填「物件設定」（有沒有鎖、要哪把鑰匙、門通往哪裡…），
@@ -15,6 +15,19 @@ export function initialStateOf(o: ObjectDef): string {
 /** 有密碼鎖或需要鑰匙 */
 export function isLockable(o: ObjectDef): boolean {
   return !!o.lock || o.requires != null;
+}
+
+/** 用了不會消失的道具：打火機可以點很多個燭台（鑰匙用一次就不見） */
+export const isReusable = (item: ItemDef | undefined) => item?.icon === 'lighter';
+
+/** requires 填這個 = 任何一個打火機都可以點 */
+export const ANY_LIGHTER = '*lighter';
+
+/** 打開這個物件可以用哪些道具（任何打火機 → 專案裡所有打火機）；不用道具就是空的 */
+export function requiredItems(project: Project, o: ObjectDef): string[] {
+  if (!o.requires) return [];
+  if (o.requires === ANY_LIGHTER) return project.items.filter(i => i.icon === 'lighter').map(i => i.id);
+  return [o.requires];
 }
 
 export function allObjects(project: Project): ObjectDef[] {
@@ -44,15 +57,17 @@ export function compileRules(project: Project): Rule[] {
       });
     }
 
-    if (o.requires) {
+    // 每個可以用的道具各一條規則（任何打火機都可以的話，每個打火機一條）
+    for (const need of requiredItems(project, o)) {
+      const keep = isReusable(project.items.find(i => i.id === need));
       rules.push({
-        id: `auto_${o.id}_unlock`,
-        when: { event: 'item.used', item: o.requires, target: o.id },
+        id: need === o.requires ? `auto_${o.id}_unlock` : `auto_${o.id}_unlock_${need}`,
+        when: { event: 'item.used', item: need, target: o.id },
         if: [{ type: 'objectState', target: o.id, state: 'locked' }],
         then: [
           { action: 'object.setState', target: o.id, state: 'open' },
-          { action: 'inventory.remove', item: o.requires },
-          ...say(o.openMessage ?? '打開了！'),
+          ...(keep ? [] : [{ action: 'inventory.remove', item: need } as const]),
+          ...say(o.openMessage ?? (o.kind === 'candle' ? '蠟燭點著了。' : '打開了！')),
         ],
       });
     }

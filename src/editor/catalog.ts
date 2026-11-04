@@ -4,45 +4,70 @@ import { defaultDecor } from '../core/migrate';
 import type { Color, ItemDef, ObjectDef, ObjectKind, SceneDef, Vec3 } from '../core/types';
 import { freeSpot } from './layout';
 
-/** 物件庫：編輯器左側可以加入的物件；clue 是「點表面貼上」，不是直接加入 */
-export const PALETTE: { group: string; items: { kind: ObjectKind; icon: string; label: string; desc: string }[] }[] = [
+/**
+ * 物件庫：編輯器左側可以加入的物件，相關的放在同一組（可以展開、收合）；
+ * clue 是「點表面貼上」，不是直接加入。id 用來記住每一組有沒有收起來。
+ */
+export const PALETTE: { id: string; icon: string; group: string; items: { kind: ObjectKind; icon: string; label: string; desc: string }[] }[] = [
   {
-    group: '互動物件',
+    id: 'box', icon: '📦', group: '箱子與櫃子',
     items: [
       { kind: 'chest', icon: '📦', label: '木箱', desc: '可以上鎖，裡面能放鑰匙' },
       { kind: 'safe', icon: '🔐', label: '保險箱', desc: '鐵製，門往前開' },
       { kind: 'cabinet', icon: '🗄️', label: '櫃子', desc: '有門的木櫃，中間一層放東西' },
-      { kind: 'key', icon: '🔑', label: '鑰匙', desc: '撿起來放進背包' },
-      { kind: 'flashlight', icon: '🔦', label: '手電筒', desc: '照出隱藏的字' },
-      { kind: 'button', icon: '🔴', label: '按鈕', desc: '掛在牆上，照順序按可以開鎖' },
-      { kind: 'door', icon: '🚪', label: '門', desc: '通往其他房間' },
-      { kind: 'stairs', icon: '🪜', label: '樓梯', desc: '上樓到另一個房間' },
-      { kind: 'letter', icon: '✉️', label: '信封', desc: '劇情文字，或讀完就通關' },
-      { kind: 'note', icon: '📝', label: '提示紙條', desc: '點了會顯示給玩家的提示' },
     ],
   },
   {
-    group: '線索與擺飾',
+    id: 'item', icon: '🎒', group: '道具（撿起來放進背包）',
+    items: [
+      { kind: 'key', icon: '🔑', label: '鑰匙', desc: '打開上鎖的門、箱子' },
+      { kind: 'flashlight', icon: '🔦', label: '手電筒', desc: '照出隱藏的字' },
+      { kind: 'lighter', icon: '🔥', label: '打火機', desc: '點亮燭台' },
+    ],
+  },
+  {
+    id: 'exit', icon: '🚪', group: '門與樓梯',
+    items: [
+      { kind: 'door', icon: '🚪', label: '門', desc: '通往其他房間' },
+      { kind: 'stairs', icon: '🪜', label: '樓梯', desc: '上樓到另一個房間' },
+    ],
+  },
+  {
+    id: 'clue', icon: '🔢', group: '線索與文字',
     items: [
       { kind: 'clue', icon: '🔢', label: '線索文字', desc: '貼在牆、地板、箱子任何表面' },
+      { kind: 'letter', icon: '✉️', label: '信封', desc: '劇情文字，或讀完就通關' },
+      { kind: 'note', icon: '📝', label: '提示紙條', desc: '點了會顯示給玩家的提示' },
       { kind: 'clock', icon: '🕰️', label: '時鐘', desc: '可以設定指針時間當線索' },
+    ],
+  },
+  {
+    id: 'light', icon: '🕯️', group: '機關與燈光',
+    items: [
+      { kind: 'button', icon: '🔴', label: '按鈕', desc: '掛在牆上，照順序按可以開鎖' },
+      { kind: 'candle', icon: '🕯️', label: '燭台', desc: '照亮周圍，可以讓玩家用打火機點' },
+      { kind: 'table', icon: '🛋️', label: '邊桌檯燈', desc: '晚上檯燈會亮' },
+    ],
+  },
+  {
+    id: 'decor', icon: '🪴', group: '家具與裝飾',
+    items: [
+      { kind: 'bookshelf', icon: '📚', label: '書櫃', desc: '書背上可以貼線索' },
       { kind: 'painting', icon: '🖼️', label: '畫框', desc: '掛在牆上，可以放自己的照片' },
       { kind: 'window', icon: '🪟', label: '窗戶', desc: '陽光會從窗戶照進來' },
-      { kind: 'table', icon: '🛋️', label: '邊桌檯燈', desc: '晚上檯燈會亮' },
-      { kind: 'bookshelf', icon: '📚', label: '書櫃', desc: '書背上可以貼線索' },
-      { kind: 'plant', icon: '🪴', label: '盆栽', desc: '擺飾' },
       { kind: 'rug', icon: '🟥', label: '地毯', desc: '其他東西可以放在上面' },
+      { kind: 'plant', icon: '🪴', label: '盆栽', desc: '擺飾' },
     ],
   },
 ];
 
 export const KIND_LABEL: Record<ObjectKind, string> = {
-  chest: '木箱', safe: '保險箱', cabinet: '櫃子', key: '鑰匙', flashlight: '手電筒', door: '門', stairs: '樓梯', letter: '信封', note: '提示紙條',
-  window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字', bookshelf: '書櫃', painting: '畫框', clock: '時鐘', plant: '盆栽', button: '按鈕',
+  chest: '木箱', safe: '保險箱', cabinet: '櫃子', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', door: '門', stairs: '樓梯', letter: '信封', note: '提示紙條',
+  window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字', bookshelf: '書櫃', painting: '畫框', clock: '時鐘', plant: '盆栽', button: '按鈕', candle: '燭台',
 };
 export const KIND_ICON: Record<ObjectKind, string> = {
-  chest: '📦', safe: '🔐', cabinet: '🗄️', key: '🔑', flashlight: '🔦', door: '🚪', stairs: '🪜', letter: '✉️', note: '📝',
-  window: '🪟', table: '🛋️', rug: '🟥', clue: '🔢', bookshelf: '📚', painting: '🖼️', clock: '🕰️', plant: '🪴', button: '🔴',
+  chest: '📦', safe: '🔐', cabinet: '🗄️', key: '🔑', flashlight: '🔦', lighter: '🔥', door: '🚪', stairs: '🪜', letter: '✉️', note: '📝',
+  window: '🪟', table: '🛋️', rug: '🟥', clue: '🔢', bookshelf: '📚', painting: '🖼️', clock: '🕰️', plant: '🪴', button: '🔴', candle: '🕯️',
 };
 
 /** 牆面顏色預設（null = 預設的米白灰泥） */
@@ -70,7 +95,7 @@ export const DEFAULT_WAINSCOT: Color = [92, 58, 34];
 /** 按鈕的預設名稱，例如「紅色按鈕」；改顏色時如果名稱還是預設的就跟著改 */
 export const buttonName = (color: string) => `${BUTTON_COLORS[color]?.name ?? ''}色按鈕`;
 
-/** 建立新物件的預設值（放在房間裡空的地方）；鑰匙、手電筒會一起建立對應的背包道具 */
+/** 建立新物件的預設值（放在房間裡空的地方）；鑰匙、手電筒、打火機會一起建立對應的背包道具 */
 export function createObject(kind: Exclude<ObjectKind, 'clue'>, scene: SceneDef): { object: ObjectDef; item?: ItemDef } {
   const object: ObjectDef = { id: newId('obj'), kind, name: KIND_LABEL[kind], position: [0, 0, 0], rotationY: 0 };
   let item: ItemDef | undefined;
@@ -95,6 +120,9 @@ export function createObject(kind: Exclude<ObjectKind, 'clue'>, scene: SceneDef)
     case 'clock':
       object.props = { time: '10:10' };
       break;
+    case 'candle':
+      object.props = { arms: '3' };
+      break;
     case 'button': {
       // 新的按鈕輪流用不同顏色，名稱跟著顏色（例如「藍色按鈕」）
       const colors = Object.keys(BUTTON_COLORS);
@@ -109,6 +137,10 @@ export function createObject(kind: Exclude<ObjectKind, 'clue'>, scene: SceneDef)
       break;
     case 'flashlight':
       item = { id: newId('item'), name: object.name, description: '打開後可以照出隱藏的字。', icon: 'flashlight' };
+      object.gives = item.id;
+      break;
+    case 'lighter':
+      item = { id: newId('item'), name: object.name, description: '可以點亮燭台。', icon: 'lighter' };
       object.gives = item.id;
       break;
     case 'door':

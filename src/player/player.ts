@@ -16,7 +16,7 @@ import { LockDialog } from '../ui/lockDialog';
 import { fadeTransition, showEnding, showRotateHint, toast } from '../ui/overlays';
 import { $ } from '../ui/dom';
 import { Panel } from '../ui/panel';
-import { sound } from '../ui/sound';
+import { resumeAudio, setAmbience, sound } from '../ui/sound';
 
 interface LoadedScene {
   def: SceneDef;
@@ -154,12 +154,20 @@ export class Player {
     this.active = this.scenes.get(id)!;
     this.needsRender = this.needsShadow = true;
     this.setTime(this.active.def.time);
+    setAmbience(this.active.def.ambience ?? null);
     this.panel.setSceneTitle(this.engine.project.meta.title, this.active.def.name);
     this.refreshNav();
     this.refreshHint();
     this.refreshFlashlight();
     if (this.active.def.dark && !this.flashlightOn) {
-      toast(this.engine.inventory.some(i => this.engine.item(i)?.icon === 'flashlight') ? '好暗…打開手電筒看看吧。' : '停電了，好暗…什麼都看不清楚。');
+      const candles = this.active.def.objects.filter(o => o.kind === 'candle');
+      const candleLit = candles.some(o => (o.requires != null ? this.engine.stateOf(o.id) === 'open' : o.props?.lit !== '0'));
+      const has = (icon: ItemDef['icon']) => this.engine.inventory.some(i => this.engine.item(i)?.icon === icon);
+      const unlit = candles.some(o => o.requires != null && this.engine.stateOf(o.id) === 'locked');
+      toast(has('flashlight') ? '好暗…打開手電筒看看吧。'
+        : candleLit ? '停電了，只剩燭光…'
+          : unlit && has('lighter') ? '停電了…用打火機把蠟燭點起來吧。'
+            : '停電了，好暗…什麼都看不清楚。');
     }
   }
 
@@ -314,6 +322,7 @@ export class Player {
     const def = this.engine.object(id);
     if (def?.lock?.type === 'sequence' && !this.engine.isSolved(id)) {
       toast('鎖住了。好像要照某個順序按下按鈕才會打開…');
+      sound.locked();
       return;
     }
     if (def?.lock && !this.engine.isSolved(id)) {
@@ -324,7 +333,9 @@ export class Player {
   // ---------- 背包 ----------
 
   private selectItem(id: string | null) {
+    const wasOn = this.flashlightOn;
     this.selectedItem = id === this.selectedItem ? null : id;
+    if (wasOn !== this.flashlightOn) sound.switch();
     this.renderInventory();
     this.refreshHint();
     this.refreshFlashlight();
@@ -355,6 +366,7 @@ export class Player {
     // 用 pointerdown / pointerup 判斷點擊，直接使用這次點擊的座標（不依賴先前的移動事件）
     canvas.addEventListener('pointerdown', e => {
       if (!e.isPrimary) return;
+      resumeAudio();      // 瀏覽器規定點過畫面才能出聲：第一次點的時候讓背景聲開始
       downX = this.pointer.x = e.clientX;
       downY = this.pointer.y = e.clientY;
       downId = e.pointerId;
@@ -410,7 +422,8 @@ export class Player {
       if (!isVisible(h.object) || !(h.object as THREE.Mesh).isMesh) continue;
       const id = findObjectId(h.object, true);
       const def = id ? this.engine.object(id) : undefined;
-      if (def && isDecor(def.kind)) continue;
+      // 點著的燭台就跟擺飾一樣，點擊穿過去
+      if (def && (isDecor(def) || (def.kind === 'candle' && this.engine.stateOf(def.id) === 'open'))) continue;
       if (!id && findObjectId(h.object)) continue;   // 點到房間裡的擺飾本身
       return id;
     }
@@ -440,12 +453,16 @@ export class Player {
       this.engine.trigger({ event: 'object.clicked', target: id });
       return;
     }
+    if ((def.kind === 'letter' || def.kind === 'note') && def.message) sound.paper();
     if (this.engine.trigger({ event: 'object.clicked', target: id })) return;
     if (!this.inspected && def.inspectable) this.enterInspect(id);
     else if (def.lock && !this.engine.isSolved(id)) this.openLock(id);
-    else if (def.requires != null && this.engine.stateOf(id) === 'locked') {
+    else if (def.kind === 'candle' && this.engine.stateOf(id) === 'locked') {
+      toast('蠟燭沒點著。要找個東西點火…');
+    } else if (def.requires != null && this.engine.stateOf(id) === 'locked') {
       const item = def.requires ? this.engine.item(def.requires) : undefined;
       toast(item ? `鎖住了，需要「${item.name}」。` : '鎖住了。');
+      sound.locked();
     }
   }
 
@@ -453,15 +470,34 @@ export class Player {
     switch (e.type) {
       case 'message': toast(e.text); break;
       case 'inventory': this.renderInventory(); break;
-      case 'state': this.refreshInspectPanel(); break;
+      case 'state': this.refreshInspectPanel(); this.stateSound(e.target, e.state); break;
       case 'scene':
         this.exitInspect();
+        sound.steps();
         this.transitioning = true;
         void fadeTransition(() => this.enterScene(e.scene)).then(() => { this.transitioning = false; });
         break;
-      case 'end': showEnding(e.text); break;
+      case 'end': showEnding(e.text); setAmbience(null); sound.win(); break;
       case 'wrong': toast(e.text); sound.wrong(); break;
     }
+  }
+
+  /** 東西被撿起來、打開時的音效 */
+  private stateSound(id: string, state: string) {
+    const def = this.engine.object(id);
+    if (!def) return;
+    if (state === 'taken') {
+      sound.pickup();
+      // 在 3D 檢視裡撿的：飄起來的動畫在檢視裡播，房間裡的那一個回去時直接不見，不要再播一次
+      const node = this.inspected && this.active.nodes.get(id);
+      if (node) Object.assign(node.userData, { takenAt: -Infinity, baseY: node.position.y, baseRotY: node.rotation.y, baseScale: node.scale.x });
+    }
+    if (state !== 'open') return;
+    if (def.kind === 'candle') { sound.ignite(); return; }      // 火焰在下一幀由 syncObjects 打開
+    const kind = def.kind === 'chest' ? 'lid' : def.kind === 'safe' ? 'metal' : 'door';
+    if (def.lock?.type === 'sequence') { sound.unlock(); sound.open(kind, 0.4); }
+    else if (def.lock) sound.open(kind, 0.35);       // 密碼視窗已經播過解鎖聲，接在後面
+    else { sound.tick(); sound.open(kind, 0.1); }      // 用鑰匙打開
   }
 
   private refreshHint() {

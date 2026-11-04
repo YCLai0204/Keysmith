@@ -1,4 +1,4 @@
-import { allObjects, isLockable } from './compile';
+import { allObjects, isLockable, isReusable } from './compile';
 import { GameEngine, type EngineSnapshot } from './engine';
 import { LOCK_LABEL, answerProblem, formatAnswer } from './locks';
 import type { ObjectDef, Project, Trigger } from './types';
@@ -72,8 +72,8 @@ export function solveProject(project: Project): SolveResult {
         const answer = o.lock.answer;
         list.push({ step: { kind: 'lock', scene: scene.id, object: o.id }, run: () => { engine.submitLock(o.id, answer); } });
       }
-      // 只試有規則會用到的道具
-      for (const item of engine.inventory) {
+      // 只試有規則會用到的道具；點燭台只是讓房間變亮，不影響能不能通關，不用試（不然燭台一多要試的走法會暴增）
+      for (const item of o.kind === 'candle' ? [] : engine.inventory) {
         const useful = rules.some(r => r.when.event === 'item.used' && r.when.target === o.id && (r.when.item === item || !r.when.item));
         if (useful) list.push({ step: { kind: 'use', scene: scene.id, object: o.id, item }, run: fire({ event: 'item.used', item, target: o.id }) });
       }
@@ -182,12 +182,14 @@ function explainStuck(
   };
 
   for (const o of objects.values()) {
-    if (!isLockable(o) || opened.has(o.id) || !visited.has(sceneOf.get(o.id) ?? '')) continue;
+    // 燭台點不點都能通關，不是卡關的原因
+    if (!isLockable(o) || o.kind === 'candle' || opened.has(o.id) || !visited.has(sceneOf.get(o.id) ?? '')) continue;
     // 自己還被鎖在別的箱子裡：原因在外面那個箱子
     if (containers(o).some(c => isLockable(c) && !opened.has(c.id))) continue;
     const need = o.requires;
     if (!need) continue;
     if (gotItems.has(need)) {
+      if (isReusable(project.items.find(i => i.id === need))) continue;
       const others = [...objects.values()].filter(x => x !== o && x.requires === need);
       if (others.length) {
         reasons.push({ text: `${itemName(need)}用一次就會不見，但「${o.name}」和「${others[0].name}」都需要它。可以再做一把鑰匙給其中一個。`, ...at(o) });

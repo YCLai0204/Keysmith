@@ -541,7 +541,7 @@ export class Stage {
       if (!mesh.isMesh || !h.face || !isVisible(mesh) || mesh.userData.noPlace) continue;
       const ownerId = findObjectId(mesh);
       const owner = ownerId ? this.defs.get(ownerId) : undefined;
-      if (owner && (owner.kind === 'clue' || owner.kind === 'key' || owner.kind === 'flashlight')) continue;
+      if (owner && (owner.kind === 'clue' || owner.kind === 'key' || owner.kind === 'flashlight' || owner.kind === 'lighter')) continue;
 
       const normal = h.face.normal.clone().transformDirection(mesh.matrixWorld);
       if (normal.dot(this.raycaster.ray.direction) > 0) normal.negate();   // 雙面材質（燈罩）的背面

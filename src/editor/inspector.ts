@@ -1,6 +1,8 @@
+import { ANY_LIGHTER } from '../core/compile';
 import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, extendPattern, formatAnswer, normalizeAnswer } from '../core/locks';
-import type { Color, FloorKind, LockDef, LockType, ObjectDef, Project, SceneDef, TimeKey, WallKind } from '../core/types';
+import type { Ambience, Color, FloorKind, LockDef, LockType, ObjectDef, Project, SceneDef, TimeKey, WallKind } from '../core/types';
 import { h } from '../ui/dom';
+import { AMBIENCE_LABEL, previewAmbience } from '../ui/sound';
 import { BUTTON_COLORS } from '../objects/button';
 import { CLUE_COLORS, DEFAULT_CLUE_SIZE } from '../objects/clue';
 import { isContainer } from '../objects/containers';
@@ -123,7 +125,11 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
         v => ctx.edit(() => { scene.time = v; }, { rebuildInspector: true }))),
       field('停電', check('房間的燈都不亮，要用手電筒照', !!scene.dark, v => ctx.edit(() => {
         if (v) scene.dark = true; else delete scene.dark;
-      }, { rebuildInspector: true })), '試玩時整個房間幾乎全黑，玩家要拿手電筒才看得到東西。編輯器裡照常顯示，方便擺放。'),
+      }, { rebuildInspector: true })), '試玩時整個房間幾乎全黑，玩家要拿手電筒（或燭台）才看得到東西。編輯器裡照常顯示，方便擺放。'),
+      field('背景聲', choose<Ambience | ''>([['', '🔇 安靜'], ...(Object.entries(AMBIENCE_LABEL) as [Ambience, string][])], scene.ambience ?? '', v => {
+        ctx.edit(() => { if (v) scene.ambience = v; else delete scene.ambience; });
+        if (v) previewAmbience(v);
+      }), '玩家在這個房間時一直播放的聲音；選了會先試聽 3 秒'),
       isStart
         ? h('p', { className: 'ed-badge' }, '★ 遊戲從這個房間開始')
         : h('button', { className: 'ghost small', textContent: '★ 設為起始房間',
@@ -219,7 +225,7 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
       h('span', { className: 'ed-kind' }, KIND_ICON[o.kind]),
       h('div', {}, h('small', {}, KIND_LABEL[o.kind]), title)),
     section('基本',
-      field('名稱', text(o.name, rename), o.kind === 'key' || o.kind === 'flashlight' ? '玩家撿起來後，背包裡顯示的就是這個名稱' : undefined),
+      field('名稱', text(o.name, rename), o.kind === 'key' || o.kind === 'flashlight' || o.kind === 'lighter' ? '玩家撿起來後，背包裡顯示的就是這個名稱' : undefined),
       o.kind !== 'door' && o.kind !== 'window' && field(o.kind === 'clue' ? '文字方向' : '方向', rotation(ctx, o)),
       isContainer(o.kind) && check('點一下可以拿起來 360° 查看', !!o.inspectable,
         v => ctx.edit(() => { o.inspectable = v || undefined; })),
@@ -232,9 +238,12 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
     isContainer(o.kind) && chestSection(ctx, o),
     (isContainer(o.kind) || o.kind === 'door' || o.kind === 'stairs') && lockSection(ctx, o),
     o.kind === 'clock' && clockSection(ctx, o),
+    o.kind === 'candle' && candleSection(ctx, o),
     o.kind === 'button' && buttonSection(ctx, o),
     o.kind === 'painting' && paintingSection(ctx, o),
-    (o.kind === 'key' || o.kind === 'flashlight' || o.kind === 'letter' || o.kind === 'note') && placeSection(ctx, o, parent),
+    (o.kind === 'key' || o.kind === 'flashlight' || o.kind === 'lighter' || o.kind === 'letter' || o.kind === 'note') && placeSection(ctx, o, parent),
+    o.kind === 'lighter' && section('打火機',
+      h('small', { className: 'help' }, '玩家撿起來後，在背包選取打火機再點燭台，就能把蠟燭點著（用了不會不見，可以點很多個）。要讓燭台等玩家來點：選燭台，把「火」設成「玩家點火」。')),
     o.kind === 'flashlight' && section('手電筒',
       h('small', { className: 'help' }, '玩家撿起來後，點一下背包裡的手電筒就會打開：房間變暗，照到的地方會亮起來，「隱藏的字」只有被照到才看得到。要做隱藏的字：貼一個線索文字，勾選「只有手電筒照到才看得到」。')),
     (o.kind === 'door' || o.kind === 'stairs') && doorSection(ctx, o),
@@ -254,6 +263,7 @@ const DECOR_HELP: Partial<Record<string, string>> = {
   plant: '擺飾；按住拖曳移動',
   window: '按住拖曳可以在牆上左右、上下移動，陽光會跟著從窗戶照進來',
   table: '晚上和黃昏檯燈會亮；按住拖曳移動',
+  candle: '點著的蠟燭會照亮周圍，停電的房間也會亮；想要只有燭光的房間，把房間設成「停電」再放燭台，也可以讓玩家自己用打火機點。一個房間最多 4 個燭台會照亮周圍，再多的只有火焰會亮',
   rug: '其他物件可以放在地毯上；按住拖曳移動',
 };
 
@@ -635,6 +645,38 @@ function paintingSection(ctx: EditorContext, o: ObjectDef) {
   );
 }
 
+/** 燭台的火：一開始就點著、不點（擺飾）、玩家要用打火機點 */
+type CandleMode = 'lit' | 'off' | 'player';
+
+function candleSection(ctx: EditorContext, o: ObjectDef) {
+  const mode: CandleMode = o.requires != null ? 'player' : o.props?.lit === '0' ? 'off' : 'lit';
+  const lighters = ctx.project.items.filter(i => i.icon === 'lighter');
+  const setMode = (m: CandleMode) => ctx.edit(() => {
+    const p = { ...o.props };
+    if (m === 'lit') delete p.lit; else p.lit = '0';
+    o.props = p;
+    if (m === 'player') o.requires = ANY_LIGHTER;
+    else { delete o.requires; delete o.openMessage; }
+  }, { rebuildInspector: true });
+  const help: Record<CandleMode, string> = {
+    lit: '一開始就點著，停電的房間也會亮',
+    off: '沒點火，只是擺飾，不會發光',
+    player: '一開始沒點火；玩家在背包選取打火機，再點燭台，蠟燭就會點著、照亮周圍。停電的房間很適合這樣做',
+  };
+  return section('燭台',
+    field('蠟燭', seg<string>([['1', '1 支'], ['3', '3 支']], o.props?.arms === '1' ? '1' : '3',
+      v => ctx.edit(() => { o.props = { ...o.props, arms: v }; }, { rebuildInspector: true }))),
+    field('火', seg<CandleMode>([['lit', '點著'], ['off', '不點'], ['player', '玩家點火']], mode, setMode), help[mode]),
+    mode === 'player' && field('用哪個打火機',
+      lighters.length
+        ? choose<string>([[ANY_LIGHTER, '任何打火機都可以'], ['', '（請選擇）'], ...lighters.map(k => [k.id, `只有「${k.name}」`] as [string, string])], o.requires ?? '',
+          v => ctx.edit(() => { o.requires = v; }))
+        : h('p', { className: 'help warn' }, '專案裡還沒有打火機，先從左邊物件庫的「道具」加一個打火機'),
+      '選「任何打火機都可以」的話，玩家撿到哪一個打火機都能點；也可以指定只有某一個打火機點得著'),
+    mode === 'player' && field('點著時顯示', text(o.openMessage ?? '', v => ctx.edit(() => { o.openMessage = v || undefined; }, { merge: `open-${o.id}` }),
+      { placeholder: '蠟燭點著了。' })));
+}
+
 function clockSection(ctx: EditorContext, o: ObjectDef) {
   const input = h('input', { type: 'time', value: o.props?.time ?? '10:10', className: 'ed-date' });
   input.onchange = () => ctx.edit(() => { o.props = { ...o.props, time: input.value || '10:10' }; });
@@ -667,7 +709,7 @@ function placeSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | unde
   const help = parent && isLocked(parent)
     ? `「${parent.name}」打開後才拿得到`
     : onWall ? '在畫面上按住紙條，可以沿著牆左右、上下移動'
-      : o.kind === 'key' || o.kind === 'flashlight' ? '玩家點一下就會放進背包' : '也可以在左邊清單把它拖進箱子裡';
+      : o.kind === 'key' || o.kind === 'flashlight' || o.kind === 'lighter' ? '玩家點一下就會放進背包' : '也可以在左邊清單把它拖進箱子裡';
   const options: [string, string][] = [['', '地上'], ...(o.kind === 'note' ? [[WALL, '牆上'] as [string, string]] : []),
     ...boxes.map(c => [c.id, `${c.name}裡面`] as [string, string])];
   return section('位置',

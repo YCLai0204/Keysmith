@@ -1,5 +1,6 @@
 import type { TimeKey } from '../core/types';
 import { $ } from './dom';
+import { sound } from './sound';
 
 const SETTINGS_OPEN_KEY = 'pb.settingsOpen';
 
@@ -39,6 +40,14 @@ export class Panel {
         location.search = params.toString();
       };
     });
+
+    // 聲音開關（記在瀏覽器裡，下次打開還是一樣）
+    const soundButtons = document.querySelectorAll<HTMLButtonElement>('[data-sound]');
+    const showSound = () => soundButtons.forEach(b => b.classList.toggle('on', (b.dataset.sound === 'off') === sound.muted));
+    soundButtons.forEach(b => {
+      b.onclick = () => { sound.setMuted(b.dataset.sound === 'off'); showSound(); if (!sound.muted) sound.tick(); };
+    });
+    showSound();
 
     const bright = $<HTMLInputElement>('bright'), brightVal = $('brightVal');
     bright.oninput = () => {

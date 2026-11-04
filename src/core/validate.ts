@@ -1,7 +1,7 @@
-import { allObjects } from './compile';
+import { ANY_LIGHTER, allObjects, requiredItems } from './compile';
 import { answerProblem } from './locks';
 import { migrateProject } from './migrate';
-import type { Project } from './types';
+import type { ObjectDef, Project } from './types';
 
 /** 謎題資料的問題：error 會讓遊戲卡住或出錯，warning 只是提醒 */
 export interface Issue {
@@ -41,9 +41,12 @@ export function validateProject(p: Project): Issue[] {
         const missing = o.lock.answer.split(',').filter(Boolean).some(id => objects.find(x => x.id === id)?.kind !== 'button');
         if (missing) issues.push({ level: 'error', text: `${name}的按鈕順序裡有按鈕已經被刪除`, ...at });
       }
-      if (o.requires === '') issues.push({ level: 'error', text: `${name}還沒選擇要用哪把鑰匙打開`, ...at });
-      else if (o.requires && !itemIds.has(o.requires)) issues.push({ level: 'error', text: `${name}需要的鑰匙已經被刪除`, ...at });
-      else if (o.requires && !given.has(o.requires)) issues.push({ level: 'error', text: `${name}需要的鑰匙沒有放在任何地方，玩家拿不到`, ...at });
+      const tool = o.kind === 'candle' ? '打火機' : '鑰匙';
+      if (o.requires === ANY_LIGHTER) {
+        if (!requiredItems(p, o).some(id => given.has(id))) issues.push({ level: 'error', text: `${name}要用打火機點，但還沒有放任何打火機，玩家拿不到`, ...at });
+      } else if (o.requires === '') issues.push({ level: 'error', text: o.kind === 'candle' ? `${name}還沒選擇要用哪個打火機點` : `${name}還沒選擇要用哪把鑰匙打開`, ...at });
+      else if (o.requires && !itemIds.has(o.requires)) issues.push({ level: 'error', text: `${name}需要的${tool}已經被刪除`, ...at });
+      else if (o.requires && !given.has(o.requires)) issues.push({ level: 'error', text: `${name}需要的${tool}沒有放在任何地方，玩家拿不到`, ...at });
       if (o.gives && !itemIds.has(o.gives)) issues.push({ level: 'error', text: `${name}給的道具不存在`, ...at });
       if (o.goto && !sceneIds.has(o.goto)) issues.push({ level: 'error', text: `${name}通往的房間已經被刪除`, ...at });
       if (o.goto === s.id) issues.push({ level: 'warning', text: `${name}通往自己所在的房間`, ...at });
@@ -77,10 +80,11 @@ export function validateProject(p: Project): Issue[] {
     if (!reached.has(s.id)) issues.push({ level: 'warning', text: `沒有門通往「${sceneName(s.id)}」，玩家到不了`, scene: s.id });
   }
 
-  // 停電的房間需要手電筒
+  // 停電的房間需要手電筒，或是點著（玩家點得著）的燭台
   const hasFlashlight = objects.some(o => o.kind === 'flashlight' && o.gives);
+  const candleGlows = (o: ObjectDef) => o.kind === 'candle' && (o.requires != null ? requiredItems(p, o).some(id => given.has(id)) : o.props?.lit !== '0');
   for (const s of p.scenes) {
-    if (s.dark && !hasFlashlight) issues.push({ level: 'warning', text: `「${s.name}」停電了，但還沒有放手電筒，玩家會什麼都看不清楚`, scene: s.id });
+    if (s.dark && !hasFlashlight && !s.objects.some(candleGlows)) issues.push({ level: 'warning', text: `「${s.name}」停電了，但還沒有放手電筒，玩家會什麼都看不清楚`, scene: s.id });
   }
 
   // 隱藏的字需要手電筒
