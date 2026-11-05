@@ -130,7 +130,13 @@ export function parseProject(data: unknown): Project | null {
   const ok = raw.meta && typeof raw.meta.title === 'string' && typeof raw.meta.startScene === 'string'
     && Array.isArray(raw.scenes) && raw.scenes.every(s => s && typeof s.id === 'string' && Array.isArray(s.objects))
     && (raw.items === undefined || Array.isArray(raw.items))
-    && (raw.rules === undefined || Array.isArray(raw.rules));
+    && (raw.rules === undefined || Array.isArray(raw.rules))
+    && (raw.variables === undefined || Array.isArray(raw.variables));
   if (!ok) return null;
-  return migrateProject({ meta: raw.meta!, scenes: raw.scenes!, items: raw.items ?? [], rules: raw.rules ?? [] });
+  // 讀進來時只留認得的欄位；新增欄位時這裡也要加，不然存檔後再讀回來會不見
+  const variables = raw.variables?.filter(v => v && typeof v.name === 'string' && typeof v.initial === 'number');
+  return migrateProject({
+    meta: raw.meta!, scenes: raw.scenes!, items: raw.items ?? [], rules: raw.rules ?? [],
+    ...(variables?.length ? { variables } : {}),
+  });
 }

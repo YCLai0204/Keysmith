@@ -8,6 +8,8 @@ export class InspectView {
   readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
   private current: THREE.Object3D | null = null;
+  /** 鏡頭在事件裡就已經動過了（滾輪縮放是一次到位，不會等到下一幀的 update 才動） */
+  private changed = false;
 
   constructor(dom: HTMLElement, aspect: number) {
     this.scene.background = vignetteBackground();
@@ -28,6 +30,7 @@ export class InspectView {
       enableDamping: true, dampingFactor: 0.15, enablePan: false, enabled: false,
       minDistance: 0.8, maxDistance: 4, minPolarAngle: 0, maxPolarAngle: Math.PI,
     });
+    this.controls.addEventListener('change', () => { this.changed = true; });
   }
 
   /** 複製物件進入檢視，並把它的中心對準畫面正中央；回傳複製出的物件 */
@@ -82,7 +85,9 @@ export class InspectView {
 
   /** 回傳鏡頭這一幀是否有移動（拖曳中或慣性滑動中） */
   update(): boolean {
-    return this.controls.update();
+    const moved = this.controls.update() || this.changed;
+    this.changed = false;
+    return moved;
   }
 
   setAspect(aspect: number) {
