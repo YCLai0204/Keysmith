@@ -2,7 +2,7 @@ import type { Color, FloorKind, LockDef, ObjectDef, Project, Rule, SceneDef, Wal
 
 /**
  * 模板「機關展示館」：16 個房間，每間放一種解謎工具，答案直接寫在牆上，方便測試和觀察每種機關。
- * 分成 3 個大關（房間編號 1-1～3-3）；3-1、3-2 示範進階規則與變數（打開 3 個暗格 → 寶箱打開；點亮 2 個燭台 → 櫃子打開）。
+ * 分成 3 個大關；第 3 關的「規則・計數」「規則・燭台」示範進階規則與變數（打開 3 個暗格 → 寶箱打開；點亮 2 個燭台 → 櫃子打開）。
  * 房間用畫面左右的箭頭繞一圈（不用先解開前一間）；通關信在大廳的「通關箱」裡，
  * 要用最後一間（大廳往左轉）暗格裡的鑰匙打開。
  */
@@ -41,7 +41,7 @@ const scenes: SceneDef[] = [
     answer('sc_hall', '2580'),
     {
       id: 'sc_hall_intro', kind: 'note', name: '說明紙條', position: [-2.2, 1.55, -2.996], props: { mount: 'wall' },
-      message: '這是機關展示館：每個房間一種機關，答案都寫在牆上。用畫面左右的箭頭（或鍵盤 ← →）換房間。3-1、3-2 示範進階規則（在編輯器左邊「⚙ 進階規則」可以看設定）。通關箱要用「3-3 暗格」房間裡找到的鑰匙打開。',
+      message: '這是機關展示館：每個房間一種機關，答案都寫在牆上。用畫面左右的箭頭（或鍵盤 ← →）換房間。「規則・計數」「規則・燭台」兩間示範進階規則（在編輯器左邊「⚙ 進階規則」可以看設定）。通關箱要用「暗格」房間裡找到的鑰匙打開（大廳往左轉）。',
     },
     lockedChest('sc_hall', { type: 'number', digits: 4, answer: '2580', wrongMessage: '密碼不對…' }, { position: [-0.9, 0, -1.3] }),
     {
@@ -49,7 +49,7 @@ const scenes: SceneDef[] = [
       requires: 'sc_item_hskey', openMessage: '通關箱打開了！',
     },
     { id: 'sc_hall_letter', kind: 'letter', name: '通關信', parent: 'sc_hall_final', position: [0, 0.36, 0], ending: true, message: '恭喜！你把機關展示館逛完了。' },
-    wallText('sc_hall_hint', '通關箱：用 3-3 暗格裡的鑰匙', 1.4, 1.3, 0.18),
+    wallText('sc_hall_hint', '通關箱：用「暗格」房間的鑰匙', 1.4, 1.3, 0.18),
   ]),
   room('sc_date', '日期鎖', { wall: [150, 165, 185] }, [
     title('sc_date', '日期鎖'),
@@ -178,7 +178,7 @@ const scenes: SceneDef[] = [
   ]),
 ];
 
-// 分成 3 個大關（房間編號 1-1、1-2…，只是整理用）
+// 分成 3 個大關（只是整理用）
 const CHAPTERS: { id: string; name: string; rooms: string[] }[] = [
   { id: 'sc_ch1', name: '密碼鎖', rooms: ['sc_hall', 'sc_date', 'sc_letters', 'sc_text', 'sc_colors', 'sc_symbols', 'sc_dirs', 'sc_pattern', 'sc_dial'] },
   { id: 'sc_ch2', name: '道具與機關', rooms: ['sc_buttons', 'sc_key', 'sc_flash', 'sc_dark'] },
@@ -191,7 +191,7 @@ scenes.forEach((s, i) => {
   s.exits = { right: scenes[(i + 1) % scenes.length].id, left: scenes[(i - 1 + scenes.length) % scenes.length].id };
 });
 
-/** 3-1、3-2 的進階規則：每個暗格 / 燭台讓變數 +1，數到了就把寶箱 / 櫃子打開 */
+/** 「規則・計數」「規則・燭台」的進階規則：每個暗格 / 燭台讓變數 +1，數到了就把寶箱 / 櫃子打開 */
 const plusOne = (id: string, target: string, state: string, name: string): Rule =>
   ({ id, when: { event: 'object.state', target, state }, then: [{ action: 'variable.add', name, value: 1 }] });
 const rules: Rule[] = [

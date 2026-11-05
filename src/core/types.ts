@@ -139,7 +139,7 @@ export interface SceneDef {
   exits?: { left?: string; right?: string };
   /** 房間的背景聲，沒有就是安靜 */
   ambience?: Ambience;
-  /** 放在哪個大關（資料夾）裡，房間會編號成 1-1、1-2…；沒有就是不分大關 */
+  /** 放在哪個大關（資料夾）裡；沒有就是不分大關 */
   chapter?: string;
 }
 

@@ -359,7 +359,7 @@ export class Editor implements EditorContext {
     }, { rebuildInspector: true });
   }
 
-  /** 新增大關（資料夾）；第一次新增時，現有的房間全部放進去，編號成 1-1、1-2… */
+  /** 新增大關（資料夾）；第一次新增時，現有的房間全部放進去 */
   private addChapter() {
     const p = this.project;
     const chapter = { id: newId('chapter'), name: '' };
@@ -613,7 +613,7 @@ export class Editor implements EditorContext {
       h('section', { className: 'ed-section' }, h('h4', {}, '房間'), this.sceneList,
         h('div', { className: 'ed-row ed-room-actions' },
           h('button', { className: 'ghost small', textContent: '＋ 新增房間', onclick: () => this.addScene() }),
-          h('button', { className: 'ghost small', textContent: '📁 新增大關', title: '用資料夾把房間分成第 1 關、第 2 關…，房間會編號成 1-1、1-2、2-1', onclick: () => this.addChapter() }),
+          h('button', { className: 'ghost small', textContent: '📁 新增大關', title: '用資料夾把房間分成第 1 關、第 2 關…', onclick: () => this.addChapter() }),
           h('button', { className: 'ghost small', textContent: '🗺 房間地圖', title: '看所有房間怎麼連在一起', onclick: () => this.openRoomMap() }),
           h('button', { className: 'ghost small', textContent: '🧩 謎題流程', title: '用圖看什麼東西打開什麼、密碼的線索在哪裡', onclick: () => this.openFlowMap() }),
           h('button', { className: 'ghost small', textContent: '⚙ 進階規則', title: '用「當…如果…就…」設定特別的條件，例如兩個燭台都點亮才開門', onclick: () => this.openRules() }))),

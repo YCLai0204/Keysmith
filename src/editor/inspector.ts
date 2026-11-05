@@ -1,4 +1,4 @@
-import { chapterLabel, moveSceneToChapter, sceneLabel, sceneNumber, shiftScene } from '../core/chapters';
+import { chapterLabel, moveSceneToChapter, sceneLabel, shiftScene } from '../core/chapters';
 import { ANY_LIGHTER } from '../core/compile';
 import { newId } from '../core/ids';
 import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, extendPattern, formatAnswer, normalizeAnswer } from '../core/locks';
@@ -119,10 +119,9 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
   const wainscot = scene.room.wainscot;
   const title = h('strong', {}, scene.name);
   const chapters = project.chapters ?? [];
-  const number = sceneNumber(project, scene);
 
   return h('div', {},
-    h('div', { className: 'ed-inspector-head' }, h('span', { className: 'ed-kind' }, '🏠'), h('div', {}, h('small', {}, number ? `房間 ${number}` : '房間'), title)),
+    h('div', { className: 'ed-inspector-head' }, h('span', { className: 'ed-kind' }, '🏠'), h('div', {}, h('small', {}, '房間'), title)),
     section('基本',
       field('房間名稱', text(scene.name, v => {
         title.textContent = v;
@@ -139,11 +138,11 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
       }), '玩家在這個房間時一直播放的聲音；選了會先試聽 3 秒'),
       chapters.length > 0 && field('所屬大關', choose<string>([['', '（不分大關）'], ...chapters.map(c => [c.id, chapterLabel(project, c)] as [string, string])],
         scene.chapter ?? '', v => ctx.edit(() => moveSceneToChapter(project, scene.id, v || undefined), { rebuildInspector: true })),
-      '房間會依大關編號成 1-1、1-2、2-1…；只是整理用，不影響遊戲怎麼走'),
+      '大關只是用資料夾整理房間，不影響遊戲怎麼走'),
       chapters.length > 0 && field('順序', h('div', { className: 'ed-row' },
         h('button', { className: 'ghost small', textContent: '↑ 往前', onclick: () => ctx.edit(() => shiftScene(project, scene.id, -1), { rebuildInspector: true }) }),
         h('button', { className: 'ghost small', textContent: '↓ 往後', onclick: () => ctx.edit(() => shiftScene(project, scene.id, 1), { rebuildInspector: true }) })),
-      '在同一個大關裡調整前後，編號會跟著變'),
+      '在同一個大關裡調整前後（也可以直接在左邊清單拖曳）'),
       isStart
         ? h('p', { className: 'ed-badge' }, '★ 遊戲從這個房間開始')
         : h('button', { className: 'ghost small', textContent: '★ 設為起始房間',

@@ -1,22 +1,13 @@
 import type { ChapterDef, Project, SceneDef } from './types';
 
 /**
- * 大關（資料夾）：把房間分組，房間自動編號成「1-1、1-2、2-1…」。
- * 只是整理用，不影響遊戲怎麼走（房間還是靠門和左右轉向相通）。
+ * 大關（資料夾）：把房間分組，只是整理用，不影響遊戲怎麼走（房間還是靠門和左右轉向相通）。
+ * 房間不加「1-1、1-2」這種編號，只顯示名稱。
  */
 
-/** 房間的編號，例如第 1 關第 2 間 = 「1-2」；沒有放進大關的房間沒有編號 */
-export function sceneNumber(p: Project, s: SceneDef): string {
-  const ci = (p.chapters ?? []).findIndex(c => c.id === s.chapter);
-  if (ci < 0) return '';
-  return `${ci + 1}-${p.scenes.filter(x => x.chapter === s.chapter).indexOf(s) + 1}`;
-}
-
-/** 給人看的房間名稱：有編號就加在前面，例如「1-2 書房」 */
-export function sceneLabel(p: Project, s: SceneDef): string {
-  const n = sceneNumber(p, s);
-  const name = s.name || '（未命名）';
-  return n ? `${n} ${name}` : name;
+/** 給人看的房間名稱（沒取名字時顯示「未命名」） */
+export function sceneLabel(_p: Project, s: SceneDef): string {
+  return s.name || '（未命名）';
 }
 
 /** 大關的標題，例如「第 1 關・密碼鎖」 */
@@ -57,7 +48,7 @@ export function moveSceneNextTo(p: Project, sceneId: string, targetId: string, a
   p.scenes.splice(p.scenes.indexOf(target) + (after ? 1 : 0), 0, scene);
 }
 
-/** 在同一個大關裡往前（-1）或往後（+1）移一格，編號跟著變 */
+/** 在同一個大關裡往前（-1）或往後（+1）移一格 */
 export function shiftScene(p: Project, sceneId: string, dir: -1 | 1) {
   const scene = p.scenes.find(s => s.id === sceneId);
   if (!scene) return;
