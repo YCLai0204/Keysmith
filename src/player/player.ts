@@ -10,11 +10,12 @@ import { attachTarget, buildObject, findObjectId, isDecor, isVisible, syncObject
 import { applyMetalEnvironment, createMetalEnvironment, setMetalReflection } from '../scene/environment';
 import { onImageLoaded } from '../scene/imageTexture';
 import { DARK, applyTime } from '../scene/lighting';
+import { Effects } from '../scene/effects';
 import { buildRoom, type Room } from '../scene/room';
 import { RoomView } from '../scene/roomView';
 import { InventoryBar } from '../ui/inventoryBar';
 import { LockDialog } from '../ui/lockDialog';
-import { fadeTransition, showEnding, showRotateHint, toast } from '../ui/overlays';
+import { fadeTransition, showEnding, showRotateHint, tapRing, toast } from '../ui/overlays';
 import { $ } from '../ui/dom';
 import { Panel } from '../ui/panel';
 import { resumeAudio, setAmbience, sound } from '../ui/sound';
@@ -60,6 +61,10 @@ export class Player {
   private readonly hasFlashlight: boolean;
   /** 正在播放按下動畫的按鈕 */
   private readonly pressing = new Set<THREE.Object3D>();
+  /** 光點、火花、晃動等小特效 */
+  private readonly fx = new Effects();
+  /** 背包裡已經顯示的道具（新拿到的會從點的地方飛進背包） */
+  private shownItems: string[] = [];
 
   private baseExposure = 1;
   private brightness = DEFAULT_BRIGHTNESS;
@@ -255,6 +260,9 @@ export class Player {
       if (animateButtonPress(n)) this.needsRender = true;
       if (n.userData.pressedAt === undefined) this.pressing.delete(n);
     }
+    const fx = this.fx.update(time);
+    if (fx.render) this.needsRender = true;
+    if (fx.moved) roomMoved = true;
     if (roomMoved) this.needsShadow = true;
 
     if (this.inspected) {
@@ -324,6 +332,7 @@ export class Player {
     if (def?.lock?.type === 'sequence' && !this.engine.isSolved(id)) {
       toast('鎖住了。好像要照某個順序按下按鈕才會打開…');
       sound.locked();
+      this.shakeObject(id);
       return;
     }
     if (def?.lock && !this.engine.isSolved(id)) {
@@ -345,6 +354,8 @@ export class Player {
   private renderInventory() {
     const items = this.engine.inventory.map(id => this.engine.item(id)).filter((i): i is ItemDef => !!i);
     this.inventory.render(items, this.selectedItem);
+    items.forEach((item, i) => { if (!this.shownItems.includes(item.id)) this.inventory.flyIn(i, this.pointer); });
+    this.shownItems = items.map(i => i.id);
   }
 
   // ---------- 操作 ----------
@@ -380,7 +391,7 @@ export class Player {
       const touch = e.pointerType !== 'mouse';
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > TAP_TOLERANCE[touch ? 'touch' : 'mouse']) return;
       const id = this.pickAt(e.clientX, e.clientY, touch);
-      if (id) this.onObjectClicked(id);
+      if (id) { tapRing(e.clientX, e.clientY); this.onObjectClicked(id); }
       else if (this.selectedItem && !this.flashlightOn) this.selectItem(null);
     });
 
@@ -441,7 +452,7 @@ export class Player {
     } else if (this.selectedItem) {
       const item = this.selectedItem;
       this.selectItem(null);
-      if (!this.engine.trigger({ event: 'item.used', item, target: id })) toast('好像沒有作用…');
+      if (!this.engine.trigger({ event: 'item.used', item, target: id })) { toast('好像沒有作用…'); this.shakeObject(id); }
       return;
     }
 
@@ -464,10 +475,12 @@ export class Player {
       const item = def.requires ? this.engine.item(def.requires) : undefined;
       toast(item ? `鎖住了，需要「${item.name}」。` : '鎖住了。');
       sound.locked();
+      this.shakeObject(id);
     } else if (this.engine.stateOf(id) === 'locked') {
       // 由進階規則打開的東西：還沒達成條件
       toast('鎖住了。好像要先完成什麼才會打開…');
       sound.locked();
+      this.shakeObject(id);
     }
   }
 
@@ -475,7 +488,7 @@ export class Player {
     switch (e.type) {
       case 'message': toast(e.text); break;
       case 'inventory': this.renderInventory(); break;
-      case 'state': this.refreshInspectPanel(); this.stateSound(e.target, e.state); break;
+      case 'state': this.refreshInspectPanel(); this.stateSound(e.target, e.state); this.stateEffect(e.target, e.state); break;
       case 'scene':
         this.exitInspect();
         sound.steps();
@@ -503,6 +516,30 @@ export class Player {
     if (def.lock?.type === 'sequence') { sound.unlock(); sound.open(kind, 0.4); }
     else if (def.lock) sound.open(kind, 0.35);       // 密碼視窗已經播過解鎖聲，接在後面
     else { sound.tick(); sound.open(kind, 0.1); }      // 用鑰匙打開
+  }
+
+  /** 畫面上看得到的那個物件：3D 檢視中看檢視裡的複製品，不然看房間裡的 */
+  private nodeOf(id: string): THREE.Object3D | undefined {
+    if (this.inspected) {
+      let found: THREE.Object3D | undefined;
+      this.inspected.node.traverse(n => { if (!found && n.userData.objectId === id) found = n; });
+      return found;
+    }
+    return this.active.nodes.get(id);
+  }
+
+  private shakeObject(id: string) {
+    const node = this.nodeOf(id);
+    if (node) this.fx.shake(node);
+  }
+
+  /** 打開、點火、撿東西時的光點 */
+  private stateEffect(id: string, state: string) {
+    const def = this.engine.object(id);
+    const node = this.nodeOf(id);
+    if (!def || !node || !node.visible) return;
+    if (state === 'taken') this.fx.burst(node, 'pickup');
+    else if (state === 'open') this.fx.burst(node, def.kind === 'candle' ? 'spark' : 'sparkle');
   }
 
   private refreshHint() {

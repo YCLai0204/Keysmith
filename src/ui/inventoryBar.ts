@@ -57,4 +57,30 @@ export class InventoryBar {
     }
     this.el.replaceChildren(...slots);
   }
+
+  /** 新拿到的道具：圖示從 from（點的地方）劃一道弧線飛進第 index 格，格子亮一下 */
+  flyIn(index: number, from: { x: number; y: number }) {
+    const slot = this.el.children[index] as HTMLElement | undefined;
+    if (!slot) return;
+    const r = slot.getBoundingClientRect();
+    const ghost = document.createElement('div');
+    ghost.className = 'inv-fly';
+    ghost.innerHTML = slot.innerHTML;
+    Object.assign(ghost.style, { left: `${from.x - r.width / 2}px`, top: `${from.y - r.height / 2}px`, width: `${r.width}px`, height: `${r.height}px`, padding: getComputedStyle(slot).padding });
+    document.body.append(ghost);
+    slot.classList.add('incoming');
+    const dx = r.left - (from.x - r.width / 2), dy = r.top - (from.y - r.height / 2);
+    const land = () => {
+      ghost.remove();
+      slot.classList.remove('incoming');
+      slot.classList.add('got');
+    };
+    const anim = ghost.animate([
+      { transform: 'translate(0, 0) scale(1.4)', opacity: 0 },
+      { transform: `translate(${dx * 0.35}px, ${dy * 0.35 - 90}px) scale(1.25)`, opacity: 1, offset: 0.35 },
+      { transform: `translate(${dx}px, ${dy}px) scale(1)`, opacity: 1 },
+    ], { duration: 650, easing: 'ease-in-out' });
+    anim.onfinish = land;
+    anim.oncancel = land;
+  }
 }

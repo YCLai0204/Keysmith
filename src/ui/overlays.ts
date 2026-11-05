@@ -11,6 +11,16 @@ export function toast(text: string) {
   toastTimer = window.setTimeout(() => el.classList.remove('show'), 2800);
 }
 
+/** 點到可以互動的東西時，在點的地方擴散一圈光環 */
+export function tapRing(x: number, y: number) {
+  const el = document.createElement('div');
+  el.className = 'tap-ring';
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  el.addEventListener('animationend', () => el.remove());
+  document.body.append(el);
+}
+
 /** 淡出 → 切換場景 → 淡入 */
 export async function fadeTransition(swap: () => void) {
   const el = $('fade');
