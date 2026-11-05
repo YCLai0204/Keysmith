@@ -12,7 +12,7 @@ import { disposeTree } from '../scene/dispose';
 import { applyMetalEnvironment, createMetalEnvironment } from '../scene/environment';
 import { onImageLoaded } from '../scene/imageTexture';
 import { applyTime } from '../scene/lighting';
-import { buildRoom, type Room } from '../scene/room';
+import { buildRoom, type Room, type RoomColorPart } from '../scene/room';
 import { RoomView } from '../scene/roomView';
 import type { Placement } from './catalog';
 import { DOOR_Z, FOOTPRINT, clampPosition, isOnWall, overlapping } from './layout';
@@ -174,6 +174,13 @@ export class Stage {
     this.placing = on;
     if (on && this.focusId) this.focusView.freeze();     // 還在慣性滑動的話先停住，才點得準
     this.renderer.domElement.style.cursor = on ? 'crosshair' : 'default';
+  }
+
+  /** 選色時的即時預覽（不重建房間，選好後 show 會照新顏色重建） */
+  previewRoomColor(part: RoomColorPart, from: [number, number, number], to: [number, number, number]) {
+    if (!this.room) return;
+    this.room.previewColor(part, from, to);
+    this.needsRender = true;
   }
 
   private rebuildRoom(scene: SceneDef, roomKey: string) {

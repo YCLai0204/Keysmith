@@ -22,7 +22,15 @@ export interface Room {
   skyTexture: THREE.CanvasTexture;
   /** 依窗戶位置重新挖後牆的洞（只重建形狀，不重新產生貼圖） */
   setWindows(centers: { x: number; y: number }[]): void;
+  /**
+   * 選色時的即時預覽：不重新產生貼圖，直接把現有的材質染成新顏色（from = 現在的顏色、to = 新顏色）。
+   * 只是近似，選好之後編輯器會照新顏色重建房間。
+   */
+  previewColor(part: RoomColorPart, from: Rgb, to: Rgb): void;
 }
+
+export type RoomColorPart = 'wall' | 'floor' | 'wainscot';
+type Rgb = [number, number, number];
 
 export const ROOM_W = 8, ROOM_H = 3, ROOM_D = 6;   // 房間寬、高、深（公尺）
 export const BACK_Z = -ROOM_D / 2;
@@ -30,7 +38,7 @@ const W = ROOM_W, H = ROOM_H, D = ROOM_D;
 
 /** 建立房間結構（門、窗、家具等可移動的東西另外由 objects/ 依專案資料放入） */
 export function buildRoom(scene: THREE.Scene, style: RoomStyle = {}): Room {
-  const wall = buildShell(scene, style);
+  const { wall, floor, wainscot } = buildShell(scene, style);
   // 有上傳後牆圖片就整面鋪上去（窗戶的洞照樣挖）
   const backMaterial = style.backImage
     ? new THREE.MeshStandardMaterial({ map: loadImageTexture(style.backImage), roughness: 0.9 })
@@ -52,7 +60,17 @@ export function buildRoom(scene: THREE.Scene, style: RoomStyle = {}): Room {
     scene.add(backWall);
   };
   setWindows([]);
-  return { root: scene, sun, hemi, ...ceil, ...sky, setWindows };
+  const parts: Record<RoomColorPart, THREE.MeshStandardMaterial | null> = { wall, floor, wainscot };
+  const from = new THREE.Color(), to = new THREE.Color();
+  const previewColor = (part: RoomColorPart, a: Rgb, b: Rgb) => {
+    const mat = parts[part];
+    if (!mat) return;
+    // 貼圖是用 a 這個顏色畫的：乘上 b / a（換算成實際亮度再相除）就大約等於用 b 畫
+    from.setRGB(...a.map(v => Math.max(v, 8) / 255) as Rgb, THREE.SRGBColorSpace);
+    to.setRGB(...b.map(v => v / 255) as Rgb, THREE.SRGBColorSpace);
+    mat.color.setRGB(to.r / from.r, to.g / from.g, to.b / from.b);
+  };
+  return { root: scene, sun, hemi, ...ceil, ...sky, setWindows, previewColor };
 }
 
 /** 後牆：一整面牆挖掉每個窗戶的開口；貼圖座標換算成 0~1，和其他牆的紋理大小一致 */
@@ -71,23 +89,25 @@ function backWallGeometry(centers: { x: number; y: number }[]): THREE.BufferGeom
   return geo;
 }
 
-/** 地板、天花板、左右牆、護牆板、踢腳板；回傳牆面材質給後牆使用 */
+/** 地板、天花板、左右牆、護牆板、踢腳板；回傳牆面材質（後牆也用）和地板、護牆板的材質（選色預覽用） */
 function buildShell(scene: THREE.Scene, style: RoomStyle) {
   const { wainscot = [92, 58, 34] } = style;
   const wall = wallMaterial(style);
-  addPlane(scene, floorFor(style), W, D, new THREE.Vector3(0, 0, 0), 0, -Math.PI / 2);
+  const floor = floorFor(style);
+  let panel: THREE.MeshStandardMaterial | null = null;
+  addPlane(scene, floor, W, D, new THREE.Vector3(0, 0, 0), 0, -Math.PI / 2);
   const ceiling = style.wallKind === 'metal' ? metalWallMaterial([120, 128, 138]) : style.wallKind === 'stone' ? stoneWallMaterial([110, 102, 92]) : plasterMaterial([200, 196, 188]);
   addPlane(scene, ceiling, W, D, new THREE.Vector3(0, H, 0), 0, Math.PI / 2);
   addPlane(scene, wall, D, H, new THREE.Vector3(-W / 2, H / 2, 0), Math.PI / 2);
   addPlane(scene, wall, D, H, new THREE.Vector3(W / 2, H / 2, 0), -Math.PI / 2);
 
   if (wainscot) {
-    addBox(scene, panelWoodMaterial(5, wainscot, 10, true), W, 0.9, 0.04, 0, 0.45, BACK_Z + 0.02, false);
+    addBox(scene, panel = panelWoodMaterial(5, wainscot, 10, true), W, 0.9, 0.04, 0, 0.45, BACK_Z + 0.02, false);
     addBox(scene, paintedWhite, W, 0.05, 0.06, 0, 0.92, BACK_Z + 0.03, false);
   }
   addBox(scene, paintedWhite, 0.03, 0.12, D, -W / 2 + 0.015, 0.06, 0, false);
   addBox(scene, paintedWhite, 0.03, 0.12, D, W / 2 - 0.015, 0.06, 0, false);
-  return wall;
+  return { wall, floor, wainscot: panel };
 }
 
 /** 依房間設定挑地板材質 */

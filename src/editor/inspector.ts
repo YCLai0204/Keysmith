@@ -31,6 +31,8 @@ export interface EditorContext {
   readonly project: Project;
   readonly scene: SceneDef;
   edit(fn: () => void, opts?: EditOptions): void;
+  /** 房間選色時的即時預覽（還沒真的改資料） */
+  previewRoomColor(part: 'wall' | 'floor' | 'wainscot', from: [number, number, number], to: [number, number, number]): void;
   select(id: string | null): void;
   deleteObject(id: string): void;
   duplicateObject(id: string): void;
@@ -103,9 +105,14 @@ function swatches<T>(presets: { name: string; color: T }[], current: T, paint: (
   }));
 }
 
-function colorPicker(value: Color, onChange: (c: Color) => void) {
+/**
+ * 自訂顏色。重建房間要產生新的貼圖（大約 0.3 秒），拖曳選色時不能每動一下就重建：
+ * 拖曳中呼叫 onPreview（把現有的材質染色，馬上看得到），選好（change）才 onChange 真的套用。
+ */
+function colorPicker(value: Color, onChange: (c: Color) => void, onPreview?: (from: Color, to: Color) => void) {
   const el = h('input', { type: 'color', value: toHex(value), title: '自訂顏色' });
-  el.onchange = () => onChange(fromHex(el.value));   // 選完才套用，避免拖曳選色時不停重建房間
+  if (onPreview) el.oninput = () => onPreview(value, fromHex(el.value));
+  el.onchange = () => onChange(fromHex(el.value));
   return el;
 }
 
@@ -167,14 +174,16 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
       field('材質', choose<FloorKind>((Object.keys(FLOOR_LABEL) as FloorKind[]).map(k => [k, FLOOR_LABEL[k]] as [FloorKind, string]), scene.room.floor ?? 'wood',
         v => ctx.edit(() => { scene.room.floor = v; }, { rebuildInspector: true }))),
       ['tile', 'checker', 'carpet', 'stone'].includes(scene.room.floor ?? '') && field('顏色',
-        colorPicker(scene.room.floorColor ?? [200, 196, 188], c => ctx.edit(() => { scene.room.floorColor = c; }, { rebuildInspector: true }))),
+        colorPicker(scene.room.floorColor ?? [200, 196, 188], c => ctx.edit(() => { scene.room.floorColor = c; }, { rebuildInspector: true }),
+          (from, to) => ctx.previewRoomColor('floor', from, to))),
     ),
     section('牆面',
       field('材質', seg<WallKind>((Object.keys(WALL_LABEL) as WallKind[]).map(k => [k, WALL_LABEL[k]] as [WallKind, string]), scene.room.wallKind ?? 'plaster',
         v => ctx.edit(() => { scene.room.wallKind = v; }, { rebuildInspector: true }))),
       swatches(WALL_PRESETS, scene.room.wall ?? null, c => c ?? DEFAULT_WALL,
         c => ctx.edit(() => { if (c) scene.room.wall = c; else delete scene.room.wall; }, { rebuildInspector: true })),
-      field('自訂顏色', colorPicker(scene.room.wall ?? DEFAULT_WALL, c => ctx.edit(() => { scene.room.wall = c; }, { rebuildInspector: true }))),
+      field('自訂顏色', colorPicker(scene.room.wall ?? DEFAULT_WALL, c => ctx.edit(() => { scene.room.wall = c; }, { rebuildInspector: true }),
+        (from, to) => ctx.previewRoomColor('wall', from, to))),
     ),
     section('後牆圖片',
       h('div', { className: 'ed-row' },
@@ -191,7 +200,8 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
     section('護牆板（牆面下半部的木板）',
       swatches(WAINSCOT_PRESETS, wainscot, c => (c === undefined ? DEFAULT_WAINSCOT : c),
         c => ctx.edit(() => { if (c === undefined) delete scene.room.wainscot; else scene.room.wainscot = c; }, { rebuildInspector: true })),
-      wainscot !== null && field('自訂顏色', colorPicker(wainscot ?? DEFAULT_WAINSCOT, c => ctx.edit(() => { scene.room.wainscot = c; }, { rebuildInspector: true }))),
+      wainscot !== null && field('自訂顏色', colorPicker(wainscot ?? DEFAULT_WAINSCOT, c => ctx.edit(() => { scene.room.wainscot = c; }, { rebuildInspector: true }),
+        (from, to) => ctx.previewRoomColor('wainscot', from, to))),
     ),
     project.scenes.length > 1 && h('button', { className: 'danger', textContent: '刪除這個房間', onclick: () => ctx.deleteScene(scene.id) }),
   );

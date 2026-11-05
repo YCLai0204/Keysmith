@@ -167,6 +167,10 @@ export class Editor implements EditorContext {
 
   // ---------- 選取與操作 ----------
 
+  previewRoomColor(part: 'wall' | 'floor' | 'wainscot', from: [number, number, number], to: [number, number, number]) {
+    this.stage.previewRoomColor(part, from, to);
+  }
+
   select(id: string | null) {
     if (id === this.selected) return;
     // 特寫中選了別的物件（例如從左側清單）就回到房間

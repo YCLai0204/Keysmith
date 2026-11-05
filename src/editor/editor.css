@@ -229,9 +229,12 @@ body.mode-edit #playUI { display: none; }
 .ed-chapter > summary { gap: 4px; padding: 5px 6px 5px 10px; }
 .ed-chapter > summary .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ed-chapter .ghost.small.ed-chapter-tool { flex: none; padding: 1px 6px; border-radius: 6px; font-size: 12px; line-height: 1.5; }
-/* 小按鈕平常藏起來，滑鼠移到大關標題上才出現，名稱才放得下 */
+/* 小按鈕平常藏起來，滑鼠移到大關標題上才出現，名稱才放得下；
+   用鍵盤（Tab）選到時也出現。用滑鼠點過的標題會留著焦點，所以不能用 :focus-within，不然收合後按鈕一直在 */
 .ed-chapter .ed-chapter-tool { display: none; }
-.ed-chapter > summary:hover .ed-chapter-tool, .ed-chapter > summary:focus-within .ed-chapter-tool { display: inline-block; }
+.ed-chapter > summary:hover .ed-chapter-tool,
+.ed-chapter > summary:focus-visible .ed-chapter-tool,
+.ed-chapter > summary:has(.ed-chapter-tool:focus-visible) .ed-chapter-tool { display: inline-block; }
 .ed-chapter-rooms { display: flex; flex-direction: column; gap: 2px; padding: 0 4px 6px; }
 .ed-chapter-rooms > .help { padding: 2px 8px; }
 .ed-chapter.drop-ok, .ed-chapter-loose.drop-ok { outline: 2px solid var(--success); outline-offset: -2px; }
