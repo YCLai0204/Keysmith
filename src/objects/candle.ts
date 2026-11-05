@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { ObjectDef } from '../core/types';
-import { brass } from '../procedural/materials';
+import { skinMaterial } from './skins';
 
 /**
- * 站在地上的黃銅燭台，1 支或 3 支蠟燭（props.arms）；props.lit = '0' 時沒點火，只是擺飾。
+ * 站在地上的燭台（預設黃銅，依外觀風格 props.skin 換成銀、金、鑄鐵），1 支或 3 支蠟燭（props.arms）；props.lit = '0' 時沒點火，只是擺飾。
  * 有 requires（要用打火機點）的燭台一開始沒點火，點著（狀態 open）時由 setCandleLit 把火打開。
  * 火焰是自己發光的形狀 + 一圈光暈，另外有一盞暖色的燈照亮周圍（標記 userData.candle，
  * 由 scene/lighting.ts 的 applyTime 決定哪些燭台的燈要開，太多盞燈內顯會變慢）。
@@ -55,7 +55,7 @@ function glow(): THREE.Texture {
 }
 
 /** 一支蠟燭（含燭盤、燭芯，有 fire 的話火焰、光暈放進去），底部在 (x, y) */
-function addCandle(g: THREE.Group, fire: THREE.Group | null, x: number, y: number, tilt: number) {
+function addCandle(g: THREE.Group, brass: THREE.Material, fire: THREE.Group | null, x: number, y: number, tilt: number) {
   const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.03, 0.016, 24), brass);
   pan.position.set(x, y + 0.008, 0);
   const body = new THREE.Mesh(new THREE.CylinderGeometry(CANDLE_R, CANDLE_R * 1.05, CANDLE_LEN, 20), fire ? wax : waxOff);
@@ -87,6 +87,7 @@ export function buildCandle(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
   const three = def.props?.arms !== '1';
   const ignitable = def.requires != null;
+  const brass = skinMaterial(def, 0);
   // 要玩家點的燭台也先做好火焰（藏起來），點火時才不用重建模型
   const fire = ignitable || def.props?.lit !== '0' ? new THREE.Group() : null;
   if (fire) {
@@ -106,7 +107,7 @@ export function buildCandle(def: ObjectDef): THREE.Group {
   for (const m of [foot, dome, stem, knob]) m.castShadow = true;
   g.add(foot, dome, stem, knob);
 
-  let flameY = addCandle(g, fire, 0, STEM_TOP, 0.04);
+  let flameY = addCandle(g, brass, fire, 0, STEM_TOP, 0.04);
   if (three) {
     // 左右兩支手臂：橫桿 + 往上彎的短桿
     const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, ARM_X * 2, 12), brass);
@@ -118,7 +119,7 @@ export function buildCandle(def: ObjectDef): THREE.Group {
       const up = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.06, 12), brass);
       up.position.set(side * ARM_X, STEM_TOP - 0.07, 0);
       g.add(up);
-      flameY = Math.max(flameY, addCandle(g, fire, side * ARM_X, STEM_TOP - 0.04, tilt));
+      flameY = Math.max(flameY, addCandle(g, brass, fire, side * ARM_X, STEM_TOP - 0.04, tilt));
     }
   }
 

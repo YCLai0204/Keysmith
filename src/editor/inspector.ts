@@ -8,7 +8,7 @@ import { AMBIENCE_LABEL, previewAmbience } from '../ui/sound';
 import { BUTTON_COLORS } from '../objects/button';
 import { CLUE_COLORS, DEFAULT_CLUE_SIZE } from '../objects/clue';
 import { DEFAULT_HOTSPOT_SIZE, HOTSPOT_LOOKS } from '../objects/hotspot';
-import { SKINS, skinOf } from '../objects/skins';
+import { SKINS, setSkin, skinOf } from '../objects/skins';
 import { isContainer } from '../objects/containers';
 import {
   DEFAULT_WAINSCOT, DEFAULT_WALL, KIND_ICON, KIND_LABEL, buttonName, isSurfaceKind, type SurfaceKind, WAINSCOT_PRESETS, WALL_PRESETS, fromHex, toHex,
@@ -153,14 +153,15 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
     section('主題',
       h('div', { className: 'ed-themes' }, ...THEMES.map(t => h('button', {
         className: `ed-theme${matchTheme(scene.room) === t.id ? ' on' : ''}`,
-        title: `套用「${t.name}」（地板、牆面、時間；物件不會變）`,
+        title: `套用「${t.name}」（地板、牆面、時間，還有門窗、家具的外觀）`,
         onclick: () => ctx.edit(() => {
           const backImage = scene.room.backImage;     // 上傳的後牆圖片不因為換主題而不見
           scene.room = { ...JSON.parse(JSON.stringify(t.room)), ...(backImage ? { backImage } : {}) };
           scene.time = t.time;
+          for (const o of scene.objects) setSkin(o, t.skins[o.kind]);
         }, { rebuildInspector: true }),
       }, h('span', {}, t.icon), h('small', {}, t.name)))),
-      h('small', { className: 'help' }, '一鍵換房間的風格，之後還可以在下面個別調整'),
+      h('small', { className: 'help' }, '一鍵換房間的風格（門窗、家具也會換成搭配的外觀），之後還可以個別調整'),
     ),
     section('地板',
       field('材質', choose<FloorKind>((Object.keys(FLOOR_LABEL) as FloorKind[]).map(k => [k, FLOOR_LABEL[k]] as [FloorKind, string]), scene.room.floor ?? 'wood',
@@ -335,11 +336,7 @@ function skinSection(ctx: EditorContext, o: ObjectDef) {
       dot.style.background = s.swatch;
       return h('button', {
         className: `swatch${s.id === current ? ' on' : ''}`, title: s.name,
-        onclick: () => ctx.edit(() => {
-          const p = { ...o.props };
-          if (s === SKINS[o.kind]![0]) delete p.skin; else p.skin = s.id;
-          o.props = Object.keys(p).length ? p : undefined;
-        }, { rebuildInspector: true }),
+        onclick: () => ctx.edit(() => setSkin(o, s.id), { rebuildInspector: true }),
       }, dot, h('span', {}, s.name));
     })));
 }

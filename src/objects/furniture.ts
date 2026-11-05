@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { ObjectDef } from '../core/types';
-import { brass, chestWoodMaterial } from '../procedural/materials';
+import { brass } from '../procedural/materials';
 import { rng } from '../procedural/random';
 import { addBox } from '../scene/helpers';
 import { loadImageTexture } from '../scene/imageTexture';
 import { CABINET, SAFE } from './containers';
-import { boxMaterials, safeMaterial } from './skins';
+import { boxMaterials, safeMaterial, skinMaterial } from './skins';
 
 /** 保險箱和櫃子的門（鉸鏈在左邊）；貼在門上的線索會跟著門動 */
 export const SAFE_DOOR = 'safeDoor';
@@ -72,11 +72,11 @@ export function animateHingedDoor(node: THREE.Object3D, open: boolean): boolean 
   return true;
 }
 
-/** 書櫃：五層，每層排滿不同顏色、高度的書 */
-export function buildBookshelf(): THREE.Group {
+/** 書櫃：五層，每層排滿不同顏色、高度的書；櫃子顏色依外觀風格（props.skin） */
+export function buildBookshelf(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
   const W = 1.0, H = 1.9, D = 0.32, T = 0.03;
-  const wood = chestWoodMaterial(81, { base: [96, 60, 34] });
+  const wood = skinMaterial(def, 81);
   hollowBox(g, wood, wood, W, H, D, T);
   const shelves = 5, gap = (H - T) / shelves;
   const colors = [0x7a2a24, 0x2d4a6b, 0x3f5e3a, 0x8a6a2a, 0x5b3a5e, 0x2b2b2b, 0xa58a5a, 0x6b4226];
@@ -96,11 +96,11 @@ export function buildBookshelf(): THREE.Group {
   return g;
 }
 
-/** 畫框：金色畫框 + 程式畫的風景（之後可以換成上傳的圖片 props.image）；掛在牆上，面朝 +z */
+/** 畫框：畫框（預設金色，依外觀風格換）+ 程式畫的風景或上傳的圖片 props.image；掛在牆上，面朝 +z */
 export function buildPainting(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
   const W = 0.9, H = 0.7, F = 0.05;
-  const gold = new THREE.MeshStandardMaterial({ color: 0xb8913f, metalness: 0.8, roughness: 0.35 });
+  const gold = skinMaterial(def, 121);
   addBox(g, gold, W + F * 2, F, 0.04, 0, H / 2 + F / 2, 0.02);
   addBox(g, gold, W + F * 2, F, 0.04, 0, -H / 2 - F / 2, 0.02);
   addBox(g, gold, F, H, 0.04, -W / 2 - F / 2, 0, 0.02);
@@ -144,7 +144,7 @@ export function buildClock(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
   const R = 0.2;
   const [hh, mm] = (def.props?.time ?? '10:10').split(':').map(Number);
-  const wood = chestWoodMaterial(61, { base: [80, 50, 28] });
+  const wood = skinMaterial(def, 61);
   const rim = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.025, R + 0.025, 0.05, 48), wood);
   rim.rotation.x = Math.PI / 2;
   rim.position.z = 0.025;
@@ -197,10 +197,10 @@ function clockFace(): THREE.CanvasTexture {
   return clockTexture;
 }
 
-/** 盆栽：陶盆 + 幾片長葉 */
-export function buildPlant(): THREE.Group {
+/** 盆栽：花盆（預設陶土，依外觀風格換）+ 幾片長葉 */
+export function buildPlant(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
-  const pot = new THREE.MeshStandardMaterial({ color: 0xa4573a, roughness: 0.85 });
+  const pot = skinMaterial(def, 131);
   const soil = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 1 });
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x3e6b35, roughness: 0.7, side: THREE.DoubleSide });
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.3, 32), pot);
@@ -224,11 +224,11 @@ export function buildPlant(): THREE.Group {
 }
 
 
-/** 樓梯：靠著後牆往上走的木樓梯，頂端是暗色的通道；點了會走到另一個房間（和門一樣用 goto） */
-export function buildStairs(): THREE.Group {
+/** 樓梯：靠著後牆往上走的樓梯（顏色依外觀風格），頂端是暗色的通道；點了會走到另一個房間（和門一樣用 goto） */
+export function buildStairs(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
   const W = 1.0, steps = 8, rise = 0.25, run = 0.16;
-  const wood = chestWoodMaterial(101, { base: [120, 78, 44] });
+  const wood = skinMaterial(def, 101);
   const dark = new THREE.MeshBasicMaterial({ color: 0x0b0b0d });
   // 從前面（+z）往後面（-z）一階一階升高，最上面一階貼著後牆
   const depth = steps * run;

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import type { ObjectDef, ObjectKind } from '../core/types';
-import { chestWoodMaterial, panelWoodMaterial } from '../procedural/materials';
+import { chestWoodMaterial, panelWoodMaterial, rugMaterial, type RugColors } from '../procedural/materials';
 
 /**
- * 物件的外觀風格（皮膚第一版）：木箱、櫃子、保險箱、門可以一鍵換顏色和材質，存在 props.skin。
- * 木頭類用同一套木紋貼圖換底色（漆過的木頭還看得到紋路），金屬類換顏色和反光。
+ * 物件的外觀風格：箱子、櫃子、門、家具、擺飾可以一鍵換顏色和材質，存在 props.skin。
+ * 木頭類用同一套木紋貼圖換底色（漆過的木頭還看得到紋路），其他的換顏色和反光（flat），地毯換花色（rug）。
  * 沒有設定 = 第一個（原本的樣子）。
  */
 
@@ -14,24 +14,37 @@ export interface SkinDef {
   name: string;
   /** 編輯器色塊的顏色 */
   swatch: string;
-  /** 木頭的底色；沒有就是金屬（用 metal） */
+  /** 木頭的底色 */
   wood?: Rgb;
-  metal?: { color: number; metalness: number; roughness: number };
+  /** 單色材質（漆、金屬、陶土…） */
+  flat?: { color: number; metalness: number; roughness: number };
+  /** 地毯的花色 */
+  rug?: RugColors;
 }
 
-const WOODS: SkinDef[] = [
-  { id: 'oak', name: '原木', swatch: '#7a4a28', wood: [122, 74, 40] },
+const hex = (c: Rgb) => `#${c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+const flat = (id: string, name: string, color: number, metalness: number, roughness: number): SkinDef =>
+  ({ id, name, swatch: `#${color.toString(16).padStart(6, '0')}`, flat: { color, metalness, roughness } });
+
+/** 木頭家具的外觀：第一個是這種家具原本的木色，其他大家共用 */
+const woods = (original: Rgb): SkinDef[] => [
+  { id: 'oak', name: '原木', swatch: hex(original), wood: original },
   { id: 'walnut', name: '深胡桃', swatch: '#46281a', wood: [70, 44, 26] },
   { id: 'light', name: '淺木', swatch: '#b08050', wood: [175, 128, 80] },
+  { id: 'white', name: '白漆', swatch: '#e1dcd2', wood: [225, 220, 210] },
   { id: 'red', name: '紅漆', swatch: '#922c22', wood: [150, 45, 35] },
   { id: 'blue', name: '藍漆', swatch: '#2d4b78', wood: [45, 75, 120] },
   { id: 'black', name: '黑漆', swatch: '#26201c', wood: [38, 32, 28] },
-  { id: 'steel', name: '金屬', swatch: '#8a8f96', metal: { color: 0x8a8f96, metalness: 0.8, roughness: 0.35 } },
+  flat('steel', '金屬', 0x8a8f96, 0.8, 0.35),
 ];
 
 export const SKINS: Partial<Record<ObjectKind, SkinDef[]>> = {
-  chest: WOODS,
-  cabinet: WOODS,
+  chest: woods([122, 74, 40]),
+  cabinet: woods([122, 74, 40]),
+  table: woods([122, 74, 40]),
+  bookshelf: woods([96, 60, 34]),
+  stairs: woods([120, 78, 44]),
+  clock: woods([80, 50, 28]),
   door: [
     { id: 'wood', name: '原木', swatch: '#69402a', wood: [105, 64, 36] },
     { id: 'walnut', name: '深胡桃', swatch: '#46281a', wood: [70, 44, 26] },
@@ -41,11 +54,45 @@ export const SKINS: Partial<Record<ObjectKind, SkinDef[]>> = {
     { id: 'black', name: '黑漆', swatch: '#26201c', wood: [38, 32, 28] },
   ],
   safe: [
-    { id: 'green', name: '墨綠', swatch: '#2c3a33', metal: { color: 0x2c3a33, metalness: 0.6, roughness: 0.45 } },
-    { id: 'black', name: '黑', swatch: '#1c1c1e', metal: { color: 0x1c1c1e, metalness: 0.6, roughness: 0.4 } },
-    { id: 'gray', name: '鐵灰', swatch: '#6b6f75', metal: { color: 0x6b6f75, metalness: 0.75, roughness: 0.4 } },
-    { id: 'red', name: '紅', swatch: '#7a1f1a', metal: { color: 0x7a1f1a, metalness: 0.55, roughness: 0.45 } },
-    { id: 'gold', name: '金', swatch: '#b8913f', metal: { color: 0xb8913f, metalness: 0.9, roughness: 0.3 } },
+    flat('green', '墨綠', 0x2c3a33, 0.6, 0.45),
+    flat('black', '黑', 0x1c1c1e, 0.6, 0.4),
+    flat('gray', '鐵灰', 0x6b6f75, 0.75, 0.4),
+    flat('red', '紅', 0x7a1f1a, 0.55, 0.45),
+    flat('gold', '金', 0xb8913f, 0.9, 0.3),
+  ],
+  window: [
+    flat('white', '白漆', 0xe8e2d6, 0, 0.55),
+    { id: 'wood', name: '原木', swatch: '#69402a', wood: [105, 64, 36] },
+    { id: 'walnut', name: '深胡桃', swatch: '#46281a', wood: [70, 44, 26] },
+    flat('black', '黑', 0x2a2826, 0, 0.5),
+    flat('green', '墨綠', 0x3d5a45, 0, 0.55),
+    flat('steel', '金屬', 0x8a8f96, 0.8, 0.35),
+  ],
+  painting: [
+    flat('gold', '金框', 0xb8913f, 0.8, 0.35),
+    flat('silver', '銀框', 0xc9ccd1, 0.9, 0.3),
+    flat('black', '黑框', 0x1e1c1a, 0, 0.4),
+    { id: 'wood', name: '木框', swatch: '#46281a', wood: [70, 44, 26] },
+  ],
+  plant: [
+    flat('terracotta', '陶土', 0xa4573a, 0, 0.85),
+    flat('white', '白瓷', 0xe8e2d6, 0, 0.35),
+    flat('black', '黑瓷', 0x2a2826, 0, 0.35),
+    flat('blue', '藍瓷', 0x3d5f8a, 0, 0.35),
+    flat('green', '青瓷', 0x7fa08a, 0, 0.35),
+  ],
+  candle: [
+    flat('brass', '黃銅', 0xb08d57, 1, 0.3),
+    flat('silver', '銀', 0xd0d3d8, 1, 0.25),
+    flat('gold', '金', 0xd4a640, 1, 0.25),
+    flat('iron', '鑄鐵', 0x3a3a3c, 0.7, 0.5),
+  ],
+  rug: [
+    { id: 'red', name: '酒紅', swatch: '#8f2322', rug: { field: [143, 35, 34], border: [32, 40, 70], accent: [176, 140, 72] } },
+    { id: 'blue', name: '深藍', swatch: '#283e6e', rug: { field: [40, 62, 110], border: [110, 30, 30], accent: [196, 170, 110] } },
+    { id: 'green', name: '墨綠', swatch: '#345a3a', rug: { field: [52, 90, 58], border: [60, 40, 30], accent: [176, 150, 90] } },
+    { id: 'beige', name: '米色', swatch: '#c4b08c', rug: { field: [196, 176, 140], border: [90, 60, 40], accent: [140, 60, 50] } },
+    { id: 'gray', name: '灰', swatch: '#6e6e73', rug: { field: [110, 110, 115], border: [40, 40, 45], accent: [200, 200, 205] } },
   ],
 };
 
@@ -55,31 +102,51 @@ export function skinOf(def: Pick<ObjectDef, 'kind' | 'props'>): SkinDef | undefi
   return list?.find(s => s.id === def.props?.skin) ?? list?.[0];
 }
 
+/** 換外觀風格；選第一個（原本的樣子）時把設定拿掉 */
+export function setSkin(def: ObjectDef, id: string | undefined) {
+  const list = SKINS[def.kind];
+  if (!list) return;
+  const p = { ...def.props };
+  if (!id || id === list[0].id || !list.some(s => s.id === id)) delete p.skin; else p.skin = id;
+  def.props = Object.keys(p).length ? p : undefined;
+}
+
 const darker = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k];
-const metalCache = new Map<string, THREE.MeshStandardMaterial>();
-const metalMaterial = (m: NonNullable<SkinDef['metal']>) => {
+const flatCache = new Map<string, THREE.MeshStandardMaterial>();
+const flatMaterial = (m: NonNullable<SkinDef['flat']>) => {
   const key = `${m.color}|${m.metalness}|${m.roughness}`;
-  let mat = metalCache.get(key);
-  if (!mat) metalCache.set(key, mat = new THREE.MeshStandardMaterial(m));
+  let mat = flatCache.get(key);
+  if (!mat) flatCache.set(key, mat = new THREE.MeshStandardMaterial(m));
   return mat;
 };
+
+/** 一般物件的主要材質：木頭用木紋（seed 決定紋路），其他用單色 */
+export function skinMaterial(def: ObjectDef, seed: number): THREE.Material {
+  const skin = skinOf(def)!;
+  return skin.wood ? chestWoodMaterial(seed, { base: skin.wood }) : flatMaterial(skin.flat!);
+}
 
 /** 箱子、櫃子的外側和內側材質（內側比較暗） */
 export function boxMaterials(def: ObjectDef, seed: number): { outer: THREE.Material; inner: THREE.Material } {
   const skin = skinOf(def)!;
-  if (skin.metal) {
-    return { outer: metalMaterial(skin.metal), inner: chestWoodMaterial(seed + 1, { base: [70, 42, 24] }) };
+  if (!skin.wood) {
+    return { outer: flatMaterial(skin.flat!), inner: chestWoodMaterial(seed + 1, { base: [70, 42, 24] }) };
   }
-  return { outer: chestWoodMaterial(seed, { base: skin.wood }), inner: chestWoodMaterial(seed + 1, { base: darker(skin.wood!, 0.57) }) };
+  return { outer: chestWoodMaterial(seed, { base: skin.wood }), inner: chestWoodMaterial(seed + 1, { base: darker(skin.wood, 0.57) }) };
 }
 
 /** 門板的材質（直條木紋的兩片門板） */
 export function doorMaterial(def: ObjectDef): THREE.Material {
   const skin = skinOf(def)!;
-  return skin.metal ? metalMaterial(skin.metal) : panelWoodMaterial(8, skin.wood!, 2, true);
+  return skin.wood ? panelWoodMaterial(8, skin.wood, 2, true) : flatMaterial(skin.flat!);
 }
 
 /** 保險箱外殼的材質 */
 export function safeMaterial(def: ObjectDef): THREE.Material {
-  return metalMaterial(skinOf(def)!.metal!);
+  return flatMaterial(skinOf(def)!.flat!);
+}
+
+/** 地毯的材質 */
+export function rugSkinMaterial(def: ObjectDef): THREE.Material {
+  return rugMaterial(skinOf(def)!.rug!);
 }

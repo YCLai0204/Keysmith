@@ -88,19 +88,24 @@ export function chestWoodMaterial(
   return new THREE.MeshStandardMaterial({ map: t.map, bumpMap: t.bump, bumpScale: 2.5, roughness: 0.7 });
 }
 
-/** 波斯風地毯：外框 + 金色飾邊 + 中央圓形紋樣 */
-export function rugMaterial(): THREE.MeshStandardMaterial {
+/** 地毯的花色：底色、外框、飾邊與中央紋樣 */
+export interface RugColors { field: Rgb; border: Rgb; accent: Rgb }
+
+/** 波斯風地毯：外框 + 飾邊 + 中央圓形紋樣（預設酒紅底、深藍框、金色飾邊） */
+export function rugMaterial(
+  { field, border, accent }: RugColors = { field: [143, 35, 34], border: [32, 40, 70], accent: [176, 140, 72] },
+): THREE.MeshStandardMaterial {
   const n = makeNoise(41);
   const t = paint(TEX / 2, (u, v, col) => {
     const edge = Math.min(u, 1 - u, v, 1 - v);
     const fiber = n(u * 400, v * 400, 1), mottle = n(u * 10, v * 10);
     let c: Rgb;
-    if (edge < 0.06) c = [32, 40, 70];
-    else if (edge < 0.085) c = [176, 140, 72];
+    if (edge < 0.06) c = border;
+    else if (edge < 0.085) c = accent;
     else {
       const dx = (u - 0.5) * 1.5, dy = v - 0.5, d = Math.sqrt(dx * dx + dy * dy);
-      const p = 0.5 + 0.5 * Math.sin(d * 42 + n(u * 4, v * 4) * 4);
-      c = d < 0.18 ? [176, 140, 72] : [128 + 30 * p, 30 + 10 * p, 34];
+      const p = 0.9 + 0.2 * (0.5 + 0.5 * Math.sin(d * 42 + n(u * 4, v * 4) * 4));
+      c = d < 0.18 ? accent : [field[0] * p, field[1] * p, field[2] * p];
     }
     const k = 0.82 + 0.18 * fiber + 0.1 * (mottle - 0.5);
     col[0] = c[0] * k; col[1] = c[1] * k; col[2] = c[2] * k;

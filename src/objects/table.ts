@@ -1,14 +1,16 @@
 import * as THREE from 'three';
-import { brass, chestWoodMaterial } from '../procedural/materials';
+import { brass } from '../procedural/materials';
+import type { ObjectDef } from '../core/types';
 import { addBox } from '../scene/helpers';
+import { skinMaterial } from './skins';
 
 /**
  * 邊桌 + 檯燈。燈光亮度跟著時間變化：
- * 燈泡與燈罩標記 userData.lamp，由 scene/lighting.ts 的 applyTime 統一調整。
+ * 燈泡與燈罩標記 userData.lamp，由 scene/lighting.ts 的 applyTime 統一調整。桌子顏色依外觀風格（props.skin）。
  */
-export function buildTable(): THREE.Group {
+export function buildTable(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
-  const wood = chestWoodMaterial(71);
+  const wood = skinMaterial(def, 71);
   addBox(g, wood, 0.7, 0.04, 0.5, 0, 0.7, 0);
   for (const [dx, dz] of [[-0.3, -0.2], [0.3, -0.2], [-0.3, 0.2], [0.3, 0.2]]) {
     addBox(g, wood, 0.04, 0.68, 0.04, dx, 0.34, dz);
