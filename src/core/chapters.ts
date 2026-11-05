@@ -46,6 +46,17 @@ export function moveSceneToChapter(p: Project, sceneId: string, chapterId: strin
   p.scenes.splice(at < 0 ? p.scenes.length : at + 1, 0, scene);
 }
 
+/** 把房間移到另一個房間的前面（after = false）或後面，並換到那個房間所在的大關（拖曳排順序用） */
+export function moveSceneNextTo(p: Project, sceneId: string, targetId: string, after: boolean) {
+  if (sceneId === targetId) return;
+  const i = p.scenes.findIndex(s => s.id === sceneId);
+  const target = p.scenes.find(s => s.id === targetId);
+  if (i < 0 || !target) return;
+  const [scene] = p.scenes.splice(i, 1);
+  if (target.chapter) scene.chapter = target.chapter; else delete scene.chapter;
+  p.scenes.splice(p.scenes.indexOf(target) + (after ? 1 : 0), 0, scene);
+}
+
 /** 在同一個大關裡往前（-1）或往後（+1）移一格，編號跟著變 */
 export function shiftScene(p: Project, sceneId: string, dir: -1 | 1) {
   const scene = p.scenes.find(s => s.id === sceneId);

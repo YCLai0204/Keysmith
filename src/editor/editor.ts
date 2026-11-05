@@ -1,5 +1,5 @@
 import type { ItemDef, ObjectDef, ObjectKind, Project, SceneDef, Vec3 } from '../core/types';
-import { chapterLabel, groupScenes, moveSceneToChapter, sceneLabel } from '../core/chapters';
+import { chapterLabel, groupScenes, moveSceneNextTo, moveSceneToChapter, sceneLabel } from '../core/chapters';
 import { newId } from '../core/ids';
 import { formatAnswer } from '../core/locks';
 import { describeStep, solveProject, type SolveResult, type SolveStep } from '../core/solver';
@@ -687,18 +687,39 @@ export class Editor implements EditorContext {
       }, h('span', {}, s.id === project.meta.startScene ? '★' : '🏠'), h('span', { className: 'grow' }, sceneLabel(project, s)),
       h('small', {}, `${s.objects.length}`));
       el.dataset.scene = s.id;
-      if (project.chapters?.length) {
-        el.draggable = true;
-        el.ondragstart = e => { e.dataTransfer?.setData('text/x-keysmith-scene', s.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; };
-      }
+      // 拖曳排順序：放在別的房間上半部 = 排到它前面，下半部 = 排到它後面（會換到它所在的大關）
+      el.draggable = true;
+      el.ondragstart = e => {
+        e.dataTransfer?.setData(SCENE_DRAG, s.id);
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+        el.classList.add('dragging');
+      };
+      el.ondragend = () => el.classList.remove('dragging');
+      const after = (e: DragEvent) => { const r = el.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
+      el.ondragover = e => {
+        if (!e.dataTransfer?.types.includes(SCENE_DRAG)) return;
+        e.preventDefault();
+        e.stopPropagation();          // 不要讓外面的大關也亮起來
+        el.classList.toggle('drop-after', after(e));
+        el.classList.toggle('drop-before', !after(e));
+      };
+      el.ondragleave = () => el.classList.remove('drop-before', 'drop-after');
+      el.ondrop = e => {
+        const id = e.dataTransfer?.getData(SCENE_DRAG);
+        if (!id) return;
+        e.preventDefault();
+        e.stopPropagation();          // 已經排好位置，外面的大關不用再處理
+        el.classList.remove('drop-before', 'drop-after');
+        if (id !== s.id) this.edit(() => moveSceneNextTo(project, id, s.id, after(e)), { rebuildInspector: true });
+      };
       return el;
     };
     if (!project.chapters?.length) return project.scenes.map(row);
 
-    // 拖房間到某一關（或「不分大關」）上放開，就移過去
+    // 拖房間到某一關（或「不分大關」）的標題或空白處放開，就排到那一關最後面
     const dropZone = (el: HTMLElement, chapterId: string | undefined) => {
       el.ondragover = e => {
-        if (!e.dataTransfer?.types.includes('text/x-keysmith-scene')) return;
+        if (!e.dataTransfer?.types.includes(SCENE_DRAG)) return;
         e.preventDefault();
         el.classList.add('drop-ok');
       };
@@ -706,7 +727,7 @@ export class Editor implements EditorContext {
       el.ondrop = e => {
         e.preventDefault();
         el.classList.remove('drop-ok');
-        const id = e.dataTransfer?.getData('text/x-keysmith-scene');
+        const id = e.dataTransfer?.getData(SCENE_DRAG);
         if (id) this.edit(() => moveSceneToChapter(project, id, chapterId), { rebuildInspector: true });
       };
     };
@@ -990,6 +1011,9 @@ function slideAlongSurface(p: Vec3, normal: Vec3, size: number): Vec3 {
   const d = size * 1.5;
   return [p[0] + tx * d, p[1] + ty * d, p[2] + tz * d];
 }
+
+/** 拖曳房間時放在 dataTransfer 裡的資料種類（和拖物件進箱子分開） */
+const SCENE_DRAG = 'text/x-keysmith-scene';
 
 /** 物件庫收起來的組、房間清單收起來的大關（只記在這台電腦的瀏覽器；讀不到、存不了就當作全部展開） */
 const CLOSED_GROUPS_KEY = 'ed.paletteClosed';
