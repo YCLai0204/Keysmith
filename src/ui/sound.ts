@@ -92,8 +92,8 @@ function creak(at: number, seconds: number, base: number, gain: number) {
   osc.stop(t + seconds);
 }
 
-/** 打開的是什麼：箱蓋、門（木門、櫃門）、保險箱（鐵門） */
-export type OpenKind = 'lid' | 'door' | 'metal';
+/** 打開的是什麼：箱蓋、門（木門、櫃門）、保險箱（鐵門）、抽屜 */
+export type OpenKind = 'lid' | 'door' | 'metal' | 'drawer';
 
 export const sound = {
   tick() { click(0, 3200, 0.5); },
@@ -119,6 +119,10 @@ export const sound = {
       click(delay, 600, 0.9);
       tone(delay + 0.02, 180, 0.35, 0.06, 'triangle');
       creak(delay + 0.1, 0.5, 70, 0.025);
+    } else if (kind === 'drawer') {
+      // 木頭抽屜拉出來的摩擦聲，最後碰到底的一聲
+      burst(delay, 0.32, 'bandpass', 700, 0.35, t => Math.sin(t * Math.PI));
+      click(delay + 0.33, 500, 0.5);
     } else if (kind === 'lid') {
       creak(delay, 0.45, 95, 0.035);
       burst(delay + 0.42, 0.12, 'lowpass', 260, 0.6);

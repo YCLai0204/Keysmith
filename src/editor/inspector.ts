@@ -50,7 +50,7 @@ export interface EditorContext {
 }
 
 /** 可以進入特寫（翻轉查看、貼線索）的物件 */
-const FOCUSABLE = new Set(['chest', 'safe', 'cabinet', 'table', 'letter', 'door', 'bookshelf']);
+const FOCUSABLE = new Set(['chest', 'safe', 'cabinet', 'desk', 'table', 'letter', 'door', 'bookshelf']);
 
 type LockMode = 'none' | LockType | 'key' | 'rule';
 const lockModeOf = (o: ObjectDef): LockMode => (o.lock ? o.lock.type : o.requires != null ? 'key' : o.initialState === 'locked' ? 'rule' : 'none');
@@ -797,7 +797,9 @@ function chestSection(ctx: EditorContext, o: ObjectDef) {
       ...children.filter(c => isSurfaceKind(c.kind)).map(chip),
       h('button', { className: 'ghost small', textContent: '＋ 貼線索', onclick: () => ctx.startPlacing(o.id) }),
       h('button', { className: 'ghost small', textContent: '＋ 貼暗格', onclick: () => ctx.startPlacing(o.id, 'hotspot') })),
-    o.kind === 'chest' ? '會打開箱子的特寫，點箱子的任何地方（箱底、側面、箱蓋內側…）就能貼上' : '會打開特寫，點任何一面（包括門的內側）就能貼上'),
+    o.kind === 'chest' ? '會打開箱子的特寫，點箱子的任何地方（箱底、側面、箱蓋內側…）就能貼上'
+      : o.kind === 'desk' ? '會打開特寫，桌面、抽屜面板、抽屜裡面、桌底都能貼（貼在抽屜上的會跟著抽屜拉出來）'
+        : '會打開特寫，點任何一面（包括門的內側）就能貼上'),
   );
 }
 

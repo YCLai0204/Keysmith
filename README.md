@@ -85,6 +85,7 @@ src/
 ├─ objects/              # 可互動物件的 3D 模型與動畫
 │  ├─ registry.ts        #   物件種類 → 建立方式、狀態對應的畫面變化
 │  ├─ chest.ts           #   中空木箱（可開蓋）
+│  ├─ desk.ts           #   書桌（中間的抽屜可以上鎖，打開時往前拉出來，放進去的東西跟著抽屜動）
 │  ├─ containers.ts      #   可以裝東西的物件（木箱、保險箱、櫃子）的內部空間與開口
 │  ├─ furniture.ts       #   保險箱、櫃子、書櫃、畫框、時鐘、盆栽、樓梯
 │  ├─ key.ts             #   鑰匙（2D 輪廓擠出成 3D）
@@ -122,7 +123,8 @@ tools/
 編輯器產生的是一份 JSON 資料（格式見 [src/core/types.ts](src/core/types.ts)，範例見 [src/data/sampleProject.ts](src/data/sampleProject.ts)）：
 - `scenes`：每個房間的外觀與物件
 - 擺飾（`window`、`table`、`rug`）和線索文字（`clue`）也是物件，可以移動；線索用 `parent` / `part` / `normal` 記錄貼在哪個物件的哪一面
-- 箱子、櫃子、門、書櫃、邊桌、樓梯、時鐘、窗框、畫框、盆栽、地毯、燭台的 `props.skin` 是外觀風格（顏色與材質，見 [src/objects/skins.ts](src/objects/skins.ts)）
+- 書桌（`desk`）是可以裝東西的物件：放進去的東西掛在抽屜上（`attachTarget` 依 `userData.contents`），抽屜只放扁平的東西（鑰匙、信封、紙條）
+- 箱子、櫃子、書桌、門、書櫃、邊桌、樓梯、時鐘、窗框、畫框、盆栽、地毯、燭台的 `props.skin` 是外觀風格（顏色與材質，見 [src/objects/skins.ts](src/objects/skins.ts)）
 - 暗格（`hotspot`）和線索一樣貼在表面上，`gives` 是裡面藏的道具、`message` 是打開時顯示的字；一開始是 `closed`，點開後是 `open`；貼在箱子外面時，箱子鎖著也打得開
 - 房間的 `time`：白天 / 黃昏 / 夜晚；`ambience`：背景聲（雨、風、壁爐、時鐘）；`dark`：停電（要用手電筒或燭台照）；`exits.left` / `exits.right`：畫面左右轉向箭頭通往的房間；`room` 裡有地板、牆面材質與上傳的後牆圖片
 - 物件設定：`lock`（數字 / 日期 / 字母 / 文字 / 顏色 / 符號 / 方向 / 手勢 / 刻度密碼、按鈕順序）、`requires`（需要的鑰匙；燭台的話是點火要用的打火機，`*lighter` = 任何打火機都可以）、`gives`（撿起來得到的道具）、`goto`（門通往的房間）、`message` / `ending`（信件內容 / 讀完通關）

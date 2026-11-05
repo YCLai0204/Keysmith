@@ -1,7 +1,7 @@
 import type { Color, FloorKind, LockDef, ObjectDef, Project, Rule, SceneDef, WallKind } from '../../core/types';
 
 /**
- * 模板「機關展示館」：16 個房間，每間放一種解謎工具，答案直接寫在牆上，方便測試和觀察每種機關。
+ * 模板「機關展示館」：17 個房間，每間放一種解謎工具，答案直接寫在牆上，方便測試和觀察每種機關。
  * 分成 3 個大關；第 3 關的「規則・計數」「規則・燭台」示範進階規則與變數（打開 3 個暗格 → 寶箱打開；點亮 2 個燭台 → 櫃子打開）。
  * 房間用畫面左右的箭頭繞一圈（不用先解開前一間）；通關信在大廳的「通關箱」裡，
  * 要用最後一間（大廳往左轉）暗格裡的鑰匙打開。
@@ -117,6 +117,22 @@ const scenes: SceneDef[] = [
       requires: 'sc_item_key', openMessage: '✓ 用鑰匙打開了！',
     },
   ]),
+  room('sc_desk', '書桌・抽屜', { wall: [214, 226, 206], floor: 'lightwood' }, [
+    title('sc_desk', '書桌・抽屜'),
+    answer('sc_desk', '3816'),
+    wallText('sc_desk_tip', '解開抽屜 → 鑰匙跟著拉出來 → 打開木箱', 0, 1.42, 0.16),
+    {
+      id: 'sc_desk_desk', kind: 'desk', name: '書桌', position: [-0.9, 0, -1.8],
+      lock: { type: 'number', digits: 4, answer: '3816', wrongMessage: '密碼不對…' }, openMessage: '✓ 抽屜拉開了！',
+    },
+    // 放在抽屜的托盤上（座標是抽屜的，跟著抽屜一起拉出來；0.681 = objects/containers.ts 的 desk.shelfY）
+    { id: 'sc_desk_key', kind: 'key', name: '抽屜裡的鑰匙', parent: 'sc_desk_desk', position: [0, 0.681, 0.06], rotationY: 0, gives: 'sc_item_deskkey' },
+    {
+      id: 'sc_desk_chest', kind: 'chest', name: '木箱', position: [1.3, 0, -1.3], rotationY: -0.25, inspectable: true,
+      requires: 'sc_item_deskkey', openMessage: '✓ 用抽屜裡的鑰匙打開了！',
+    },
+    { id: 'sc_desk_note', kind: 'note', name: '木箱裡的紙條', parent: 'sc_desk_chest', position: [0, 0.36, 0], message: '書桌的抽屜可以上鎖，打開時往前拉出來；放在抽屜裡的東西會跟著出來。' },
+  ]),
   room('sc_flash', '手電筒', { wallKind: 'stone', wall: [140, 130, 115], floor: 'stone' }, [
     title('sc_flash', '手電筒'),
     wallText('sc_flash_tip', '打開手電筒照牆的右邊', -0.6, 1.95, 0.2, 'chalk'),
@@ -181,7 +197,7 @@ const scenes: SceneDef[] = [
 // 分成 3 個大關（只是整理用）
 const CHAPTERS: { id: string; name: string; rooms: string[] }[] = [
   { id: 'sc_ch1', name: '密碼鎖', rooms: ['sc_hall', 'sc_date', 'sc_letters', 'sc_text', 'sc_colors', 'sc_symbols', 'sc_dirs', 'sc_pattern', 'sc_dial'] },
-  { id: 'sc_ch2', name: '道具與機關', rooms: ['sc_buttons', 'sc_key', 'sc_flash', 'sc_dark'] },
+  { id: 'sc_ch2', name: '道具與機關', rooms: ['sc_buttons', 'sc_key', 'sc_desk', 'sc_flash', 'sc_dark'] },
   { id: 'sc_ch3', name: '暗格與規則', rooms: ['sc_count', 'sc_rulecandle', 'sc_hotspot'] },
 ];
 for (const c of CHAPTERS) for (const id of c.rooms) scenes.find(s => s.id === id)!.chapter = c.id;
@@ -214,6 +230,7 @@ export const showcaseTemplate: Project = {
   meta: { title: '機關展示館', startScene: 'sc_hall', version: 2 },
   items: [
     { id: 'sc_item_key', name: '銅鑰匙', description: '一把黃銅鑰匙。', icon: 'key' },
+    { id: 'sc_item_deskkey', name: '抽屜裡的鑰匙', description: '從書桌抽屜裡找到的鑰匙。', icon: 'key' },
     { id: 'sc_item_flash', name: '手電筒', description: '打開後可以照出隱藏的字。', icon: 'flashlight' },
     { id: 'sc_item_lighter', name: '打火機', description: '可以點亮燭台。', icon: 'lighter' },
     { id: 'sc_item_hskey', name: '暗格鑰匙', description: '從暗格裡找到的鑰匙，可以打開大廳的通關箱。', icon: 'key' },

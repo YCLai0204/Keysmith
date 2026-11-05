@@ -13,17 +13,17 @@ export interface Theme {
 
 export const THEMES: Theme[] = [
   { id: 'apartment', name: '現代公寓', icon: '🏙️', time: 'day', room: { wall: [236, 234, 228], wainscot: null, floor: 'lightwood' },
-    skins: { chest: 'light', cabinet: 'white', table: 'light', bookshelf: 'white', stairs: 'light', clock: 'white', door: 'white', safe: 'gray', painting: 'black', plant: 'white', candle: 'silver', rug: 'gray' } },
+    skins: { chest: 'light', cabinet: 'white', table: 'light', desk: 'light', bookshelf: 'white', stairs: 'light', clock: 'white', door: 'white', safe: 'gray', painting: 'black', plant: 'white', candle: 'silver', rug: 'gray' } },
   { id: 'oldhouse', name: '獨棟老宅', icon: '🏚️', time: 'dusk', room: { wall: [150, 168, 148], wainscot: [70, 45, 30], floor: 'wood' },
     skins: {} },
   { id: 'school', name: '校園', icon: '🏫', time: 'day', room: { wall: [214, 226, 206], wainscot: [150, 110, 70], floor: 'checker', floorColor: [222, 220, 208] },
-    skins: { chest: 'light', cabinet: 'light', table: 'light', bookshelf: 'light', stairs: 'light', clock: 'light', window: 'green', painting: 'wood', rug: 'green' } },
+    skins: { chest: 'light', cabinet: 'light', table: 'light', desk: 'light', bookshelf: 'light', stairs: 'light', clock: 'light', window: 'green', painting: 'wood', rug: 'green' } },
   { id: 'castle', name: '中世紀古堡', icon: '🏰', time: 'night', room: { wallKind: 'stone', wall: [140, 130, 115], wainscot: null, floor: 'stone' },
-    skins: { chest: 'walnut', cabinet: 'walnut', table: 'walnut', bookshelf: 'walnut', stairs: 'walnut', clock: 'walnut', door: 'walnut', safe: 'black', window: 'black', candle: 'iron' } },
+    skins: { chest: 'walnut', cabinet: 'walnut', table: 'walnut', desk: 'walnut', bookshelf: 'walnut', stairs: 'walnut', clock: 'walnut', door: 'walnut', safe: 'black', window: 'black', candle: 'iron' } },
   { id: 'space', name: '太空站', icon: '🚀', time: 'night', room: { wallKind: 'metal', wall: [150, 160, 172], wainscot: null, floor: 'metal' },
-    skins: { chest: 'steel', cabinet: 'steel', table: 'steel', bookshelf: 'steel', stairs: 'steel', clock: 'steel', door: 'black', safe: 'gray', window: 'steel', painting: 'silver', plant: 'white', candle: 'silver', rug: 'gray' } },
+    skins: { chest: 'steel', cabinet: 'steel', table: 'steel', desk: 'steel', bookshelf: 'steel', stairs: 'steel', clock: 'steel', door: 'black', safe: 'gray', window: 'steel', painting: 'silver', plant: 'white', candle: 'silver', rug: 'gray' } },
   { id: 'party', name: '生日派對', icon: '🎉', time: 'dusk', room: { wallKind: 'wallpaper', wall: [240, 206, 214], wainscot: [215, 210, 200], floor: 'carpet', floorColor: [150, 92, 110] },
-    skins: { chest: 'red', cabinet: 'white', table: 'white', bookshelf: 'white', stairs: 'white', clock: 'white', door: 'white', safe: 'red', plant: 'white', candle: 'gold', rug: 'beige' } },
+    skins: { chest: 'red', cabinet: 'white', table: 'white', desk: 'white', bookshelf: 'white', stairs: 'white', clock: 'white', door: 'white', safe: 'red', plant: 'white', candle: 'gold', rug: 'beige' } },
 ];
 
 /** 目前的房間外觀是不是剛好等於某個主題 */

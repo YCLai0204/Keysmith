@@ -19,6 +19,7 @@ export const PALETTE: { id: string; icon: string; group: string; items: { kind: 
       { kind: 'chest', icon: '📦', label: '木箱', desc: '可以上鎖，裡面能放鑰匙' },
       { kind: 'safe', icon: '🔐', label: '保險箱', desc: '鐵製，門往前開' },
       { kind: 'cabinet', icon: '🗄️', label: '櫃子', desc: '有門的木櫃，中間一層放東西' },
+      { kind: 'desk', icon: '🗃️', label: '書桌', desc: '抽屜可以上鎖，拉出來放東西' },
     ],
   },
   {
@@ -67,11 +68,11 @@ export const PALETTE: { id: string; icon: string; group: string; items: { kind: 
 ];
 
 export const KIND_LABEL: Record<ObjectKind, string> = {
-  chest: '木箱', safe: '保險箱', cabinet: '櫃子', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', hotspot: '暗格', door: '門', stairs: '樓梯', letter: '信封', note: '提示紙條',
+  chest: '木箱', safe: '保險箱', cabinet: '櫃子', desk: '書桌', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', hotspot: '暗格', door: '門', stairs: '樓梯', letter: '信封', note: '提示紙條',
   window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字', bookshelf: '書櫃', painting: '畫框', clock: '時鐘', plant: '盆栽', button: '按鈕', candle: '燭台',
 };
 export const KIND_ICON: Record<ObjectKind, string> = {
-  chest: '📦', safe: '🔐', cabinet: '🗄️', key: '🔑', flashlight: '🔦', lighter: '🔥', hotspot: '🔳', door: '🚪', stairs: '🪜', letter: '✉️', note: '📝',
+  chest: '📦', safe: '🔐', cabinet: '🗄️', desk: '🗃️', key: '🔑', flashlight: '🔦', lighter: '🔥', hotspot: '🔳', door: '🚪', stairs: '🪜', letter: '✉️', note: '📝',
   window: '🪟', table: '🛋️', rug: '🟥', clue: '🔢', bookshelf: '📚', painting: '🖼️', clock: '🕰️', plant: '🪴', button: '🔴', candle: '🕯️',
 };
 
@@ -121,6 +122,9 @@ export function createObject(kind: Exclude<ObjectKind, SurfaceKind>, scene: Scen
       break;
     case 'cabinet':
       Object.assign(object, { inspectable: true, openMessage: '櫃子打開了。' });
+      break;
+    case 'desk':
+      Object.assign(object, { openMessage: '抽屜拉開了。' });
       break;
     case 'clock':
       object.props = { time: '10:10' };

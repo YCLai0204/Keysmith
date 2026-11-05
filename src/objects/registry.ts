@@ -6,6 +6,7 @@ import { buildClue, orientOnSurface } from './clue';
 import { DOOR_LEAF, animateDoor, buildDoor } from './door';
 import { buildButton } from './button';
 import { buildCandle, setCandleLit } from './candle';
+import { DESK_DRAWER, animateDrawer, buildDesk } from './desk';
 import { buildFlashlight } from './flashlight';
 import { animateHotspot, buildHotspot } from './hotspot';
 import { buildKey } from './key';
@@ -64,6 +65,7 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
   door: { build: buildDoor, update: (n, s) => animateDoor(n, s === 'open') },
   safe: { build: buildSafe, update: (n, s) => animateHingedDoor(n, s === 'open') },
   cabinet: { build: buildCabinet, update: (n, s) => animateHingedDoor(n, s === 'open') },
+  desk: { build: buildDesk, update: (n, s) => animateDrawer(n, s === 'open') },
   stairs: { build: buildStairs },
   bookshelf: { build: buildBookshelf },
   painting: { build: buildPainting },
@@ -88,13 +90,13 @@ const DECOR = new Set<ObjectKind>(['window', 'table', 'rug', 'clue', 'bookshelf'
 export const isDecor = (def: Pick<ObjectDef, 'kind' | 'requires'>) => DECOR.has(def.kind) && def.requires == null;
 
 /** 物件上會動的部分；貼在上面的線索會跟著一起動 */
-export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF, SAFE_DOOR];
+export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF, SAFE_DOOR, DESK_DRAWER];
 
 /** 依資料建立物件的 3D 模型，並標記 objectId 供點擊判斷 */
 export function buildObject(def: ObjectDef): THREE.Object3D {
   // 不認得的種類（理論上讀檔時已經清掉）：畫成空的，不要讓整個畫面壞掉
   const node = behaviors[def.kind]?.build(def) ?? new THREE.Group();
-  node.userData = { objectId: def.id, kind: def.kind, decor: isDecor(def) };
+  node.userData = { ...node.userData, objectId: def.id, kind: def.kind, decor: isDecor(def) };
   applyTransform(node, def);
   return node;
 }
@@ -111,9 +113,15 @@ export function applyTransform(node: THREE.Object3D, def: ObjectDef) {
 /** 提示紙條可以貼在後牆上（放在箱子裡時不算） */
 export const isWallMounted = (def: ObjectDef) => def.kind === 'note' && def.props?.mount === 'wall' && !def.parent;
 
-/** 物件要加到父物件的哪個部分（箱蓋、門板或整個物件） */
+/**
+ * 物件要加到父物件的哪個部分（箱蓋、門板或整個物件）。
+ * 放進去（不是貼在表面）的東西：父物件有指定裝東西的部分（書桌的抽屜）就放在那裡，跟著一起拉出來。
+ */
 export function attachTarget(parent: THREE.Object3D, def: ObjectDef): THREE.Object3D {
-  return (def.part && parent.getObjectByName(def.part)) || parent;
+  const contents = parent.userData.contents as string | undefined;
+  return (def.part && parent.getObjectByName(def.part))
+    || (contents && !isOnSurface(def) && parent.getObjectByName(contents))
+    || parent;
 }
 
 /** 每一幀把遊戲狀態套到 3D 模型上（含子物件、3D 檢視中的複製品）；回傳是否有任何變化 */

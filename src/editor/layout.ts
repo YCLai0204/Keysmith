@@ -21,6 +21,7 @@ export const FOOTPRINT: Partial<Record<ObjectKind, Footprint>> = {
   chest: { size: [0.845, 0.565, 0.56], center: [0, 0.28, 0] },       // 箱身 + 鐵條 + 箱蓋（關著時）
   safe: { size: [0.6, 0.7, 0.64], center: [0, 0.35, 0.045] },        // 含門上的轉盤和把手
   cabinet: { size: [0.8, 1.2, 0.49], center: [0, 0.6, 0.02] },
+  desk: { size: [1.2, 0.76, 0.606], center: [0, 0.38, 0.003] },    // 桌面 + 抽屜的把手（關著時）
   bookshelf: { size: [1.0, 1.9, 0.32], center: [0, 0.95, 0] },
   stairs: { size: [1.08, 2.0, 1.28], center: [0.04, 1.0, 0] },
   plant: { size: [0.36, 0.75, 0.36], center: [0, 0.37, 0] },
@@ -216,6 +217,7 @@ const CONTAINS: Partial<Record<ObjectKind, ObjectKind[]>> = {
   chest: ['key', 'flashlight', 'lighter', 'letter', 'note'],
   safe: ['key', 'flashlight', 'lighter', 'letter', 'note'],
   cabinet: ['key', 'flashlight', 'lighter', 'letter', 'note'],
+  desk: ['key', 'letter', 'note'],          // 抽屜的托盤很淺，只放扁平的東西
 };
 export const canContain = (container: ObjectKind, item: ObjectKind) => CONTAINS[container]?.includes(item) ?? false;
 /** 這種物件能不能被放進別的東西裡 */

@@ -512,7 +512,7 @@ export class Player {
     }
     if (state !== 'open') return;
     if (def.kind === 'candle') { sound.ignite(); return; }      // 火焰在下一幀由 syncObjects 打開
-    const kind = def.kind === 'chest' ? 'lid' : def.kind === 'safe' ? 'metal' : 'door';
+    const kind = def.kind === 'chest' ? 'lid' : def.kind === 'safe' ? 'metal' : def.kind === 'desk' ? 'drawer' : 'door';
     if (def.lock?.type === 'sequence') { sound.unlock(); sound.open(kind, 0.4); }
     else if (def.lock) sound.open(kind, 0.35);       // 密碼視窗已經播過解鎖聲，接在後面
     else { sound.tick(); sound.open(kind, 0.1); }      // 用鑰匙打開

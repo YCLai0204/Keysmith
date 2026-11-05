@@ -474,7 +474,9 @@ export class Stage {
       const t = (spec.h - ray.origin.y) / ray.direction.y;
       if (t < 0) return false;
       const p = ray.at(t, new THREE.Vector3());
-      return Math.abs(p.x) < spec.w / 2 + MARGIN && Math.abs(p.z) < spec.d / 2 + MARGIN;
+      // 抽屜打開時開口跟著往前
+      const cz = (spec.cz ?? 0) + (spec.slide && this.stateOf(containerId) === 'open' ? spec.slide : 0);
+      return Math.abs(p.x) < spec.w / 2 + MARGIN && Math.abs(p.z - cz) < spec.d / 2 + MARGIN;
     }
     // 門在正面：要從前面往裡面看
     if (ray.direction.z >= 0) return false;

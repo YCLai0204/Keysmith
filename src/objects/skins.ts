@@ -3,7 +3,7 @@ import type { ObjectDef, ObjectKind } from '../core/types';
 import { chestWoodMaterial, panelWoodMaterial, rugMaterial, type RugColors } from '../procedural/materials';
 
 /**
- * 物件的外觀風格：箱子、櫃子、門、家具、擺飾可以一鍵換顏色和材質，存在 props.skin。
+ * 物件的外觀風格：箱子、櫃子、書桌、門、家具、擺飾可以一鍵換顏色和材質，存在 props.skin。
  * 木頭類用同一套木紋貼圖換底色（漆過的木頭還看得到紋路），其他的換顏色和反光（flat），地毯換花色（rug）。
  * 沒有設定 = 第一個（原本的樣子）。
  */
@@ -41,6 +41,7 @@ const woods = (original: Rgb): SkinDef[] => [
 export const SKINS: Partial<Record<ObjectKind, SkinDef[]>> = {
   chest: woods([122, 74, 40]),
   cabinet: woods([122, 74, 40]),
+  desk: woods([110, 68, 38]),
   table: woods([122, 74, 40]),
   bookshelf: woods([96, 60, 34]),
   stairs: woods([120, 78, 44]),

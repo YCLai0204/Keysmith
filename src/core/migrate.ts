@@ -6,7 +6,7 @@ export const PROJECT_VERSION = 2;
 
 /** 目前認得的物件種類（新增種類時這裡也要加，少了會編譯錯誤） */
 const KNOWN_KINDS: Record<ObjectKind, true> = {
-  chest: true, safe: true, cabinet: true, key: true, flashlight: true, lighter: true, door: true, stairs: true, letter: true, note: true,
+  chest: true, safe: true, cabinet: true, desk: true, key: true, flashlight: true, lighter: true, door: true, stairs: true, letter: true, note: true,
   window: true, table: true, rug: true, clue: true, hotspot: true, bookshelf: true, painting: true, clock: true, plant: true, button: true, candle: true,
 };
 

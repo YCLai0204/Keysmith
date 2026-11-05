@@ -19,5 +19,5 @@ export const TEMPLATES: Template[] = [
   { id: 'sample', icon: '🗝️', name: '第一個謎題', desc: '兩個房間、一把鑰匙，最簡單的範例（約 1 分鐘）', make: () => copy(sampleProject) },
   { id: 'birthday', icon: '🎂', name: '生日驚喜盒', desc: '把日期和卡片改成自己的，就能送給壽星（約 2 分鐘）', make: () => copy(birthdayTemplate) },
   { id: 'midnight', icon: '🕯️', name: '經典密室：午夜書房之謎', desc: '三個房間、四道鎖，有陷阱數字（約 10 分鐘）', make: () => copy(midnightStudy as unknown as Project) },
-  { id: 'showcase', icon: '🧪', name: '機關展示館（測試用）', desc: '3 個大關、16 個房間，每間一種機關（含進階規則示範），答案直接寫在牆上；左右箭頭換房間', make: () => copy(showcaseTemplate) },
+  { id: 'showcase', icon: '🧪', name: '機關展示館（測試用）', desc: '3 個大關、17 個房間，每間一種機關（含進階規則示範），答案直接寫在牆上；左右箭頭換房間', make: () => copy(showcaseTemplate) },
 ];
