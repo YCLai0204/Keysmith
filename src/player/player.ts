@@ -478,7 +478,6 @@ export class Player {
         void fadeTransition(() => this.enterScene(e.scene)).then(() => { this.transitioning = false; });
         break;
       case 'end': showEnding(e.text); setAmbience(null); sound.win(); break;
-      case 'wrong': toast(e.text); sound.wrong(); break;
     }
   }
 

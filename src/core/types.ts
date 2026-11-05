@@ -53,7 +53,8 @@ export interface PatternLock extends LockBase { type: 'pattern' }
 export interface DialLock extends LockBase { type: 'dial'; count: number; ticks: number }
 
 /**
- * 按鈕順序：依序按下房間裡的按鈕（button 物件）就會打開，不用輸入密碼。
+ * 按鈕順序：依序按下房間裡的按鈕（button 物件）就會打開，不用輸入密碼；
+ * 可以一直按下去，最近按的 length 下剛好是答案就打開（按錯不用重來，所以沒有 wrongMessage）。
  * answer 是按鈕的 id 用「,」隔開（可以重複，例如 紅,藍,紅）；length = 要按幾下；
  * buttons = 用到哪些按鈕（不含順序；匯出後答案被藏起來，靠它知道哪些按鈕算數）
  */

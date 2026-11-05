@@ -98,12 +98,13 @@ const scenes: SceneDef[] = [
   room('sc_buttons', '⑩ 按鈕順序', { wall: [218, 208, 190], floor: 'checker' }, [
     title('sc_buttons', '按鈕順序'),
     answer('sc_buttons', '紅 → 藍 → 紅 → 綠', 0, 2.0),
+    wallText('sc_buttons_tip', '按錯不用重來，接著按對的順序就會開', 0, 1.68, 0.15),
     { id: 'sc_btn_red', kind: 'button', name: '紅色按鈕', position: [-0.8, 1.35, -2.996], props: { color: 'red' } },
     { id: 'sc_btn_blue', kind: 'button', name: '藍色按鈕', position: [0, 1.35, -2.996], props: { color: 'blue' } },
     { id: 'sc_btn_green', kind: 'button', name: '綠色按鈕', position: [0.8, 1.35, -2.996], props: { color: 'green' } },
     lockedChest('sc_buttons', {
       type: 'sequence', length: 4, answer: 'sc_btn_red,sc_btn_blue,sc_btn_red,sc_btn_green',
-      buttons: ['sc_btn_red', 'sc_btn_blue', 'sc_btn_green'], wrongMessage: '好像按錯了順序…',
+      buttons: ['sc_btn_red', 'sc_btn_blue', 'sc_btn_green'],
     }),
   ]),
   room('sc_key', '⑪ 鑰匙', { wall: [150, 165, 185], floor: 'lightwood' }, [

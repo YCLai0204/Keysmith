@@ -368,7 +368,7 @@ const NEW_LOCK: Record<LockType, () => LockDef> = {
   directions: () => ({ type: 'directions', length: 4, answer: 'UDLR', wrongMessage: '方向不對…' }),
   pattern: () => ({ type: 'pattern', answer: '14789', wrongMessage: '圖案不對…' }),
   dial: () => ({ type: 'dial', ticks: 40, count: 3, answer: '30-12-5', wrongMessage: '轉盤沒有反應…' }),
-  sequence: () => ({ type: 'sequence', length: 0, answer: '', wrongMessage: '好像按錯了順序…' }),
+  sequence: () => ({ type: 'sequence', length: 0, answer: '' }),
 };
 
 /** 按鈕順序：從專案裡的按鈕選，依序加進去（同一個按鈕可以按好幾次） */
@@ -672,7 +672,8 @@ function lockFields(ctx: EditorContext, o: ObjectDef, lock: LockDef) {
   return h('div', {},
     answerField,
     problem,
-    field('答錯時顯示', text(lock.wrongMessage ?? '', v => save(() => { lock.wrongMessage = v || undefined; }, `wrong-${o.id}`))),
+    // 按鈕順序鎖按錯不用重來，沒有「答錯」的時候
+    lock.type !== 'sequence' && field('答錯時顯示', text(lock.wrongMessage ?? '', v => save(() => { lock.wrongMessage = v || undefined; }, `wrong-${o.id}`))),
   );
 }
 

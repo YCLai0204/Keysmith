@@ -8,7 +8,7 @@ export interface EngineSnapshot {
   inventory: string[];
   states: [string, string][];
   solved: string[];
-  /** 按鈕順序鎖：每個鎖目前按了哪些按鈕（還沒按滿） */
+  /** 按鈕順序鎖：每個鎖最近按的幾顆按鈕（最多比答案少一顆） */
   presses?: [string, string[]][];
 }
 
@@ -18,9 +18,7 @@ export type GameEvent =
   | { type: 'state'; target: string; state: string }
   | { type: 'inventory' }
   | { type: 'scene'; scene: string }
-  | { type: 'end'; text: string }
-  /** 按錯了（按鈕順序不對）：畫面播放錯誤音效 */
-  | { type: 'wrong'; text: string };
+  | { type: 'end'; text: string };
 
 /**
  * 規則引擎：保存遊戲狀態（所在場景、物件狀態、背包、已解開的鎖），
@@ -31,7 +29,7 @@ export class GameEngine {
   readonly inventory: string[] = [];
   private readonly states = new Map<string, string>();
   private readonly solved = new Set<string>();
-  /** 按鈕順序鎖 → 目前按了哪些按鈕 */
+  /** 按鈕順序鎖 → 最近按的幾顆按鈕 */
   private readonly presses = new Map<string, string[]>();
   private readonly objects = new Map<string, ObjectDef>();
   private readonly listeners = new Set<(e: GameEvent) => void>();
@@ -110,20 +108,20 @@ export class GameEngine {
   }
 
   /**
-   * 玩家按下按鈕：記到每個用到這個按鈕的順序鎖裡；按滿了就檢查順序，
-   * 對了就打開（觸發 lock.solved），錯了就清掉重來並通知畫面。
+   * 玩家按下按鈕：記到每個用到這個按鈕的順序鎖裡。可以一直按下去，
+   * 只要「最近按的那幾下」剛好是答案就打開（觸發 lock.solved）；按錯不用重來，
+   * 例如答案是 紅藍紅綠，按 紅紅藍紅綠 也會打開。
    */
   press(buttonId: string) {
     for (const o of this.objects.values()) {
       const lock = o.lock;
-      if (lock?.type !== 'sequence' || this.solved.has(o.id) || !sequenceButtons(lock).includes(buttonId)) continue;
-      const list = [...(this.presses.get(o.id) ?? []), buttonId];
-      if (list.length < lock.length) { this.presses.set(o.id, list); continue; }
-      this.presses.delete(o.id);
-      if (checkAnswer(lock, list.join(','))) {
+      if (lock?.type !== 'sequence' || lock.length < 1 || this.solved.has(o.id) || !sequenceButtons(lock).includes(buttonId)) continue;
+      const recent = [...(this.presses.get(o.id) ?? []), buttonId].slice(-lock.length);
+      if (recent.length === lock.length && checkAnswer(lock, recent.join(','))) {
+        this.presses.delete(o.id);
         this.solved.add(o.id);
         this.trigger({ event: 'lock.solved', target: o.id });
-      } else this.emit({ type: 'wrong', text: lock.wrongMessage ?? '好像按錯了順序…' });
+      } else this.presses.set(o.id, recent.slice(1 - lock.length));   // 只要留最近的（答案長度 - 1）下
     }
   }
 
