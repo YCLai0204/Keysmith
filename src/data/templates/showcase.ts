@@ -1,7 +1,8 @@
-import type { Color, FloorKind, LockDef, ObjectDef, Project, SceneDef, WallKind } from '../../core/types';
+import type { Color, FloorKind, LockDef, ObjectDef, Project, Rule, SceneDef, WallKind } from '../../core/types';
 
 /**
- * 模板「機關展示館」：14 個房間，每間放一種解謎工具，答案直接寫在牆上，方便測試和觀察每種機關。
+ * 模板「機關展示館」：16 個房間，每間放一種解謎工具，答案直接寫在牆上，方便測試和觀察每種機關。
+ * ⑭ ⑮ 示範進階規則與變數（打開 3 個暗格 → 寶箱打開；點亮 2 個燭台 → 櫃子打開）。
  * 房間用畫面左右的箭頭繞一圈（不用先解開前一間）；通關信在大廳的「通關箱」裡，
  * 要用最後一間（大廳往左轉）暗格裡的鑰匙打開。
  */
@@ -40,7 +41,7 @@ const scenes: SceneDef[] = [
     answer('sc_hall', '2580'),
     {
       id: 'sc_hall_intro', kind: 'note', name: '說明紙條', position: [-2.2, 1.55, -2.996], props: { mount: 'wall' },
-      message: '這是機關展示館：每個房間一種機關，答案都寫在牆上。用畫面左右的箭頭（或鍵盤 ← →）換房間。通關箱要用「⑭ 暗格」房間裡找到的鑰匙打開。',
+      message: '這是機關展示館：每個房間一種機關，答案都寫在牆上。用畫面左右的箭頭（或鍵盤 ← →）換房間。⑭ ⑮ 示範進階規則（在編輯器左邊「⚙ 進階規則」可以看設定）。通關箱要用「⑯ 暗格」房間裡找到的鑰匙打開。',
     },
     lockedChest('sc_hall', { type: 'number', digits: 4, answer: '2580', wrongMessage: '密碼不對…' }, { position: [-0.9, 0, -1.3] }),
     {
@@ -48,7 +49,7 @@ const scenes: SceneDef[] = [
       requires: 'sc_item_hskey', openMessage: '通關箱打開了！',
     },
     { id: 'sc_hall_letter', kind: 'letter', name: '通關信', parent: 'sc_hall_final', position: [0, 0.36, 0], ending: true, message: '恭喜！你把機關展示館逛完了。' },
-    wallText('sc_hall_hint', '通關箱：用 ⑭ 暗格裡的鑰匙', 1.4, 1.3, 0.18),
+    wallText('sc_hall_hint', '通關箱：用 ⑯ 暗格裡的鑰匙', 1.4, 1.3, 0.18),
   ]),
   room('sc_date', '② 日期鎖', { wall: [150, 165, 185] }, [
     title('sc_date', '日期鎖'),
@@ -133,7 +134,33 @@ const scenes: SceneDef[] = [
     { id: 'sc_dark_candle2', kind: 'candle', name: '燭台（右）', position: [1.6, 0, -2.4], props: { arms: '3', lit: '0' }, requires: '*lighter' },
     lockedChest('sc_dark', { type: 'number', digits: 4, answer: '7391', wrongMessage: '密碼不對…' }, { position: [-0.6, 0, -1.2] }),
   ], { time: 'night', dark: true }),
-  room('sc_hotspot', '⑭ 暗格', { wall: [218, 208, 190], floor: 'wood' }, [
+  room('sc_count', '⑭ 規則・計數', { wallKind: 'wallpaper', wall: [225, 215, 235], floor: 'lightwood' }, [
+    title('sc_count', '進階規則・計數'),
+    wallText('sc_count_rule', '打開 3 個暗格 → 寶箱自己打開', 0, 2.05, 0.2),
+    wallText('sc_count_tip', '每打開一個暗格，變數「暗格」+1', 0, 1.25, 0.17),
+    ...[-1.6, 0, 1.6].map((x, i): ObjectDef => ({
+      id: `sc_count_hs${i + 1}`, kind: 'hotspot', name: `暗格 ${i + 1}`, position: [x, 1.65, WALL_Z], normal: [0, 0, 1], rotationY: 0,
+      message: `找到第 ${i + 1} 個暗格！`, props: { look: 'panel', size: '0.2' },
+    })),
+    {
+      id: 'sc_count_chest', kind: 'chest', name: '寶箱', position: [0, 0, -1.2], inspectable: true,
+      initialState: 'locked',      // 由進階規則打開
+    },
+    { id: 'sc_count_note', kind: 'note', name: '寶箱裡的紙條', parent: 'sc_count_chest', position: [0, 0.36, 0], message: '這個寶箱是「進階規則」打開的：3 個暗格都打開後，變數「暗格」變成 3，規則就把寶箱打開。' },
+  ]),
+  room('sc_rulecandle', '⑮ 規則・燭台', { wall: [150, 168, 148], floor: 'wood' }, [
+    title('sc_rulecandle', '進階規則・燭台'),
+    wallText('sc_rulecandle_rule', '兩個燭台都點亮 → 櫃子自己打開', 0, 2.05, 0.2),
+    wallText('sc_rulecandle_tip', '點亮一個燭台，變數「燭光」+1', 0, 1.65, 0.17),
+    { id: 'sc_rulecandle_lighter', kind: 'lighter', name: '打火機', position: [-0.9, 0, -0.5], rotationY: 0.3, gives: 'sc_item_lighter' },
+    { id: 'sc_rulecandle_c1', kind: 'candle', name: '左燭台', position: [-2.2, 0, -2.4], props: { arms: '3', lit: '0' }, requires: '*lighter' },
+    { id: 'sc_rulecandle_c2', kind: 'candle', name: '右燭台', position: [2.2, 0, -2.4], props: { arms: '3', lit: '0' }, requires: '*lighter' },
+    {
+      id: 'sc_rulecandle_cabinet', kind: 'cabinet', name: '櫃子', position: [0.6, 0, -2.2], inspectable: true,
+      initialState: 'locked',      // 由進階規則打開
+    },
+  ]),
+  room('sc_hotspot', '⑯ 暗格', { wall: [218, 208, 190], floor: 'wood' }, [
     title('sc_hotspot', '暗格'),
     wallText('sc_hotspot_answer', '牆上有小木板暗格', 0, 1.95, 0.22),
     wallText('sc_hotspot_answer2', '箱子背面還有一個看不出來的', 0, 1.6, 0.18),
@@ -156,6 +183,25 @@ scenes.forEach((s, i) => {
   s.exits = { right: scenes[(i + 1) % scenes.length].id, left: scenes[(i - 1 + scenes.length) % scenes.length].id };
 });
 
+/** ⑭ ⑮ 的進階規則：每個暗格 / 燭台讓變數 +1，數到了就把寶箱 / 櫃子打開 */
+const plusOne = (id: string, target: string, state: string, name: string): Rule =>
+  ({ id, when: { event: 'object.state', target, state }, then: [{ action: 'variable.add', name, value: 1 }] });
+const rules: Rule[] = [
+  plusOne('sc_rule_hs1', 'sc_count_hs1', 'open', '暗格'),
+  plusOne('sc_rule_hs2', 'sc_count_hs2', 'open', '暗格'),
+  plusOne('sc_rule_hs3', 'sc_count_hs3', 'open', '暗格'),
+  {
+    id: 'sc_rule_chest', when: { event: 'variable.changed', name: '暗格' }, if: [{ type: 'variable', name: '暗格', op: '>=', value: 3 }],
+    then: [{ action: 'object.setState', target: 'sc_count_chest', state: 'open' }, { action: 'ui.message', text: '3 個暗格都打開了，寶箱自己打開了！' }],
+  },
+  plusOne('sc_rule_c1', 'sc_rulecandle_c1', 'open', '燭光'),
+  plusOne('sc_rule_c2', 'sc_rulecandle_c2', 'open', '燭光'),
+  {
+    id: 'sc_rule_cabinet', when: { event: 'variable.changed', name: '燭光' }, if: [{ type: 'variable', name: '燭光', op: '>=', value: 2 }],
+    then: [{ action: 'object.setState', target: 'sc_rulecandle_cabinet', state: 'open' }, { action: 'ui.message', text: '兩個燭台都亮了，櫃子打開了！' }],
+  },
+];
+
 export const showcaseTemplate: Project = {
   meta: { title: '機關展示館', startScene: 'sc_hall', version: 2 },
   items: [
@@ -165,5 +211,6 @@ export const showcaseTemplate: Project = {
     { id: 'sc_item_hskey', name: '暗格鑰匙', description: '從暗格裡找到的鑰匙，可以打開大廳的通關箱。', icon: 'key' },
   ],
   scenes,
-  rules: [],
+  rules,
+  variables: [{ name: '暗格', initial: 0 }, { name: '燭光', initial: 0 }],
 };
