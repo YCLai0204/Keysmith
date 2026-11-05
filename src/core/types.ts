@@ -83,7 +83,7 @@ export interface ObjectDef {
   part?: string;
   /** 線索文字貼在表面上時，表面朝外的方向（相對於父物件）；rotationY 則是文字在表面上的旋轉 */
   normal?: Vec3;
-  /** 一般不用填，會依下面的設定自動決定（有鎖 → locked，否則 open），見 core/compile.ts */
+  /** 一般不用填，會依下面的設定自動決定（有鎖 → locked，否則 open），見 core/compile.ts；設成 locked 而沒有鎖 = 由進階規則打開 */
   initialState?: string;
   /** 點擊後進入 3D 檢視 */
   inspectable?: boolean;
@@ -144,16 +144,22 @@ export interface SceneDef {
 /** 背景聲：雨聲、風聲、壁爐的火、時鐘滴答（程式合成，見 ui/sound.ts） */
 export type Ambience = 'rain' | 'wind' | 'fire' | 'clock';
 
-/** 當…（觸發） */
+/** 當…（觸發）；object.state = 物件變成某個狀態（打開、點著、被拿走…），variable.changed = 變數的值變了 */
 export type Trigger =
   | { event: 'object.clicked'; target: string }
   | { event: 'item.used'; item: string; target: string }
-  | { event: 'lock.solved'; target: string };
+  | { event: 'lock.solved'; target: string }
+  | { event: 'object.state'; target: string; state: string }
+  | { event: 'variable.changed'; name: string };
+
+/** 變數的比較方式：等於、大於等於、小於等於 */
+export type CompareOp = '=' | '>=' | '<=';
 
 /** 如果…（條件） */
 export type Condition =
   | { type: 'hasItem'; item: string }
-  | { type: 'objectState'; target: string; state: string };
+  | { type: 'objectState'; target: string; state: string }
+  | { type: 'variable'; name: string; op: CompareOp; value: number };
 
 /** 就…（動作） */
 export type Action =
@@ -162,7 +168,15 @@ export type Action =
   | { action: 'inventory.remove'; item: string }
   | { action: 'ui.message'; text: string }
   | { action: 'scene.goto'; scene: string }
-  | { action: 'game.end'; text: string };
+  | { action: 'game.end'; text: string }
+  | { action: 'variable.set'; name: string; value: number }
+  | { action: 'variable.add'; name: string; value: number };
+
+/** 變數：記一個數字（例如點亮了幾個燭台），一開始是 initial */
+export interface VariableDef {
+  name: string;
+  initial: number;
+}
 
 export interface Rule {
   id: string;
@@ -182,5 +196,8 @@ export interface Project {
   };
   items: ItemDef[];
   scenes: SceneDef[];
+  /** 進階規則（編輯器的「⚙ 進階規則」），和物件設定自動產生的規則一起執行 */
   rules: Rule[];
+  /** 進階規則用的變數；沒有就是沒用到 */
+  variables?: VariableDef[];
 }

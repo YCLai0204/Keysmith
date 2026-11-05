@@ -463,6 +463,10 @@ export class Player {
       const item = def.requires ? this.engine.item(def.requires) : undefined;
       toast(item ? `鎖住了，需要「${item.name}」。` : '鎖住了。');
       sound.locked();
+    } else if (this.engine.stateOf(id) === 'locked') {
+      // 由進階規則打開的東西：還沒達成條件
+      toast('鎖住了。好像要先完成什麼才會打開…');
+      sound.locked();
     }
   }
 

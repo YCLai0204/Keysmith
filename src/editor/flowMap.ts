@@ -1,7 +1,7 @@
-import { ANY_LIGHTER, isLockable, isOnSurface, requiredItems } from '../core/compile';
+import { ANY_LIGHTER, isLockable, isOnSurface, isRuleLocked, requiredItems } from '../core/compile';
 import { LOCK_LABEL, formatAnswer, normalizeAnswer } from '../core/locks';
 import type { SolveResult, SolveStep } from '../core/solver';
-import type { LockDef, ObjectDef, Project } from '../core/types';
+import type { LockDef, ObjectDef, Project, Rule } from '../core/types';
 
 /**
  * 謎題流程圖：用圖看整個謎題「什麼東西打開什麼」。
@@ -71,6 +71,7 @@ function findClues(project: Project, lock: LockDef): ObjectDef[] {
 
 /** 鎖的說明：第一行是怎麼開，第二行是線索在哪裡 */
 function lockSub(project: Project, o: ObjectDef): { sub: string; note?: string; warn?: boolean } {
+  if (isRuleLocked(o)) return { sub: '由進階規則打開' };
   if (o.requires != null) {
     if (o.requires === ANY_LIGHTER) return { sub: '需要任何一個打火機', warn: !requiredItems(project, o).length };
     const item = project.items.find(i => i.id === o.requires);
@@ -135,6 +136,28 @@ export function buildFlow(project: Project): { nodes: FlowNode[]; edges: FlowEdg
     for (const side of ['left', 'right'] as const) {
       const to = s.exits?.[side];
       if (to && project.scenes.some(x => x.id === to)) edges.push({ from: roomId(s.id), to: roomId(to), kind: 'turn' });
+    }
+  }
+  // 進階規則打開的東西：從規則用到的物件連過來（例如兩個燭台 → 門）；
+  // 條件是變數的話，往回找是哪些物件會改變這個變數
+  const sourcesOf = (r: Rule): string[] => [
+    ...('target' in r.when ? [r.when.target] : []),
+    ...(r.if ?? []).flatMap(c => (c.type === 'objectState' ? [c.target] : [])),
+  ];
+  const feeds = (name: string) => project.rules.filter(r => r.then.some(a => (a.action === 'variable.add' || a.action === 'variable.set') && a.name === name)).flatMap(sourcesOf);
+  for (const r of project.rules) {
+    const vars = [...(r.when.event === 'variable.changed' ? [r.when.name] : []), ...(r.if ?? []).flatMap(c => (c.type === 'variable' ? [c.name] : []))];
+    const from = [...sourcesOf(r), ...vars.flatMap(feeds)];
+    for (const a of r.then) {
+      if (a.action !== 'object.setState' || a.state !== 'open') continue;
+      const target = objects.get(a.target);
+      const to = target && nodeOf(target);
+      if (!to) continue;
+      for (const id of from) {
+        const src = objects.get(id);
+        const node = src && nodeOf(src);
+        if (node && node !== to) edges.push({ from: node, to, kind: 'opens' });
+      }
     }
   }
   // 同一條線只畫一次（一把鑰匙同時在清單裡兩次之類）

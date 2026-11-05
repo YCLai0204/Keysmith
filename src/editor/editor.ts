@@ -12,6 +12,7 @@ import { buildGameHtml, download, safeFileName, type ExportQuality } from './exp
 import { History } from './history';
 import { renderFlowMap } from './flowMap';
 import { renderRoomMap } from './roomMap';
+import { renderRules } from './rulesPanel';
 import { moveInto, renderObjectInspector, renderSceneInspector, type EditOptions, type EditorContext } from './inspector';
 import { findTraySpot, freeSpotNear, freeTraySpot, isContainable, overlapPairs } from './layout';
 import { Stage } from './stage';
@@ -404,6 +405,27 @@ export class Editor implements EditorContext {
     requestAnimationFrame(() => dialog.classList.add('show'));
   }
 
+  /** 進階規則：「當…如果…就…」和變數；改了馬上存起來（可以復原） */
+  openRules() {
+    const close = () => { dialog.classList.remove('show'); setTimeout(() => dialog.remove(), 300); };
+    const body = h('div', { className: 'ed-rules-scroll' });
+    const render = () => {
+      const top = body.scrollTop;
+      body.replaceChildren(renderRules(this, render));
+      body.scrollTop = top;
+    };
+    render();
+    const dialog = h('div', { className: 'dialog ed-export' },
+      h('div', { className: 'ed-export-card ed-rules-card' },
+        h('h3', {}, '⚙ 進階規則'),
+        h('p', { className: 'help' }, '物件設定（鎖、鑰匙、門）做不到的條件，在這裡用「當…如果…就…」設定。例如：兩個燭台都點亮，門才會開。'),
+        body,
+        h('div', { className: 'ed-row ed-export-actions' }, h('button', { className: 'ghost', textContent: '關閉', onclick: close }))));
+    dialog.addEventListener('pointerdown', e => { if (e.target === dialog) close(); });
+    document.body.append(dialog);
+    requestAnimationFrame(() => dialog.classList.add('show'));
+  }
+
   /** 謎題流程圖：什麼東西打開什麼、密碼的線索在哪裡；點一格就跳到那個物件 */
   private openFlowMap() {
     const close = () => { dialog.classList.remove('show'); setTimeout(() => dialog.remove(), 300); };
@@ -560,7 +582,8 @@ export class Editor implements EditorContext {
         h('div', { className: 'ed-row ed-room-actions' },
           h('button', { className: 'ghost small', textContent: '＋ 新增房間', onclick: () => this.addScene() }),
           h('button', { className: 'ghost small', textContent: '🗺 房間地圖', title: '看所有房間怎麼連在一起', onclick: () => this.openRoomMap() }),
-          h('button', { className: 'ghost small', textContent: '🧩 謎題流程', title: '用圖看什麼東西打開什麼、密碼的線索在哪裡', onclick: () => this.openFlowMap() }))),
+          h('button', { className: 'ghost small', textContent: '🧩 謎題流程', title: '用圖看什麼東西打開什麼、密碼的線索在哪裡', onclick: () => this.openFlowMap() }),
+          h('button', { className: 'ghost small', textContent: '⚙ 進階規則', title: '用「當…如果…就…」設定特別的條件，例如兩個燭台都點亮才開門', onclick: () => this.openRules() }))),
       h('section', { className: 'ed-section' }, h('h4', {}, '物件庫'), h('small', { className: 'help' }, '點一下加入目前的房間'), ...palettes),
       h('section', { className: 'ed-section' }, h('h4', {}, '這個房間的物件'), this.objectList, this.floorDrop,
         h('small', { className: 'help' }, '可以把鑰匙、信封拖到箱子上，直接放進箱子裡')),
@@ -796,7 +819,7 @@ export class Editor implements EditorContext {
       return [];
     }
     // 只有影響玩法的設定才算進去：拖曳物件換位置不用重算
-    const signature = JSON.stringify([p.meta.startScene, p.items, p.rules, p.scenes.map(s => [s.id, s.exits,
+    const signature = JSON.stringify([p.meta.startScene, p.items, p.rules, p.variables, p.scenes.map(s => [s.id, s.exits,
       s.objects.map(o => [o.id, o.parent, o.lock, o.requires, o.gives, o.goto, o.message, o.ending, o.initialState])])]);
     if (signature !== this.solve.signature) this.solve = { signature, result: solveProject(p) };
     const r = this.solve.result!;

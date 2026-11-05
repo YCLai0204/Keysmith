@@ -1,6 +1,6 @@
 import { compileRules, initialStateOf } from './compile';
 import { checkAnswer, sequenceButtons } from './locks';
-import type { Action, Condition, ItemDef, ObjectDef, Project, Rule, Trigger } from './types';
+import type { Action, CompareOp, Condition, ItemDef, ObjectDef, Project, Rule, Trigger } from './types';
 
 /** 遊戲進度：所在房間、背包、每個物件的狀態、已解開的鎖 */
 export interface EngineSnapshot {
@@ -10,7 +10,12 @@ export interface EngineSnapshot {
   solved: string[];
   /** 按鈕順序鎖：每個鎖最近按的幾顆按鈕（最多比答案少一顆） */
   presses?: [string, string[]][];
+  /** 進階規則的變數 */
+  vars?: [string, number][];
 }
+
+/** 規則觸發規則（例如燭台點著 → 變數 +1 → 門打開）一次最多連鎖幾次，避免規則互相觸發停不下來 */
+const MAX_CHAIN = 200;
 
 /** 引擎通知畫面的事件 */
 export type GameEvent =
@@ -31,6 +36,11 @@ export class GameEngine {
   private readonly solved = new Set<string>();
   /** 按鈕順序鎖 → 最近按的幾顆按鈕 */
   private readonly presses = new Map<string, string[]>();
+  /** 進階規則的變數 */
+  private readonly vars = new Map<string, number>();
+  /** 規則造成的變化（物件狀態、變數）引發的下一批觸發，等目前的規則做完才依序處理 */
+  private readonly queue: Trigger[] = [];
+  private draining = false;
   private readonly objects = new Map<string, ObjectDef>();
   private readonly listeners = new Set<(e: GameEvent) => void>();
   /** 物件設定自動產生的規則 + 使用者自訂的規則 */
@@ -45,6 +55,7 @@ export class GameEngine {
         this.states.set(o.id, initialStateOf(o));
       }
     }
+    for (const v of project.variables ?? []) this.vars.set(v.name, v.initial);
     this.rules = [...compileRules(project), ...project.rules];
   }
 
@@ -65,13 +76,20 @@ export class GameEngine {
     return this.states.get(id) ?? '';
   }
 
+  variable(name: string): number {
+    return this.vars.get(name) ?? 0;
+  }
+
   isSolved(lockOwnerId: string): boolean {
     return this.solved.has(lockOwnerId);
   }
 
   /** 目前的遊戲進度（可通關檢查器用來來回試不同的走法，之後也能用來存檔） */
   snapshot(): EngineSnapshot {
-    return { scene: this.scene, inventory: [...this.inventory], states: [...this.states], solved: [...this.solved], presses: [...this.presses].map(([k, v]) => [k, [...v]]) };
+    return {
+      scene: this.scene, inventory: [...this.inventory], states: [...this.states], solved: [...this.solved],
+      presses: [...this.presses].map(([k, v]) => [k, [...v]]), vars: [...this.vars],
+    };
   }
 
   restore(s: EngineSnapshot) {
@@ -83,10 +101,26 @@ export class GameEngine {
     for (const id of s.solved) this.solved.add(id);
     this.presses.clear();
     for (const [k, v] of s.presses ?? []) this.presses.set(k, [...v]);
+    this.vars.clear();
+    for (const [k, v] of s.vars ?? []) this.vars.set(k, v);
   }
 
   /** 觸發事件；回傳是否有任何規則被執行 */
   trigger(t: Trigger): boolean {
+    const fired = this.fire(t);
+    if (this.draining) return fired;
+    // 規則引發的變化排隊處理：例如燭台的「蠟燭點著了」先顯示，接著才是它造成的「門打開了」
+    this.draining = true;
+    try {
+      for (let n = 0; this.queue.length && n < MAX_CHAIN; n++) this.fire(this.queue.shift()!);
+    } finally {
+      this.queue.length = 0;
+      this.draining = false;
+    }
+    return fired;
+  }
+
+  private fire(t: Trigger): boolean {
     // 先找出全部符合的規則再執行，避免前一條規則改了狀態影響後一條的判斷
     const matched = this.rules.filter(r => matches(r.when, t) && (r.if ?? []).every(c => this.check(c)));
     for (const rule of matched) for (const a of rule.then) this.run(a);
@@ -129,15 +163,27 @@ export class GameEngine {
     switch (c.type) {
       case 'hasItem': return this.inventory.includes(c.item);
       case 'objectState': return this.stateOf(c.target) === c.state;
+      case 'variable': return compare(this.variable(c.name), c.op, c.value);
     }
   }
 
   private run(a: Action) {
     switch (a.action) {
-      case 'object.setState':
+      case 'object.setState': {
+        const before = this.stateOf(a.target);
         this.states.set(a.target, a.state);
         this.emit({ type: 'state', target: a.target, state: a.state });
+        if (before !== a.state) this.queue.push({ event: 'object.state', target: a.target, state: a.state });
         break;
+      }
+      case 'variable.set':
+      case 'variable.add': {
+        const before = this.variable(a.name);
+        const after = a.action === 'variable.set' ? a.value : before + a.value;
+        this.vars.set(a.name, after);
+        if (after !== before) this.queue.push({ event: 'variable.changed', name: a.name });
+        break;
+      }
       case 'inventory.add':
         if (!this.inventory.includes(a.item)) this.inventory.push(a.item);
         this.emit({ type: 'inventory' });
@@ -169,6 +215,10 @@ export class GameEngine {
   private emit(e: GameEvent) {
     for (const fn of this.listeners) fn(e);
   }
+}
+
+function compare(v: number, op: CompareOp, target: number): boolean {
+  return op === '>=' ? v >= target : op === '<=' ? v <= target : v === target;
 }
 
 /** 規則的 when 裡寫到的欄位都要和觸發相同 */

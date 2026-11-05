@@ -49,6 +49,11 @@ export function solveProject(project: Project): SolveResult {
   const objects = new Map(allObjects(project).map(o => [o.id, o]));
   const sceneOf = new Map(project.scenes.flatMap(s => s.objects.map(o => [o.id, s.id] as const)));
   const rules = engine.rules;
+  // 進階規則有用到的物件（例如「兩個燭台都點著才開門」的燭台），可通關檢查就要試
+  const usedByRules = new Set(project.rules.flatMap(r => [
+    'target' in r.when ? r.when.target : '',
+    ...(r.if ?? []).flatMap(c => (c.type === 'objectState' ? [c.target] : [])),
+  ]));
 
   /** 玩家碰得到這個物件：沒被拿走，而且不在還鎖著的箱子裡 */
   const reachable = (o: ObjectDef): boolean => {
@@ -74,7 +79,7 @@ export function solveProject(project: Project): SolveResult {
         list.push({ step: { kind: 'lock', scene: scene.id, object: o.id }, run: () => { engine.submitLock(o.id, answer); } });
       }
       // 只試有規則會用到的道具；點燭台只是讓房間變亮，不影響能不能通關，不用試（不然燭台一多要試的走法會暴增）
-      for (const item of o.kind === 'candle' ? [] : engine.inventory) {
+      for (const item of o.kind === 'candle' && !usedByRules.has(o.id) ? [] : engine.inventory) {
         const useful = rules.some(r => r.when.event === 'item.used' && r.when.target === o.id && (r.when.item === item || !r.when.item));
         if (useful) list.push({ step: { kind: 'use', scene: scene.id, object: o.id, item }, run: fire({ event: 'item.used', item, target: o.id }) });
       }
@@ -95,7 +100,7 @@ export function solveProject(project: Project): SolveResult {
   };
 
   const keyOf = (s: EngineSnapshot) =>
-    `${s.scene}|${[...s.inventory].sort().join(',')}|${s.states.map(([k, v]) => `${k}=${v}`).join(',')}|${[...s.solved].sort().join(',')}`;
+    `${s.scene}|${[...s.inventory].sort().join(',')}|${s.states.map(([k, v]) => `${k}=${v}`).join(',')}|${[...s.solved].sort().join(',')}|${(s.vars ?? []).map(([k, v]) => `${k}=${v}`).join(',')}`;
 
   const nodes: Node[] = [{ snap: engine.snapshot(), parent: -1, step: null, wins: false, next: [] }];
   const seen = new Map<string, number>([[keyOf(nodes[0].snap), 0]]);

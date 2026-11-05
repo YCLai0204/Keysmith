@@ -475,6 +475,32 @@ body.mode-edit #playUI { display: none; }
 .ed-room-actions { margin-top: 6px; }
 .ed-room-actions button { flex: 1; }
 .ed-map-card { width: min(900px, 100%); }
+.ed-rules-card { width: min(820px, 100%); }
+.ed-rules-scroll { max-height: 62vh; margin: 10px 0; padding-right: 6px; overflow: auto; }
+.ed-rules section { margin-bottom: 16px; }
+.ed-rules h4 { margin: 0 0 6px; font: 700 15px var(--font-serif); color: var(--gold); }
+.ed-rule { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--glass-border); border-radius: 12px; background: rgba(255, 255, 255, .03); }
+.ed-rule-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; color: var(--gold-light); }
+.ed-rule-part { display: grid; grid-template-columns: 40px 1fr; gap: 8px; align-items: start; margin: 6px 0; }
+.ed-rule-part > b { padding-top: 7px; color: var(--gold); font: 700 14px var(--font-serif); }
+.ed-rule-lines { display: grid; gap: 6px; justify-items: start; }
+.ed-rule-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+.ed-rule-line select, .ed-rule-line input {
+  max-width: 230px;
+  padding: 6px 8px;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, .35);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.ed-rule-line select option, .ed-rule-line select optgroup { background: #1c1610; }
+.ed-rule-line select:focus, .ed-rule-line input:focus { border-color: var(--gold); outline: none; }
+.ed-rule-line .ed-rule-num { width: 72px; }
+.ed-rule-line .ed-rule-text { width: 230px; }
+.ed-rule-word { color: var(--muted); font-size: 13px; }
+.ed-rule-x { padding: 4px 8px; }
 .ed-map-scroll { max-height: 60vh; margin: 12px 0; overflow: auto; border-radius: 10px; background: rgba(0, 0, 0, .3); }
 .ed-map { display: block; }
 /* 謎題流程圖 */

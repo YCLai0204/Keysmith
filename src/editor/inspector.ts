@@ -41,13 +41,15 @@ export interface EditorContext {
   focus(id: string | null): void;
   /** 進入「點表面貼上線索」模式；onObject 有值時先進入那個物件的特寫 */
   startPlacing(onObject?: string, kind?: SurfaceKind): void;
+  /** 打開「進階規則」視窗 */
+  openRules(): void;
 }
 
 /** 可以進入特寫（翻轉查看、貼線索）的物件 */
 const FOCUSABLE = new Set(['chest', 'safe', 'cabinet', 'table', 'letter', 'door', 'bookshelf']);
 
-type LockMode = 'none' | LockType | 'key';
-const lockModeOf = (o: ObjectDef): LockMode => (o.lock ? o.lock.type : o.requires != null ? 'key' : 'none');
+type LockMode = 'none' | LockType | 'key' | 'rule';
+const lockModeOf = (o: ObjectDef): LockMode => (o.lock ? o.lock.type : o.requires != null ? 'key' : o.initialState === 'locked' ? 'rule' : 'none');
 
 // ---------- 表單小工具 ----------
 
@@ -532,6 +534,10 @@ function lockSection(ctx: EditorContext, o: ObjectDef) {
     } else if (m === 'none') {
       delete o.lock;
       delete o.requires;
+    } else if (m === 'rule') {
+      delete o.lock;
+      delete o.requires;
+      o.initialState = 'locked';
     } else {
       o.lock = NEW_LOCK[m]();
       delete o.requires;
@@ -542,7 +548,9 @@ function lockSection(ctx: EditorContext, o: ObjectDef) {
     ['none', '不上鎖'],
     ...(Object.keys(LOCK_LABEL) as LockType[]).map(t => [t, t === 'sequence' ? '照順序按按鈕' : `輸入${LOCK_LABEL[t]}`] as [LockMode, string]),
     ['key', '使用鑰匙'],
+    ['rule', '由進階規則打開'],
   ];
+  const ruleCount = ctx.project.rules.filter(r => r.then.some(a => a.action === 'object.setState' && a.target === o.id)).length;
   return section('上鎖',
     field('怎麼打開', choose<LockMode>(options, mode, setMode)),
     o.lock && lockFields(ctx, o, o.lock),
@@ -552,7 +560,12 @@ function lockSection(ctx: EditorContext, o: ObjectDef) {
           v => ctx.edit(() => { o.requires = v; }))
         : h('p', { className: 'help warn' }, '專案裡還沒有鑰匙，先從左邊物件庫加一把鑰匙'),
       '玩家要先在背包選取這把鑰匙，再點這個物件'),
-    mode !== 'none' && field('打開時顯示', text(o.openMessage ?? '', v => ctx.edit(() => { o.openMessage = v || undefined; }, { merge: `open-${o.id}` }))),
+    mode === 'rule' && h('div', {},
+      h('small', { className: 'help' }, ruleCount
+        ? `有 ${ruleCount} 條進階規則會改變它。`
+        : '一開始鎖著，達成你在「進階規則」設定的條件才會打開（例如兩個燭台都點亮）。'),
+      h('button', { className: 'ghost small wide', textContent: '⚙ 打開進階規則', onclick: () => ctx.openRules() })),
+    mode !== 'none' && mode !== 'rule' && field('打開時顯示', text(o.openMessage ?? '', v => ctx.edit(() => { o.openMessage = v || undefined; }, { merge: `open-${o.id}` }))),
   );
 }
 
@@ -769,7 +782,7 @@ function placeSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | unde
   );
 }
 
-const isLocked = (o: ObjectDef) => !!o.lock || o.requires != null;
+const isLocked = (o: ObjectDef) => !!o.lock || o.requires != null || o.initialState === 'locked';
 
 /** 「放在哪裡」選單裡代表「牆上」的值 */
 const WALL = '__wall';

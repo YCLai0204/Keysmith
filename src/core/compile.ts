@@ -16,10 +16,13 @@ export function initialStateOf(o: ObjectDef): string {
 /** 貼在表面上的東西（線索文字、暗格）：parent 是「貼在哪個物件上」，不是「放在哪個箱子裡」，箱子鎖著也碰得到 */
 export const isOnSurface = (o: Pick<ObjectDef, 'kind'>) => o.kind === 'clue' || o.kind === 'hotspot';
 
-/** 有密碼鎖或需要鑰匙 */
+/** 有密碼鎖、需要鑰匙，或是由進階規則打開（一開始就鎖著） */
 export function isLockable(o: ObjectDef): boolean {
-  return !!o.lock || o.requires != null;
+  return !!o.lock || o.requires != null || o.initialState === 'locked';
 }
+
+/** 沒有鎖也不用鑰匙、一開始鎖著，要靠進階規則打開 */
+export const isRuleLocked = (o: ObjectDef) => !o.lock && o.requires == null && o.initialState === 'locked';
 
 /** 用了不會消失的道具：打火機可以點很多個燭台（鑰匙用一次就不見） */
 export const isReusable = (item: ItemDef | undefined) => item?.icon === 'lighter';

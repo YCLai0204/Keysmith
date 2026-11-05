@@ -1,4 +1,4 @@
-import { ANY_LIGHTER, allObjects, requiredItems } from './compile';
+import { ANY_LIGHTER, allObjects, isRuleLocked, requiredItems } from './compile';
 import { answerProblem } from './locks';
 import { migrateProject } from './migrate';
 import type { ObjectDef, Project } from './types';
@@ -55,10 +55,33 @@ export function validateProject(p: Project): Issue[] {
     }
   }
 
-  // 自訂規則裡的換場景
-  for (const r of p.rules) {
+  // 進階規則：用到的東西都還在
+  const varNames = new Set((p.variables ?? []).map(v => v.name));
+  p.rules.forEach((r, i) => {
+    const label = `第 ${i + 1} 條規則`;
+    const bad = (text: string) => issues.push({ level: 'error', text: `${label}${text}`, key: `rule:${r.id}:${text}` });
+    const when = r.when;
+    if ('target' in when && !objectIds.has(when.target)) bad('用到的物件已經被刪除');
+    if ('item' in when && !itemIds.has(when.item)) bad('用到的道具已經被刪除');
+    if (when.event === 'variable.changed' && !varNames.has(when.name)) bad(`用到的變數「${when.name}」已經被刪除`);
+    for (const c of r.if ?? []) {
+      if (c.type === 'objectState' && !objectIds.has(c.target)) bad('的條件用到的物件已經被刪除');
+      if (c.type === 'hasItem' && !itemIds.has(c.item)) bad('的條件用到的道具已經被刪除');
+      if (c.type === 'variable' && !varNames.has(c.name)) bad(`的條件用到的變數「${c.name}」已經被刪除`);
+    }
     for (const a of r.then) {
-      if (a.action === 'scene.goto' && !sceneIds.has(a.scene)) issues.push({ level: 'error', text: `規則「${r.id}」通往的房間不存在` });
+      if (a.action === 'scene.goto' && !sceneIds.has(a.scene)) bad('通往的房間不存在');
+      if (a.action === 'object.setState' && !objectIds.has(a.target)) bad('要改變的物件已經被刪除');
+      if ((a.action === 'inventory.add' || a.action === 'inventory.remove') && !itemIds.has(a.item)) bad('給或拿走的道具已經被刪除');
+      if ((a.action === 'variable.set' || a.action === 'variable.add') && !varNames.has(a.name)) bad(`用到的變數「${a.name}」已經被刪除`);
+    }
+    if (!r.then.length) issues.push({ level: 'warning', text: `${label}還沒有設定「就…」要做什麼`, key: `rule:${r.id}:empty` });
+  });
+  // 設成「由進階規則打開」的物件，要有規則會打開它
+  for (const s of p.scenes) {
+    for (const o of s.objects) {
+      const opened = p.rules.some(r => r.then.some(a => a.action === 'object.setState' && a.target === o.id && a.state === 'open'));
+      if (isRuleLocked(o) && !opened) issues.push({ level: 'warning', text: `「${o.name}」設成由進階規則打開，但還沒有規則會打開它`, scene: s.id, object: o.id });
     }
   }
 
