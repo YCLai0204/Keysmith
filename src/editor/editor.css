@@ -226,6 +226,17 @@ body.mode-edit #playUI { display: none; }
 .ed-fold > summary .grow { flex: 1; }
 .ed-fold > summary small { color: var(--muted); font-weight: 400; }
 .ed-fold > .ed-palette { margin: 0; padding: 0 8px 8px; }
+.ed-chapter > summary { gap: 4px; padding: 5px 6px 5px 10px; }
+.ed-chapter > summary .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-chapter .ghost.small.ed-chapter-tool { flex: none; padding: 1px 6px; border-radius: 6px; font-size: 12px; line-height: 1.5; }
+/* 小按鈕平常藏起來，滑鼠移到大關標題上才出現，名稱才放得下 */
+.ed-chapter .ed-chapter-tool { display: none; }
+.ed-chapter > summary:hover .ed-chapter-tool, .ed-chapter > summary:focus-within .ed-chapter-tool { display: inline-block; }
+.ed-chapter-rooms { display: flex; flex-direction: column; gap: 2px; padding: 0 4px 6px; }
+.ed-chapter-rooms > .help { padding: 2px 8px; }
+.ed-chapter.drop-ok, .ed-chapter-loose.drop-ok { outline: 2px solid var(--success); outline-offset: -2px; }
+.ed-chapter-loose { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; border-radius: 10px; }
+.ed-chapter-loose > .help { padding: 0 10px; }
 .ed-card {
   display: flex;
   flex-direction: column;

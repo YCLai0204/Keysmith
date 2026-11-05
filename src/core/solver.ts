@@ -1,3 +1,4 @@
+import { sceneLabel } from './chapters';
 import { allObjects, isLockable, isOnSurface, isReusable } from './compile';
 import { GameEngine, type EngineSnapshot } from './engine';
 import { LOCK_LABEL, answerProblem, formatAnswer } from './locks';
@@ -178,7 +179,7 @@ function explainStuck(
   const minor: (SolveResult['reasons'][number] & { need: string })[] = [];
   const explained = new Set<string>();
   const itemName = (id: string) => `「${project.items.find(i => i.id === id)?.name ?? '道具'}」`;
-  const sceneName = (id: string) => `「${project.scenes.find(s => s.id === id)?.name ?? '房間'}」`;
+  const sceneName = (id: string) => { const s = project.scenes.find(x => x.id === id); return `「${s ? sceneLabel(project, s) : '房間'}」`; };
   const at = (o: ObjectDef) => ({ scene: sceneOf.get(o.id), object: o.id });
   /** 一路往外找，看物件被包在哪些箱子裡 */
   const containers = (o: ObjectDef): ObjectDef[] => {
@@ -232,7 +233,7 @@ function explainStuck(
 export function describeStep(project: Project, step: SolveStep): string {
   const obj = 'object' in step ? allObjects(project).find(o => o.id === step.object) : undefined;
   const name = `「${obj?.name ?? '物件'}」`;
-  const sceneName = (id: string) => `「${project.scenes.find(s => s.id === id)?.name ?? '房間'}」`;
+  const sceneName = (id: string) => { const s = project.scenes.find(x => x.id === id); return `「${s ? sceneLabel(project, s) : '房間'}」`; };
   switch (step.kind) {
     case 'turn': return `${step.side === 'left' ? '往左' : '往右'}轉到${sceneName(step.to)}`;
     case 'lock': {

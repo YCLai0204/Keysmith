@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DEFAULT_BRIGHTNESS, LOW, TEX } from '../config';
+import { sceneLabel } from '../core/chapters';
 import { GameEngine, type GameEvent } from '../core/engine';
 import type { ItemDef, Project, SceneDef, TimeKey } from '../core/types';
 import { InspectView } from '../inspect3d/inspectView';
@@ -155,7 +156,7 @@ export class Player {
     this.needsRender = this.needsShadow = true;
     this.setTime(this.active.def.time);
     setAmbience(this.active.def.ambience ?? null);
-    this.panel.setSceneTitle(this.engine.project.meta.title, this.active.def.name);
+    this.panel.setSceneTitle(this.engine.project.meta.title, sceneLabel(this.engine.project, this.active.def));
     this.refreshNav();
     this.refreshHint();
     this.refreshFlashlight();

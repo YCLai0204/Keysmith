@@ -1,3 +1,4 @@
+import { chapterLabel, moveSceneToChapter, sceneLabel, sceneNumber, shiftScene } from '../core/chapters';
 import { ANY_LIGHTER } from '../core/compile';
 import { newId } from '../core/ids';
 import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, extendPattern, formatAnswer, normalizeAnswer } from '../core/locks';
@@ -117,9 +118,11 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
   const isStart = project.meta.startScene === scene.id;
   const wainscot = scene.room.wainscot;
   const title = h('strong', {}, scene.name);
+  const chapters = project.chapters ?? [];
+  const number = sceneNumber(project, scene);
 
   return h('div', {},
-    h('div', { className: 'ed-inspector-head' }, h('span', { className: 'ed-kind' }, '🏠'), h('div', {}, h('small', {}, '房間'), title)),
+    h('div', { className: 'ed-inspector-head' }, h('span', { className: 'ed-kind' }, '🏠'), h('div', {}, h('small', {}, number ? `房間 ${number}` : '房間'), title)),
     section('基本',
       field('房間名稱', text(scene.name, v => {
         title.textContent = v;
@@ -134,6 +137,13 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
         ctx.edit(() => { if (v) scene.ambience = v; else delete scene.ambience; });
         if (v) previewAmbience(v);
       }), '玩家在這個房間時一直播放的聲音；選了會先試聽 3 秒'),
+      chapters.length > 0 && field('所屬大關', choose<string>([['', '（不分大關）'], ...chapters.map(c => [c.id, chapterLabel(project, c)] as [string, string])],
+        scene.chapter ?? '', v => ctx.edit(() => moveSceneToChapter(project, scene.id, v || undefined), { rebuildInspector: true })),
+      '房間會依大關編號成 1-1、1-2、2-1…；只是整理用，不影響遊戲怎麼走'),
+      chapters.length > 0 && field('順序', h('div', { className: 'ed-row' },
+        h('button', { className: 'ghost small', textContent: '↑ 往前', onclick: () => ctx.edit(() => shiftScene(project, scene.id, -1), { rebuildInspector: true }) }),
+        h('button', { className: 'ghost small', textContent: '↓ 往後', onclick: () => ctx.edit(() => shiftScene(project, scene.id, 1), { rebuildInspector: true }) })),
+      '在同一個大關裡調整前後，編號會跟著變'),
       isStart
         ? h('p', { className: 'ed-badge' }, '★ 遊戲從這個房間開始')
         : h('button', { className: 'ghost small', textContent: '★ 設為起始房間',
@@ -191,7 +201,7 @@ function exitsSection(ctx: EditorContext) {
   const { project, scene } = ctx;
   const others = project.scenes.filter(s => s.id !== scene.id);
   if (!others.length) return section('左右轉向', h('small', { className: 'help' }, '新增第二個房間後，可以設定往左 / 往右轉會看到哪個房間。'));
-  const options: [string, string][] = [['', '（沒有）'], ...others.map(s => [s.id, s.name] as [string, string])];
+  const options: [string, string][] = [['', '（沒有）'], ...others.map(s => [s.id, sceneLabel(project, s)] as [string, string])];
   const set = (side: 'left' | 'right', to: string) => ctx.edit(() => {
     const exits = { ...scene.exits };
     if (to) exits[side] = to; else delete exits[side];
@@ -826,7 +836,7 @@ function doorSection(ctx: EditorContext, o: ObjectDef) {
   const hasReturn = target?.objects.some(x => x.goto === ctx.scene.id);
   return section(KIND_LABEL[o.kind],
     field('通往', others.length
-      ? choose<string>([['', '（還沒設定）'], ...others.map(s => [s.id, s.name] as [string, string])], o.goto ?? '',
+      ? choose<string>([['', '（還沒設定）'], ...others.map(s => [s.id, sceneLabel(ctx.project, s)] as [string, string])], o.goto ?? '',
         v => ctx.edit(() => { o.goto = v || undefined; }, { rebuildInspector: true }))
       : h('p', { className: 'help warn' }, '專案裡只有一個房間，先在左邊「＋ 新增房間」'),
     o.kind === 'stairs' ? '玩家點樓梯就會走到那個房間' : '門打開後，玩家點門就會走到那個房間'),

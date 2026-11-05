@@ -2,7 +2,7 @@ import type { Color, FloorKind, LockDef, ObjectDef, Project, Rule, SceneDef, Wal
 
 /**
  * 模板「機關展示館」：16 個房間，每間放一種解謎工具，答案直接寫在牆上，方便測試和觀察每種機關。
- * ⑭ ⑮ 示範進階規則與變數（打開 3 個暗格 → 寶箱打開；點亮 2 個燭台 → 櫃子打開）。
+ * 分成 3 個大關（房間編號 1-1～3-3）；3-1、3-2 示範進階規則與變數（打開 3 個暗格 → 寶箱打開；點亮 2 個燭台 → 櫃子打開）。
  * 房間用畫面左右的箭頭繞一圈（不用先解開前一間）；通關信在大廳的「通關箱」裡，
  * 要用最後一間（大廳往左轉）暗格裡的鑰匙打開。
  */
@@ -36,12 +36,12 @@ function room(id: string, name: string, style: RoomStyleArgs, objects: ObjectDef
 }
 
 const scenes: SceneDef[] = [
-  room('sc_hall', '① 大廳・數字鎖', { wall: [218, 208, 190] }, [
+  room('sc_hall', '大廳・數字鎖', { wall: [218, 208, 190] }, [
     title('sc_hall', '數字鎖'),
     answer('sc_hall', '2580'),
     {
       id: 'sc_hall_intro', kind: 'note', name: '說明紙條', position: [-2.2, 1.55, -2.996], props: { mount: 'wall' },
-      message: '這是機關展示館：每個房間一種機關，答案都寫在牆上。用畫面左右的箭頭（或鍵盤 ← →）換房間。⑭ ⑮ 示範進階規則（在編輯器左邊「⚙ 進階規則」可以看設定）。通關箱要用「⑯ 暗格」房間裡找到的鑰匙打開。',
+      message: '這是機關展示館：每個房間一種機關，答案都寫在牆上。用畫面左右的箭頭（或鍵盤 ← →）換房間。3-1、3-2 示範進階規則（在編輯器左邊「⚙ 進階規則」可以看設定）。通關箱要用「3-3 暗格」房間裡找到的鑰匙打開。',
     },
     lockedChest('sc_hall', { type: 'number', digits: 4, answer: '2580', wrongMessage: '密碼不對…' }, { position: [-0.9, 0, -1.3] }),
     {
@@ -49,45 +49,45 @@ const scenes: SceneDef[] = [
       requires: 'sc_item_hskey', openMessage: '通關箱打開了！',
     },
     { id: 'sc_hall_letter', kind: 'letter', name: '通關信', parent: 'sc_hall_final', position: [0, 0.36, 0], ending: true, message: '恭喜！你把機關展示館逛完了。' },
-    wallText('sc_hall_hint', '通關箱：用 ⑯ 暗格裡的鑰匙', 1.4, 1.3, 0.18),
+    wallText('sc_hall_hint', '通關箱：用 3-3 暗格裡的鑰匙', 1.4, 1.3, 0.18),
   ]),
-  room('sc_date', '② 日期鎖', { wall: [150, 165, 185] }, [
+  room('sc_date', '日期鎖', { wall: [150, 165, 185] }, [
     title('sc_date', '日期鎖'),
     answer('sc_date', '12月25日（1225）'),
     lockedChest('sc_date', { type: 'date', format: 'md', answer: '1225', wrongMessage: '日期不對…' }),
   ]),
-  room('sc_letters', '③ 字母轉盤', { wall: [220, 200, 150] }, [
+  room('sc_letters', '字母轉盤', { wall: [220, 200, 150] }, [
     title('sc_letters', '字母轉盤'),
     answer('sc_letters', 'OPEN'),
     lockedChest('sc_letters', { type: 'letters', length: 4, answer: 'OPEN', wrongMessage: '字母不對…' }),
   ]),
-  room('sc_text', '④ 文字密碼', { wall: [150, 168, 148] }, [
+  room('sc_text', '文字密碼', { wall: [150, 168, 148] }, [
     title('sc_text', '文字密碼'),
     answer('sc_text', '芝麻開門'),
     lockedChest('sc_text', { type: 'text', answer: '芝麻開門', placeholder: '輸入通關密語', wrongMessage: '答案不對…' }),
   ]),
-  room('sc_colors', '⑤ 顏色轉盤', { wallKind: 'wallpaper', wall: [235, 225, 210] }, [
+  room('sc_colors', '顏色轉盤', { wallKind: 'wallpaper', wall: [235, 225, 210] }, [
     title('sc_colors', '顏色轉盤'),
     answer('sc_colors', '紅 綠 藍 黃'),
     lockedChest('sc_colors', { type: 'colors', length: 4, answer: 'RGBY', wrongMessage: '顏色不對…' }),
   ]),
-  room('sc_symbols', '⑥ 符號轉盤', { wallKind: 'stone', wall: [170, 160, 145] }, [
+  room('sc_symbols', '符號轉盤', { wallKind: 'stone', wall: [170, 160, 145] }, [
     title('sc_symbols', '符號轉盤'),
     answer('sc_symbols', '★ ♥ ▲', 0, 1.75, 'chalk'),
     lockedChest('sc_symbols', { type: 'symbols', length: 3, answer: '★♥▲', wrongMessage: '符號不對…' }),
   ]),
-  room('sc_dirs', '⑦ 方向鎖', { wall: [170, 110, 90] }, [
+  room('sc_dirs', '方向鎖', { wall: [170, 110, 90] }, [
     title('sc_dirs', '方向鎖'),
     answer('sc_dirs', '↑ ↓ ← →', 0, 1.75),
     lockedChest('sc_dirs', { type: 'directions', length: 4, answer: 'UDLR', wrongMessage: '方向不對…' }),
   ]),
-  room('sc_pattern', '⑧ 九宮格手勢', { wall: [105, 105, 110] }, [
+  room('sc_pattern', '九宮格手勢', { wall: [105, 105, 110] }, [
     wallText('sc_pattern_title', '九宮格手勢', 0, 2.45, 0.3, 'gold'),
     wallText('sc_pattern_answer', '答案：1→4→7→8→9', 0, 1.8, 0.24, 'chalk'),
     wallText('sc_pattern_tip', '（1 是左上角，橫著數到 9）', 0, 1.4, 0.18, 'chalk'),
     lockedChest('sc_pattern', { type: 'pattern', answer: '14789', wrongMessage: '圖案不對…' }),
   ]),
-  room('sc_dial', '⑨ 刻度轉盤', { wallKind: 'metal', wall: [150, 155, 160], floor: 'metal' }, [
+  room('sc_dial', '刻度轉盤', { wallKind: 'metal', wall: [150, 155, 160], floor: 'metal' }, [
     title('sc_dial', '刻度轉盤'),
     answer('sc_dial', '30 → 12 → 5'),
     wallText('sc_dial_tip', '右轉到 30 → 左轉到 12 → 右轉到 5', 0, 1.35, 0.18),
@@ -96,7 +96,7 @@ const scenes: SceneDef[] = [
       lock: { type: 'dial', ticks: 40, count: 3, answer: '30-12-5', wrongMessage: '轉盤沒有反應…' }, openMessage: '✓ 解開了！',
     },
   ]),
-  room('sc_buttons', '⑩ 按鈕順序', { wall: [218, 208, 190], floor: 'checker' }, [
+  room('sc_buttons', '按鈕順序', { wall: [218, 208, 190], floor: 'checker' }, [
     title('sc_buttons', '按鈕順序'),
     answer('sc_buttons', '紅 → 藍 → 紅 → 綠', 0, 2.0),
     wallText('sc_buttons_tip', '按錯不用重來，接著按對的順序就會開', 0, 1.68, 0.15),
@@ -108,7 +108,7 @@ const scenes: SceneDef[] = [
       buttons: ['sc_btn_red', 'sc_btn_blue', 'sc_btn_green'],
     }),
   ]),
-  room('sc_key', '⑪ 鑰匙', { wall: [150, 165, 185], floor: 'lightwood' }, [
+  room('sc_key', '鑰匙', { wall: [150, 165, 185], floor: 'lightwood' }, [
     title('sc_key', '鑰匙'),
     wallText('sc_key_answer', '撿鑰匙 → 背包選取 → 點櫃子', 0, 1.75, 0.22),
     { id: 'sc_key_key', kind: 'key', name: '銅鑰匙', position: [-1.2, 0.01, -0.6], rotationY: 0.5, gives: 'sc_item_key' },
@@ -117,7 +117,7 @@ const scenes: SceneDef[] = [
       requires: 'sc_item_key', openMessage: '✓ 用鑰匙打開了！',
     },
   ]),
-  room('sc_flash', '⑫ 手電筒', { wallKind: 'stone', wall: [140, 130, 115], floor: 'stone' }, [
+  room('sc_flash', '手電筒', { wallKind: 'stone', wall: [140, 130, 115], floor: 'stone' }, [
     title('sc_flash', '手電筒'),
     wallText('sc_flash_tip', '打開手電筒照牆的右邊', -0.6, 1.95, 0.2, 'chalk'),
     wallText('sc_flash_next', '下一間停電：用手電筒找地上的打火機', 0, 1.25, 0.17, 'chalk'),
@@ -125,7 +125,7 @@ const scenes: SceneDef[] = [
     { id: 'sc_flash_light', kind: 'flashlight', name: '手電筒', position: [-1.4, 0, -0.5], rotationY: 0.4, gives: 'sc_item_flash' },
     lockedChest('sc_flash', { type: 'number', digits: 4, answer: '0429', wrongMessage: '密碼不對…' }, { position: [-0.4, 0, -1.4] }),
   ]),
-  room('sc_dark', '⑬ 停電・打火機', { wallKind: 'stone', wall: [150, 135, 115], floor: 'stone' }, [
+  room('sc_dark', '停電・打火機', { wallKind: 'stone', wall: [150, 135, 115], floor: 'stone' }, [
     title('sc_dark', '停電・打火機'),
     answer('sc_dark', '7391', 0, 1.75, 'chalk'),
     wallText('sc_dark_tip', '打火機 → 背包選取 → 點燭台', 0, 1.35, 0.18, 'chalk'),
@@ -134,7 +134,7 @@ const scenes: SceneDef[] = [
     { id: 'sc_dark_candle2', kind: 'candle', name: '燭台（右）', position: [1.6, 0, -2.4], props: { arms: '3', lit: '0' }, requires: '*lighter' },
     lockedChest('sc_dark', { type: 'number', digits: 4, answer: '7391', wrongMessage: '密碼不對…' }, { position: [-0.6, 0, -1.2] }),
   ], { time: 'night', dark: true }),
-  room('sc_count', '⑭ 規則・計數', { wallKind: 'wallpaper', wall: [225, 215, 235], floor: 'lightwood' }, [
+  room('sc_count', '規則・計數', { wallKind: 'wallpaper', wall: [225, 215, 235], floor: 'lightwood' }, [
     title('sc_count', '進階規則・計數'),
     wallText('sc_count_rule', '打開 3 個暗格 → 寶箱自己打開', 0, 2.05, 0.2),
     wallText('sc_count_tip', '每打開一個暗格，變數「暗格」+1', 0, 1.25, 0.17),
@@ -148,7 +148,7 @@ const scenes: SceneDef[] = [
     },
     { id: 'sc_count_note', kind: 'note', name: '寶箱裡的紙條', parent: 'sc_count_chest', position: [0, 0.36, 0], message: '這個寶箱是「進階規則」打開的：3 個暗格都打開後，變數「暗格」變成 3，規則就把寶箱打開。' },
   ]),
-  room('sc_rulecandle', '⑮ 規則・燭台', { wall: [150, 168, 148], floor: 'wood' }, [
+  room('sc_rulecandle', '規則・燭台', { wall: [150, 168, 148], floor: 'wood' }, [
     title('sc_rulecandle', '進階規則・燭台'),
     wallText('sc_rulecandle_rule', '兩個燭台都點亮 → 櫃子自己打開', 0, 2.05, 0.2),
     wallText('sc_rulecandle_tip', '點亮一個燭台，變數「燭光」+1', 0, 1.65, 0.17),
@@ -160,7 +160,7 @@ const scenes: SceneDef[] = [
       initialState: 'locked',      // 由進階規則打開
     },
   ]),
-  room('sc_hotspot', '⑯ 暗格', { wall: [218, 208, 190], floor: 'wood' }, [
+  room('sc_hotspot', '暗格', { wall: [218, 208, 190], floor: 'wood' }, [
     title('sc_hotspot', '暗格'),
     wallText('sc_hotspot_answer', '牆上有小木板暗格', 0, 1.95, 0.22),
     wallText('sc_hotspot_answer2', '箱子背面還有一個看不出來的', 0, 1.6, 0.18),
@@ -178,12 +178,20 @@ const scenes: SceneDef[] = [
   ]),
 ];
 
+// 分成 3 個大關（房間編號 1-1、1-2…，只是整理用）
+const CHAPTERS: { id: string; name: string; rooms: string[] }[] = [
+  { id: 'sc_ch1', name: '密碼鎖', rooms: ['sc_hall', 'sc_date', 'sc_letters', 'sc_text', 'sc_colors', 'sc_symbols', 'sc_dirs', 'sc_pattern', 'sc_dial'] },
+  { id: 'sc_ch2', name: '道具與機關', rooms: ['sc_buttons', 'sc_key', 'sc_flash', 'sc_dark'] },
+  { id: 'sc_ch3', name: '暗格與規則', rooms: ['sc_count', 'sc_rulecandle', 'sc_hotspot'] },
+];
+for (const c of CHAPTERS) for (const id of c.rooms) scenes.find(s => s.id === id)!.chapter = c.id;
+
 // 左右轉向繞一圈：往右是下一間，往左是上一間
 scenes.forEach((s, i) => {
   s.exits = { right: scenes[(i + 1) % scenes.length].id, left: scenes[(i - 1 + scenes.length) % scenes.length].id };
 });
 
-/** ⑭ ⑮ 的進階規則：每個暗格 / 燭台讓變數 +1，數到了就把寶箱 / 櫃子打開 */
+/** 3-1、3-2 的進階規則：每個暗格 / 燭台讓變數 +1，數到了就把寶箱 / 櫃子打開 */
 const plusOne = (id: string, target: string, state: string, name: string): Rule =>
   ({ id, when: { event: 'object.state', target, state }, then: [{ action: 'variable.add', name, value: 1 }] });
 const rules: Rule[] = [
@@ -213,4 +221,5 @@ export const showcaseTemplate: Project = {
   scenes,
   rules,
   variables: [{ name: '暗格', initial: 0 }, { name: '燭光', initial: 0 }],
+  chapters: CHAPTERS.map(({ id, name }) => ({ id, name })),
 };

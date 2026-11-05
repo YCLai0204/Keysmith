@@ -1,3 +1,4 @@
+import { sceneLabel } from '../core/chapters';
 import { ANY_LIGHTER, isLockable, isOnSurface, isRuleLocked, requiredItems } from '../core/compile';
 import { LOCK_LABEL, formatAnswer, normalizeAnswer } from '../core/locks';
 import type { SolveResult, SolveStep } from '../core/solver';
@@ -100,7 +101,7 @@ export function buildFlow(project: Project): { nodes: FlowNode[]; edges: FlowEdg
   const roomId = (id: string) => `room:${id}`;
 
   add({ id: 'start', kind: 'start', title: '開始', sub: '' });
-  for (const s of project.scenes) add({ id: roomId(s.id), kind: 'room', title: s.name || '（未命名）', sub: `${s.dark ? '停電｜' : ''}${s.objects.length} 個物件`, scene: s.id });
+  for (const s of project.scenes) add({ id: roomId(s.id), kind: 'room', title: sceneLabel(project, s), sub: `${s.dark ? '停電｜' : ''}${s.objects.length} 個物件`, scene: s.id });
   edges.push({ from: 'start', to: roomId(project.meta.startScene), kind: 'goes' });
 
   /** 這個物件在流程圖上是哪一格（沒有就是 null：擺飾、線索這些不畫） */

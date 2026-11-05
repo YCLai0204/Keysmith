@@ -1,4 +1,5 @@
 import type { ItemDef, ObjectDef, ObjectKind, Project, SceneDef, Vec3 } from '../core/types';
+import { chapterLabel, groupScenes, moveSceneToChapter, sceneLabel } from '../core/chapters';
 import { newId } from '../core/ids';
 import { formatAnswer } from '../core/locks';
 import { describeStep, solveProject, type SolveResult, type SolveStep } from '../core/solver';
@@ -347,12 +348,43 @@ export class Editor implements EditorContext {
     for (const s of this.project.scenes) for (const o of s.objects) if (o.requires === itemId) o.requires = '';
   }
 
-  private addScene() {
+  /** 新增房間：放進指定的大關（沒指定就放進目前房間所在的大關），排在那一關最後面 */
+  private addScene(chapterId = this.scene.chapter) {
     const scene = createScene(this.project.scenes.length + 1);
     this.edit(() => {
       this.project.scenes.push(scene);
+      moveSceneToChapter(this.project, scene.id, chapterId);
       this.sceneId = scene.id;
       this.selected = null;
+    }, { rebuildInspector: true });
+  }
+
+  /** 新增大關（資料夾）；第一次新增時，現有的房間全部放進去，編號成 1-1、1-2… */
+  private addChapter() {
+    const p = this.project;
+    const chapter = { id: newId('chapter'), name: '' };
+    this.edit(() => {
+      const first = !p.chapters?.length;
+      (p.chapters ??= []).push(chapter);
+      if (first) for (const s of p.scenes) s.chapter = chapter.id;
+    }, { rebuildInspector: true });
+  }
+
+  private renameChapter(id: string) {
+    const c = this.project.chapters?.find(x => x.id === id);
+    if (!c) return;
+    const name = prompt(`「${chapterLabel(this.project, c)}」的名稱（可以留空）`, c.name);
+    if (name === null) return;
+    this.edit(() => { c.name = name.trim(); }, { rebuildInspector: true });
+  }
+
+  /** 刪掉大關：裡面的房間不會刪掉，改成不分大關 */
+  private deleteChapter(id: string) {
+    const p = this.project;
+    this.edit(() => {
+      p.chapters = p.chapters?.filter(c => c.id !== id);
+      for (const s of p.scenes) if (s.chapter === id) delete s.chapter;
+      if (!p.chapters?.length) delete p.chapters;
     }, { rebuildInspector: true });
   }
 
@@ -562,7 +594,7 @@ export class Editor implements EditorContext {
 
   private buildLeft() {
     // 每一組可以展開、收合；收起來的組記在這台電腦的瀏覽器裡，下次打開還是一樣
-    const closed = loadClosedGroups();
+    const closed = loadClosed(CLOSED_GROUPS_KEY);
     const palettes = PALETTE.map(group => {
       const el = h('details', { className: 'ed-fold', open: !closed.has(group.id) },
         h('summary', {}, h('span', {}, group.icon), h('span', { className: 'grow' }, group.group), h('small', {}, `${group.items.length}`)),
@@ -572,7 +604,7 @@ export class Editor implements EditorContext {
       el.dataset.group = group.id;
       el.ontoggle = () => {
         if (el.open) closed.delete(group.id); else closed.add(group.id);
-        saveClosedGroups(closed);
+        saveClosed(CLOSED_GROUPS_KEY, closed);
       };
       return el;
     });
@@ -581,6 +613,7 @@ export class Editor implements EditorContext {
       h('section', { className: 'ed-section' }, h('h4', {}, '房間'), this.sceneList,
         h('div', { className: 'ed-row ed-room-actions' },
           h('button', { className: 'ghost small', textContent: '＋ 新增房間', onclick: () => this.addScene() }),
+          h('button', { className: 'ghost small', textContent: '📁 新增大關', title: '用資料夾把房間分成第 1 關、第 2 關…，房間會編號成 1-1、1-2、2-1', onclick: () => this.addChapter() }),
           h('button', { className: 'ghost small', textContent: '🗺 房間地圖', title: '看所有房間怎麼連在一起', onclick: () => this.openRoomMap() }),
           h('button', { className: 'ghost small', textContent: '🧩 謎題流程', title: '用圖看什麼東西打開什麼、密碼的線索在哪裡', onclick: () => this.openFlowMap() }),
           h('button', { className: 'ghost small', textContent: '⚙ 進階規則', title: '用「當…如果…就…」設定特別的條件，例如兩個燭台都點亮才開門', onclick: () => this.openRules() }))),
@@ -613,11 +646,7 @@ export class Editor implements EditorContext {
     this.undoBtn.disabled = !this.history.canUndo;
     this.redoBtn.disabled = !this.history.canRedo;
 
-    this.sceneList.replaceChildren(...project.scenes.map(s => h('button', {
-      className: `ed-item${s.id === scene.id ? ' on' : ''}`,
-      onclick: () => this.openScene(s.id),
-    }, h('span', {}, s.id === project.meta.startScene ? '★' : '🏠'), h('span', { className: 'grow' }, s.name || '（未命名）'),
-    h('small', {}, `${s.objects.length}`))));
+    this.sceneList.replaceChildren(...this.sceneRows());
 
     const roots = scene.objects.filter(o => !o.parent);
     const row = (o: ObjectDef, depth: number): HTMLElement[] => [
@@ -645,6 +674,69 @@ export class Editor implements EditorContext {
     ] : []));
 
     this.renderIssues();
+  }
+
+  // ---------- 房間清單：大關（資料夾）可以展開收合，房間可以拖到別的大關 ----------
+
+  private sceneRows(): HTMLElement[] {
+    const { project, scene } = this;
+    const row = (s: SceneDef) => {
+      const el = h('button', {
+        className: `ed-item${s.id === scene.id ? ' on' : ''}`,
+        onclick: () => this.openScene(s.id),
+      }, h('span', {}, s.id === project.meta.startScene ? '★' : '🏠'), h('span', { className: 'grow' }, sceneLabel(project, s)),
+      h('small', {}, `${s.objects.length}`));
+      el.dataset.scene = s.id;
+      if (project.chapters?.length) {
+        el.draggable = true;
+        el.ondragstart = e => { e.dataTransfer?.setData('text/x-keysmith-scene', s.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; };
+      }
+      return el;
+    };
+    if (!project.chapters?.length) return project.scenes.map(row);
+
+    // 拖房間到某一關（或「不分大關」）上放開，就移過去
+    const dropZone = (el: HTMLElement, chapterId: string | undefined) => {
+      el.ondragover = e => {
+        if (!e.dataTransfer?.types.includes('text/x-keysmith-scene')) return;
+        e.preventDefault();
+        el.classList.add('drop-ok');
+      };
+      el.ondragleave = e => { if (!el.contains(e.relatedTarget as Node)) el.classList.remove('drop-ok'); };
+      el.ondrop = e => {
+        e.preventDefault();
+        el.classList.remove('drop-ok');
+        const id = e.dataTransfer?.getData('text/x-keysmith-scene');
+        if (id) this.edit(() => moveSceneToChapter(project, id, chapterId), { rebuildInspector: true });
+      };
+    };
+    const closed = loadClosed(CLOSED_CHAPTERS_KEY);
+    return groupScenes(project).map(({ chapter, scenes }) => {
+      if (!chapter) {
+        const el = h('div', { className: 'ed-chapter-loose' }, h('small', { className: 'help' }, '不分大關'), ...scenes.map(row));
+        dropZone(el, undefined);
+        return el;
+      }
+      // 摘要列上的小按鈕：不要讓點擊順便把資料夾開關
+      const tool = (text: string, title: string, fn: () => void) => h('button', {
+        className: 'ghost small ed-chapter-tool', textContent: text, title,
+        onclick: (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); fn(); },
+      });
+      const el = h('details', { className: 'ed-fold ed-chapter', open: !closed.has(chapter.id) },
+        h('summary', { title: `${chapterLabel(project, chapter)}（滑鼠移過來可以新增房間、改名、刪除）` },
+          h('span', {}, '📁'), h('span', { className: 'grow' }, chapterLabel(project, chapter)), h('small', {}, `${scenes.length}`),
+          tool('＋', '新增房間到這一關', () => this.addScene(chapter.id)),
+          tool('✎', '改大關的名稱', () => this.renameChapter(chapter.id)),
+          tool('✕', '刪掉這個大關（裡面的房間不會刪掉）', () => this.deleteChapter(chapter.id))),
+        h('div', { className: 'ed-chapter-rooms' }, ...(scenes.length ? scenes.map(row) : [h('small', { className: 'help' }, '還沒有房間：按 ＋ 新增，或把房間拖進來')])));
+      el.dataset.chapter = chapter.id;
+      el.ontoggle = () => {
+        if (el.open) closed.delete(chapter.id); else closed.add(chapter.id);
+        saveClosed(CLOSED_CHAPTERS_KEY, closed);
+      };
+      dropZone(el, chapter.id);
+      return el;
+    });
   }
 
   // ---------- 左側清單拖放：把東西放進箱子 / 拿出來 ----------
@@ -899,11 +991,12 @@ function slideAlongSurface(p: Vec3, normal: Vec3, size: number): Vec3 {
   return [p[0] + tx * d, p[1] + ty * d, p[2] + tz * d];
 }
 
-/** 物件庫收起來的組（只記在這台電腦的瀏覽器；讀不到、存不了就當作全部展開） */
+/** 物件庫收起來的組、房間清單收起來的大關（只記在這台電腦的瀏覽器；讀不到、存不了就當作全部展開） */
 const CLOSED_GROUPS_KEY = 'ed.paletteClosed';
-function loadClosedGroups(): Set<string> {
-  try { return new Set(JSON.parse(localStorage.getItem(CLOSED_GROUPS_KEY) ?? '[]') as string[]); } catch { return new Set(); }
+const CLOSED_CHAPTERS_KEY = 'ed.chapterClosed';
+function loadClosed(key: string): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(key) ?? '[]') as string[]); } catch { return new Set(); }
 }
-function saveClosedGroups(closed: Set<string>) {
-  try { localStorage.setItem(CLOSED_GROUPS_KEY, JSON.stringify([...closed])); } catch { /* 無法儲存時只是不記住 */ }
+function saveClosed(key: string, closed: Set<string>) {
+  try { localStorage.setItem(key, JSON.stringify([...closed])); } catch { /* 無法儲存時只是不記住 */ }
 }

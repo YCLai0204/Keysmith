@@ -131,12 +131,15 @@ export function parseProject(data: unknown): Project | null {
     && Array.isArray(raw.scenes) && raw.scenes.every(s => s && typeof s.id === 'string' && Array.isArray(s.objects))
     && (raw.items === undefined || Array.isArray(raw.items))
     && (raw.rules === undefined || Array.isArray(raw.rules))
-    && (raw.variables === undefined || Array.isArray(raw.variables));
+    && (raw.variables === undefined || Array.isArray(raw.variables))
+    && (raw.chapters === undefined || Array.isArray(raw.chapters));
   if (!ok) return null;
   // 讀進來時只留認得的欄位；新增欄位時這裡也要加，不然存檔後再讀回來會不見
   const variables = raw.variables?.filter(v => v && typeof v.name === 'string' && typeof v.initial === 'number');
+  const chapters = raw.chapters?.filter(c => c && typeof c.id === 'string' && typeof c.name === 'string');
   return migrateProject({
     meta: raw.meta!, scenes: raw.scenes!, items: raw.items ?? [], rules: raw.rules ?? [],
     ...(variables?.length ? { variables } : {}),
+    ...(chapters?.length ? { chapters } : {}),
   });
 }

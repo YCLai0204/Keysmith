@@ -139,6 +139,15 @@ export interface SceneDef {
   exits?: { left?: string; right?: string };
   /** 房間的背景聲，沒有就是安靜 */
   ambience?: Ambience;
+  /** 放在哪個大關（資料夾）裡，房間會編號成 1-1、1-2…；沒有就是不分大關 */
+  chapter?: string;
+}
+
+/** 大關（資料夾）：把房間分組，只是整理用，不影響遊戲怎麼走 */
+export interface ChapterDef {
+  id: string;
+  /** 可以留空，顯示成「第 1 關」 */
+  name: string;
 }
 
 /** 背景聲：雨聲、風聲、壁爐的火、時鐘滴答（程式合成，見 ui/sound.ts） */
@@ -200,4 +209,6 @@ export interface Project {
   rules: Rule[];
   /** 進階規則用的變數；沒有就是沒用到 */
   variables?: VariableDef[];
+  /** 大關（資料夾），照順序是第 1 關、第 2 關…；沒有就是房間不分大關 */
+  chapters?: ChapterDef[];
 }

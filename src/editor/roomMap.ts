@@ -1,3 +1,4 @@
+import { sceneLabel } from '../core/chapters';
 import type { Project } from '../core/types';
 
 /** 房間地圖上的一條連線：門 / 樓梯（實線）或左右轉向（虛線） */
@@ -87,7 +88,7 @@ export function renderRoomMap(project: Project, current: string, onOpen: (id: st
     const reachable = depth.has(s.id);
     const g = el('g', { class: `ed-map-node${s.id === current ? ' on' : ''}${reachable ? '' : ' lost'}`, transform: `translate(${p.x},${p.y})` });
     g.append(el('rect', { width: NODE_W, height: NODE_H, rx: 10 }));
-    g.append(el('text', { x: NODE_W / 2, y: 24, class: 'ed-map-name' }, `${s.id === project.meta.startScene ? '★ ' : ''}${s.name || '（未命名）'}`));
+    g.append(el('text', { x: NODE_W / 2, y: 24, class: 'ed-map-name' }, `${s.id === project.meta.startScene ? '★ ' : ''}${sceneLabel(project, s)}`));
     g.append(el('text', { x: NODE_W / 2, y: 42, class: 'ed-map-sub' }, reachable ? `${s.objects.length} 個物件` : '⚠ 玩家到不了'));
     g.addEventListener('click', () => onOpen(s.id));
     svg.append(g);
