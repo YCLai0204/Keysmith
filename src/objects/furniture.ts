@@ -5,12 +5,12 @@ import { rng } from '../procedural/random';
 import { addBox } from '../scene/helpers';
 import { loadImageTexture } from '../scene/imageTexture';
 import { CABINET, SAFE } from './containers';
+import { boxMaterials, safeMaterial } from './skins';
 
 /** 保險箱和櫃子的門（鉸鏈在左邊）；貼在門上的線索會跟著門動 */
 export const SAFE_DOOR = 'safeDoor';
 const DOOR_OPEN = -1.65;
 
-const safeGreen = new THREE.MeshStandardMaterial({ color: 0x2c3a33, metalness: 0.6, roughness: 0.45 });
 const safeInside = new THREE.MeshStandardMaterial({ color: 0x5a1a20, roughness: 1 });
 
 /** 中空的盒子（底、頂、左右、背），正面開口，門以左側為軸 */
@@ -31,12 +31,13 @@ function hingedDoor(g: THREE.Group, mat: THREE.Material | THREE.Material[], W: n
   return door;
 }
 
-/** 保險箱：墨綠色鐵殼、黃銅轉盤與把手，門往前打開 */
-export function buildSafe(): THREE.Group {
+/** 保險箱：鐵殼（預設墨綠，依外觀風格 props.skin 換色）、黃銅轉盤與把手，門往前打開 */
+export function buildSafe(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
   const { W, H, D, T } = SAFE;
-  hollowBox(g, safeGreen, safeInside, W, H, D, T);
-  const door = hingedDoor(g, safeGreen, W, H, D, 0);
+  const shell = safeMaterial(def);
+  hollowBox(g, shell, safeInside, W, H, D, T);
+  const door = hingedDoor(g, shell, W, H, D, 0);
   const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.025, 32), brass);
   dial.rotation.x = Math.PI / 2;
   dial.position.set(W * 0.55, H * 0.58, 0.055);
@@ -48,12 +49,11 @@ export function buildSafe(): THREE.Group {
   return g;
 }
 
-/** 木櫃：中間一層隔板，單扇門往前打開 */
-export function buildCabinet(): THREE.Group {
+/** 木櫃：中間一層隔板，單扇門往前打開；顏色依外觀風格（props.skin） */
+export function buildCabinet(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
   const { W, H, D, T, SHELF } = CABINET;
-  const wood = chestWoodMaterial(91);
-  const inner = chestWoodMaterial(92, { base: [70, 42, 24] });
+  const { outer: wood, inner } = boxMaterials(def, 91);
   addBox(g, wood, W, 0.1, D - 0.04, 0, 0.05, -0.02);                // 底座
   hollowBox(g, wood, inner, W, H - 0.1, D, T, 0.1);
   addBox(g, inner, W - 2 * T, 0.02, D - T - 0.01, 0, SHELF + 0.005, 0.005);   // 隔板

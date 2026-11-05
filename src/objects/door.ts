@@ -1,14 +1,16 @@
 import * as THREE from 'three';
-import { brass, paintedWhite, panelWoodMaterial } from '../procedural/materials';
+import type { ObjectDef } from '../core/types';
+import { brass, paintedWhite } from '../procedural/materials';
 import { addBox } from '../scene/helpers';
+import { doorMaterial } from './skins';
 
 export const DOOR_LEAF = 'doorLeaf';
 const OPEN_ANGLE = -1.3;
 export const DOOR_W = 0.95, DOOR_H = 2.1;
 const W = DOOR_W, H = DOOR_H, T = 0.05;
 
-/** 門：門框 + 以左側鉸鏈旋轉的門板；門後是暗色通道。門面朝 +z */
-export function buildDoor(): THREE.Group {
+/** 門：門框 + 以左側鉸鏈旋轉的門板；門後是暗色通道。門面朝 +z；門板顏色依外觀風格（props.skin） */
+export function buildDoor(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
 
   const passage = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: 0x0b0b0d }));
@@ -23,7 +25,7 @@ export function buildDoor(): THREE.Group {
   hinge.name = DOOR_LEAF;
   hinge.position.set(-W / 2, 0, 0);
   g.add(hinge);
-  addBox(hinge, panelWoodMaterial(8, [105, 64, 36], 2, true), W, H, T, W / 2, H / 2, 0);
+  addBox(hinge, doorMaterial(def), W, H, T, W / 2, H / 2, 0);
   for (const z of [T / 2 + 0.03, -T / 2 - 0.03]) {
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 24, 16), brass);
     knob.position.set(W - 0.09, 1, z);

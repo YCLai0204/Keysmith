@@ -94,6 +94,7 @@ src/
 │  ├─ note.ts            #   提示紙條（給玩家的提示）
 │  ├─ clue.ts            #   線索文字（可貼在任何表面）
 │  ├─ hotspot.ts         #   暗格（貼在任何表面，點開拿到藏的東西；小木板 / 小按鈕 / 看不出來）
+│  ├─ skins.ts           #   外觀風格：木箱、櫃子、保險箱、門的顏色與材質
 │  ├─ window.ts          #   窗戶
 │  ├─ table.ts           #   邊桌檯燈
 │  └─ rug.ts             #   地毯
@@ -118,6 +119,7 @@ tools/
 編輯器產生的是一份 JSON 資料（格式見 [src/core/types.ts](src/core/types.ts)，範例見 [src/data/sampleProject.ts](src/data/sampleProject.ts)）：
 - `scenes`：每個房間的外觀與物件
 - 擺飾（`window`、`table`、`rug`）和線索文字（`clue`）也是物件，可以移動；線索用 `parent` / `part` / `normal` 記錄貼在哪個物件的哪一面
+- 木箱、櫃子、保險箱、門的 `props.skin` 是外觀風格（顏色與材質，見 [src/objects/skins.ts](src/objects/skins.ts)）
 - 暗格（`hotspot`）和線索一樣貼在表面上，`gives` 是裡面藏的道具、`message` 是打開時顯示的字；一開始是 `closed`，點開後是 `open`；貼在箱子外面時，箱子鎖著也打得開
 - 房間的 `time`：白天 / 黃昏 / 夜晚；`ambience`：背景聲（雨、風、壁爐、時鐘）；`dark`：停電（要用手電筒或燭台照）；`exits.left` / `exits.right`：畫面左右轉向箭頭通往的房間；`room` 裡有地板、牆面材質與上傳的後牆圖片
 - 物件設定：`lock`（數字 / 日期 / 字母 / 文字 / 顏色 / 符號 / 方向 / 手勢 / 刻度密碼、按鈕順序）、`requires`（需要的鑰匙；燭台的話是點火要用的打火機，`*lighter` = 任何打火機都可以）、`gives`（撿起來得到的道具）、`goto`（門通往的房間）、`message` / `ending`（信件內容 / 讀完通關）

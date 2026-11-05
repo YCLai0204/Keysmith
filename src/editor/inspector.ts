@@ -8,6 +8,7 @@ import { AMBIENCE_LABEL, previewAmbience } from '../ui/sound';
 import { BUTTON_COLORS } from '../objects/button';
 import { CLUE_COLORS, DEFAULT_CLUE_SIZE } from '../objects/clue';
 import { DEFAULT_HOTSPOT_SIZE, HOTSPOT_LOOKS } from '../objects/hotspot';
+import { SKINS, skinOf } from '../objects/skins';
 import { isContainer } from '../objects/containers';
 import {
   DEFAULT_WAINSCOT, DEFAULT_WALL, KIND_ICON, KIND_LABEL, buttonName, isSurfaceKind, type SurfaceKind, WAINSCOT_PRESETS, WALL_PRESETS, fromHex, toHex,
@@ -250,6 +251,7 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
     ),
     o.kind === 'clue' && clueSection(ctx, o, parent),
     o.kind === 'hotspot' && hotspotSection(ctx, o, parent),
+    !!SKINS[o.kind] && skinSection(ctx, o),
     isContainer(o.kind) && chestSection(ctx, o),
     (isContainer(o.kind) || o.kind === 'door' || o.kind === 'stairs') && lockSection(ctx, o),
     o.kind === 'clock' && clockSection(ctx, o),
@@ -322,6 +324,24 @@ function clueSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | undef
     h('p', { className: 'ed-badge' }, `📍 ${where}`),
     h('small', { className: 'help' }, '在畫面上按住文字拖曳，可以移到任何表面：牆、地板、窗框、箱子的任何一面。要貼在箱底或箱子裡，先選箱子按「特寫編輯」。'),
   );
+}
+
+/** 外觀風格：一排色塊，點一下換顏色 / 材質（存在 props.skin，第一個是原本的樣子） */
+function skinSection(ctx: EditorContext, o: ObjectDef) {
+  const current = skinOf(o)?.id;
+  return section('外觀',
+    h('div', { className: 'swatches' }, ...SKINS[o.kind]!.map(s => {
+      const dot = h('i');
+      dot.style.background = s.swatch;
+      return h('button', {
+        className: `swatch${s.id === current ? ' on' : ''}`, title: s.name,
+        onclick: () => ctx.edit(() => {
+          const p = { ...o.props };
+          if (s === SKINS[o.kind]![0]) delete p.skin; else p.skin = s.id;
+          o.props = Object.keys(p).length ? p : undefined;
+        }, { rebuildInspector: true }),
+      }, dot, h('span', {}, s.name));
+    })));
 }
 
 /** 暗格裡可以藏的東西：沒有、鑰匙、手電筒、打火機 */
