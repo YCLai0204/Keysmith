@@ -470,6 +470,33 @@ body.mode-edit #playUI { display: none; }
 .ed-export-status { min-height: 1.4em; margin: 10px 0 4px; color: var(--gold-light); font-size: 13px; }
 .ed-export-actions { justify-content: flex-end; margin-top: 6px; }
 
+/* ---------- 提醒視窗（取代瀏覽器內建的確認視窗） ---------- */
+.ed-modal { z-index: 30; }
+.ed-modal-card { width: min(400px, 100%); transform: scale(.96); transition: transform .2s; }
+.ed-modal.show .ed-modal-card { transform: none; }
+.ed-modal-card p { margin: 0 0 8px; color: var(--text); font-size: 14px; line-height: 1.7; }
+.ed-modal-card ul { margin: 2px 0 12px; padding: 10px 12px 10px 30px; border-radius: 10px; background: rgba(0, 0, 0, .3); font-size: 14px; line-height: 1.7; }
+.ed-modal-card li::marker { color: var(--gold); }
+.ed-modal-card > .help { display: block; color: var(--muted); font-size: 12px; }
+.ed-modal-input {
+  width: 100%;
+  margin: 4px 0 14px;
+  padding: 9px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, .35);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+}
+.ed-modal-input:focus { border-color: var(--gold); outline: none; }
+.ed-modal .ed-export-actions { gap: 8px; margin-top: 14px; }
+.ed-modal .ed-export-actions button { padding: 8px 20px; font-size: 14px; }
+.ed-modal button:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+/* 刪除用的紅色確定鍵 */
+.danger.solid { border-color: #e8877a; background: linear-gradient(180deg, #d9675a, #a8443a); color: #fff; font-weight: 600; }
+.danger.solid:hover { background: linear-gradient(180deg, #e2786b, #b44c41); }
+
 .ed-templates { display: grid; gap: 8px; margin: 14px 0 6px; }
 .ed-template {
   display: flex;

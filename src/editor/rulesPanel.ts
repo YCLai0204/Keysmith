@@ -1,9 +1,11 @@
 import { ENDING_TITLE } from '../core/compile';
 import { newId } from '../core/ids';
+import { isComplexRule, rulesUsingVariable } from '../core/references';
 import type { Action, CompareOp, Condition, ObjectDef, Project, Rule, Trigger } from '../core/types';
 import { h } from '../ui/dom';
 import { KIND_ICON } from './catalog';
 import type { EditOptions } from './inspector';
+import { UNDO_HINT_RULES, askConfirm } from './modal';
 
 /**
  * 「進階規則」視窗：一條一條的「當…如果…就…」，加上可以計數的變數。
@@ -192,7 +194,15 @@ export function renderRules(host: RulesHost, rerender: () => void): HTMLElement 
     return h('div', { className: 'ed-rule' },
       h('div', { className: 'ed-rule-head' },
         h('strong', {}, `規則 ${n}`),
-        h('button', { className: 'ghost small', textContent: '刪除規則', onclick: () => change(() => { p.rules.splice(p.rules.indexOf(r), 1); }) })),
+        h('button', { className: 'ghost small', textContent: '刪除規則', onclick: async () => {
+          // 有條件或好幾個動作的規則重做很麻煩，先問一下
+          if (isComplexRule(r) && !(await askConfirm({
+            title: `刪除規則 ${n}？`,
+            message: [`這條規則有 ${conds.length} 個條件、${r.then.length} 個動作。`],
+            hint: UNDO_HINT_RULES, ok: '刪除規則', danger: true,
+          }))) return;
+          if (p.rules.includes(r)) change(() => { p.rules.splice(p.rules.indexOf(r), 1); });
+        } })),
       h('div', { className: 'ed-rule-part' }, h('b', {}, '當'),
         line(TRIGGER_LABEL, r.when.event, k => change(() => { r.when = newTrigger(k); }), triggerFields(r))),
       h('div', { className: 'ed-rule-part' }, h('b', {}, '如果'),
@@ -227,7 +237,15 @@ export function renderRules(host: RulesHost, rerender: () => void): HTMLElement 
     };
     return h('div', { className: 'ed-rule-line' },
       word('名稱'), name, word('一開始是'), numberInput(`var-${v.name}`, v.initial, n => { v.initial = n; }),
-      h('button', { className: 'ghost small ed-rule-x', textContent: '✕', title: '刪掉這個變數', onclick: () => change(() => { vars.splice(vars.indexOf(v), 1); }) }));
+      h('button', { className: 'ghost small ed-rule-x', textContent: '✕', title: '刪掉這個變數', onclick: async () => {
+        const uses = rulesUsingVariable(p, v.name);
+        if (uses && !(await askConfirm({
+          title: `刪除變數「${v.name}」？`,
+          message: [`有 ${uses} 條規則用到它，刪掉後那些規則要重新選變數。`],
+          hint: UNDO_HINT_RULES, ok: '刪除變數', danger: true,
+        }))) return;
+        if (vars.includes(v)) change(() => { vars.splice(vars.indexOf(v), 1); });
+      } }));
   };
   const addVar = () => change(() => {
     let i = vars.length + 1;

@@ -2,6 +2,7 @@ import type { ItemDef, ObjectDef, ObjectKind, Project, SceneDef, Vec3 } from '..
 import { chapterLabel, groupScenes, moveSceneNextTo, moveSceneToChapter, sceneLabel } from '../core/chapters';
 import { newId } from '../core/ids';
 import { formatAnswer } from '../core/locks';
+import { rulesUsingObject } from '../core/references';
 import { describeStep, solveProject, type SolveResult, type SolveStep } from '../core/solver';
 import { issueKey, parseProject, validateProject, type Issue } from '../core/validate';
 import { TEMPLATES } from '../data/templates';
@@ -13,6 +14,7 @@ import { buildGameHtml, download, safeFileName, type ExportQuality } from './exp
 import { History } from './history';
 import { renderFlowMap } from './flowMap';
 import { renderRoomMap } from './roomMap';
+import { UNDO_HINT, askConfirm, askText, isModalOpen, showNotice } from './modal';
 import { renderRules } from './rulesPanel';
 import { moveInto, renderObjectInspector, renderSceneInspector, type EditOptions, type EditorContext } from './inspector';
 import { findTraySpot, freeSpotNear, freeTraySpot, isContainable, overlapPairs } from './layout';
@@ -329,9 +331,23 @@ export class Editor implements EditorContext {
     }, { rebuildInspector: true });
   }
 
-  deleteObject(id: string) {
+  async deleteObject(id: string) {
     const o = this.object(id);
     if (!o) return;
+    // 會連帶刪掉別的東西、或有規則用到它的時候先問一下（一般的物件直接刪，可以復原）
+    const attached = this.scene.objects.filter(x => x.parent === id && isSurfaceKind(x.kind)).length;
+    const inside = this.scene.objects.filter(x => x.parent === id && !isSurfaceKind(x.kind)).length;
+    const uses = rulesUsingObject(this.project, id);
+    if ((attached || uses) && !(await askConfirm({
+      title: `刪除「${o.name || '（未命名）'}」？`,
+      message: [
+        attached ? `・貼在上面的 ${attached} 個線索、暗格會一起刪掉` : '',
+        inside ? `・裡面的 ${inside} 樣東西會改放到旁邊的地上` : '',
+        uses ? `・有 ${uses} 條進階規則用到它，刪掉後那些規則要重新選物件` : '',
+      ],
+      hint: UNDO_HINT, ok: '刪除', danger: true,
+    }))) return;
+    if (!this.object(id)) return;
     if (this.stage.focused === id) this.stage.focus(null);
     this.edit(() => {
       // 箱子裡的東西改放到箱子旁邊的地上；貼在上面的線索、暗格一起刪除
@@ -374,17 +390,25 @@ export class Editor implements EditorContext {
     }, { rebuildInspector: true });
   }
 
-  private renameChapter(id: string) {
+  private async renameChapter(id: string) {
     const c = this.project.chapters?.find(x => x.id === id);
     if (!c) return;
-    const name = prompt(`「${chapterLabel(this.project, c)}」的名稱（可以留空）`, c.name);
+    const name = await askText({ title: '大關的名稱', message: `「${chapterLabel(this.project, c)}」要叫什麼名字？可以留空，只顯示第幾關。`, input: { value: c.name, placeholder: '例如：地下城' }, ok: '改名' });
     if (name === null) return;
     this.edit(() => { c.name = name.trim(); }, { rebuildInspector: true });
   }
 
   /** 刪掉大關：裡面的房間不會刪掉，改成不分大關 */
-  private deleteChapter(id: string) {
+  private async deleteChapter(id: string) {
     const p = this.project;
+    const c = p.chapters?.find(x => x.id === id);
+    if (!c) return;
+    const rooms = p.scenes.filter(s => s.chapter === id).length;
+    if (!(await askConfirm({
+      title: `刪除大關「${chapterLabel(p, c)}」？`,
+      message: [rooms ? `裡面的 ${rooms} 個房間不會刪掉，會移到「不分大關」。` : '這個大關裡沒有房間。'],
+      hint: UNDO_HINT, ok: '刪除大關', danger: true,
+    }))) return;
     this.edit(() => {
       p.chapters = p.chapters?.filter(c => c.id !== id);
       for (const s of p.scenes) if (s.chapter === id) delete s.chapter;
@@ -392,10 +416,15 @@ export class Editor implements EditorContext {
     }, { rebuildInspector: true });
   }
 
-  deleteScene(id: string) {
+  async deleteScene(id: string) {
     const scene = this.project.scenes.find(s => s.id === id);
     if (!scene || this.project.scenes.length < 2) return;
-    if (!confirm(`確定要刪除「${scene.name}」和裡面的 ${scene.objects.length} 個物件嗎？（可以按復原救回來）`)) return;
+    if (!(await askConfirm({
+      title: `刪除房間「${scene.name}」？`,
+      message: [`房間裡的 ${scene.objects.length} 個物件會一起刪掉，通往這個房間的門、樓梯、轉向箭頭會變成還沒設定。`],
+      hint: UNDO_HINT, ok: '刪除房間', danger: true,
+    }))) return;
+    if (!this.project.scenes.some(s => s.id === id) || this.project.scenes.length < 2) return;
     this.edit(() => {
       this.project.scenes = this.project.scenes.filter(s => s.id !== id);
       for (const o of scene.objects) if (o.gives) this.removeItem(o.gives);
@@ -412,10 +441,14 @@ export class Editor implements EditorContext {
 
   // ---------- 試玩、檔案 ----------
 
-  private playtest() {
+  private async playtest() {
     const errors = this.issues.filter(i => i.level === 'error');
-    if (errors.length && !confirm(`還有 ${errors.length} 個問題會讓遊戲卡住，仍要試玩嗎？\n\n・${errors.map(e => e.text).join('\n・')}`)) return;
-    if (!this.saveNow()) return alert('瀏覽器不允許儲存，無法試玩。請關閉無痕模式後再試一次。');
+    if (errors.length && !(await askConfirm({
+      title: '還要試玩嗎？',
+      message: [`還有 ${errors.length} 個問題會讓遊戲卡住：`, ...errors.map(e => `・${e.text}`)],
+      ok: '還是要試玩', cancel: '先去修',
+    }))) return;
+    if (!this.saveNow()) return showNotice('沒辦法試玩', '瀏覽器不允許儲存，請關閉無痕模式後再試一次。');
     const params = new URLSearchParams(location.search);
     params.set('play', '');
     location.search = params.toString();
@@ -559,7 +592,7 @@ export class Editor implements EditorContext {
       if (!file) return;
       let project: Project | null = null;
       try { project = parseProject(JSON.parse(await file.text())); } catch { /* 下面統一提示 */ }
-      if (!project || !project.scenes.length) return alert('這個檔案不是鑰匠工坊的專案檔。');
+      if (!project || !project.scenes.length) return showNotice('沒辦法匯入', '這個檔案不是鑰匠工坊的專案檔。');
       this.replaceProject(project);
       toast(`已匯入「${project.meta.title}」`);
     };
@@ -989,6 +1022,7 @@ export class Editor implements EditorContext {
 
   private bindKeys() {
     addEventListener('keydown', e => {
+      if (isModalOpen()) return;
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
       const ctrl = e.ctrlKey || e.metaKey;
       if (ctrl && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo(); }

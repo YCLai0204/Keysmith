@@ -1,3 +1,5 @@
+import { showNotice } from './modal';
+
 /**
  * 讓使用者選一張圖片，縮小並裁切成指定的長寬（從中間裁，填滿不留白），轉成 JPEG 的 data URL。
  * 專案存在瀏覽器裡（空間大約 5 MB），所以圖片一定要先縮小，每張大約 100~300 KB。
@@ -13,7 +15,7 @@ export function pickImage(width: number, height: number): Promise<string | null>
       try {
         resolve(await resizeImage(file, width, height));
       } catch {
-        alert('這個檔案無法讀取，請換一張圖片（JPG、PNG 都可以）。');
+        void showNotice('沒辦法讀取這張圖片', '請換一張圖片（JPG、PNG 都可以）。');
         resolve(null);
       }
     };
