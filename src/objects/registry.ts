@@ -92,7 +92,8 @@ export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF, SAFE_DOOR];
 
 /** 依資料建立物件的 3D 模型，並標記 objectId 供點擊判斷 */
 export function buildObject(def: ObjectDef): THREE.Object3D {
-  const node = behaviors[def.kind].build(def);
+  // 不認得的種類（理論上讀檔時已經清掉）：畫成空的，不要讓整個畫面壞掉
+  const node = behaviors[def.kind]?.build(def) ?? new THREE.Group();
   node.userData = { objectId: def.id, kind: def.kind, decor: isDecor(def) };
   applyTransform(node, def);
   return node;
@@ -120,7 +121,7 @@ export function syncObjects(root: THREE.Object3D, stateOf: (id: string) => strin
   let changed = false;
   root.traverse(n => {
     const { objectId, kind } = n.userData as { objectId?: string; kind?: ObjectKind };
-    if (objectId && kind && behaviors[kind].update?.(n, stateOf(objectId))) changed = true;
+    if (objectId && kind && behaviors[kind]?.update?.(n, stateOf(objectId))) changed = true;
   });
   return changed;
 }
