@@ -44,7 +44,7 @@ src/
 │  └─ hash.ts            #   SHA-256 雜湊
 ├─ data/
 │  ├─ sampleProject.ts   # 範例謎題
-│  ├─ templates/         # 「新專案」可以選的模板（生日驚喜盒、午夜書房之謎）
+│  ├─ templates/         # 「新專案」可以選的模板（生日驚喜盒、午夜書房之謎、機關展示館）
 │  └─ storage.ts         # 把編輯中的專案存在瀏覽器裡
 ├─ editor/               # 編輯器
 │  ├─ editor.ts          #   版面、房間 / 物件管理、復原、自動儲存、匯入匯出
