@@ -49,7 +49,7 @@ const WINDOW_Y = { min: 1.65, max: 2.2 };
 const GAP = 0.01;
 
 export const isWallKind = (kind: ObjectKind) => kind === 'door' || kind === 'window' || kind === 'painting' || kind === 'clock' || kind === 'button';
-/** 這個物件現在在後牆上（門、窗，或貼在牆上的提示紙條） */
+/** 這個物件現在在後牆上（門、窗，或貼在牆上的手寫紙條） */
 export const isOnWall = (def: ObjectDef) => (isWallKind(def.kind) && !def.parent) || isWallMounted(def);
 /** 牆上紙條的高度範圍（中心點），以及護牆板的高度（紙條在這以下要貼在護牆板前面） */
 const NOTE_Y = { min: 0.35, max: 2.7 };

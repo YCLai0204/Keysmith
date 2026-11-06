@@ -157,6 +157,7 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
           onclick: () => ctx.edit(() => { project.meta.startScene = scene.id; }, { rebuildInspector: true }) }),
     ),
     exitsSection(ctx),
+    hintsSection(ctx),
     section('主題',
       h('div', { className: 'ed-themes' }, ...THEMES.map(t => h('button', {
         className: `ed-theme${matchTheme(scene.room) === t.id ? ' on' : ''}`,
@@ -204,6 +205,36 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
         (from, to) => ctx.previewRoomColor('wainscot', from, to))),
     ),
     project.scenes.length > 1 && h('button', { className: 'danger', textContent: '刪除這個房間', onclick: () => ctx.deleteScene(scene.id) }),
+  );
+}
+
+/** 最多幾個提示（太多玩家會一直按、也不好排順序） */
+const MAX_HINTS = 6;
+
+/** 這個房間的提示：玩家卡關時按 💡 一個一個看 */
+function hintsSection(ctx: EditorContext) {
+  const { scene } = ctx;
+  const hints = scene.hints ?? [];
+  const change = (fn: (list: string[]) => void, opts: EditOptions = { rebuildInspector: true }) => ctx.edit(() => {
+    const list = [...(scene.hints ?? [])];
+    fn(list);
+    if (list.length) scene.hints = list; else delete scene.hints;
+  }, opts);
+  const add = () => {
+    change(list => { list.push(''); });
+    document.querySelector<HTMLTextAreaElement>('.ed-hint-row:last-of-type textarea')?.focus();
+  };
+  return section('提示',
+    h('small', { className: 'help' }, '玩家卡關時按畫面右上的 💡，一次看一個。從模糊寫到明確，例如「看看牆上的時鐘」→「時鐘停在幾點？」→「密碼是 0315」。'),
+    ...hints.map((t, i) => h('div', { className: 'ed-hint-row' },
+      h('span', { className: 'ed-hint-no' }, String(i + 1)),
+      area(t, v => change(list => { list[i] = v; }, { merge: `hint-${scene.id}-${i}`, deferStage: true }), 2),
+      h('div', { className: 'ed-hint-tools' },
+        h('button', { className: 'ghost small', textContent: '↑', title: '往前移', disabled: i === 0, onclick: () => change(list => { [list[i - 1], list[i]] = [list[i], list[i - 1]]; }) }),
+        h('button', { className: 'ghost small', textContent: '✕', title: '刪掉這個提示', onclick: () => change(list => { list.splice(i, 1); }) })))),
+    hints.length < MAX_HINTS
+      ? h('button', { className: 'ghost small', textContent: hints.length ? '＋ 再加一個提示' : '＋ 新增提示', onclick: add })
+      : h('small', { className: 'help' }, `最多 ${MAX_HINTS} 個提示`),
   );
 }
 
@@ -825,7 +856,7 @@ const isLocked = (o: ObjectDef) => !!o.lock || o.requires != null || o.initialSt
 /** 「放在哪裡」選單裡代表「牆上」的值 */
 const WALL = '__wall';
 
-/** 依選單的選擇移動物件：地上、牆上（只有提示紙條）、或某個箱子裡 */
+/** 依選單的選擇移動物件：地上、牆上（只有手寫紙條）、或某個箱子裡 */
 function placeAt(scene: SceneDef, o: ObjectDef, where: string) {
   const wasOnWall = isOnWall(o) && o.kind === 'note';
   if (where === WALL) {
@@ -875,9 +906,9 @@ function doorSection(ctx: EditorContext, o: ObjectDef) {
 }
 
 function noteSection(ctx: EditorContext, o: ObjectDef) {
-  return section('提示',
-    field('提示內容', area(o.message ?? '', v => ctx.edit(() => { o.message = v || undefined; }, { merge: `msg-${o.id}` }), 4),
-      '玩家點紙條的時候顯示；劇情或通關請用信封'),
+  return section('紙條上寫的字',
+    field('內容', area(o.message ?? '', v => ctx.edit(() => { o.message = v || undefined; }, { merge: `msg-${o.id}`, deferStage: true }), 4),
+      '用手寫字寫在紙上（字多會自動縮小），玩家點紙條可以拿起來看。卡關時的提示請寫在房間設定的「提示」；劇情或通關請用信封'),
   );
 }
 

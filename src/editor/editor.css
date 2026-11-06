@@ -470,6 +470,14 @@ body.mode-edit #playUI { display: none; }
 .ed-export-status { min-height: 1.4em; margin: 10px 0 4px; color: var(--gold-light); font-size: 13px; }
 .ed-export-actions { justify-content: flex-end; margin-top: 6px; }
 
+/* ---------- 房間的提示 ---------- */
+.ed-hint-row { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; align-items: start; margin-bottom: 6px; }
+.ed-hint-no { padding-top: 7px; color: var(--gold); font: 700 14px var(--font-serif); text-align: center; }
+.ed-hint-row textarea { width: 100%; min-height: 52px; padding: 6px 9px; border: 1px solid var(--glass-border); border-radius: 8px; background: rgba(0, 0, 0, .35); color: var(--text); font: inherit; font-size: 13px; resize: vertical; }
+.ed-hint-row textarea:focus { border-color: var(--gold); outline: none; }
+.ed-hint-tools { display: flex; flex-direction: column; gap: 4px; }
+.ed-hint-tools .ghost.small { padding: 2px 8px; }
+
 /* ---------- 提醒視窗（取代瀏覽器內建的確認視窗） ---------- */
 .ed-modal { z-index: 30; }
 .ed-modal-card { width: min(400px, 100%); transform: scale(.96); transition: transform .2s; }

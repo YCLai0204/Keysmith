@@ -11,8 +11,13 @@ export function onImageLoaded(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
+/** 貼圖晚一點才準備好（圖片載入完成、手寫字體下載完重畫）時呼叫，讓畫面重畫一次 */
+export function notifyTextureChanged() {
+  for (const fn of listeners) fn();
+}
+
 export function loadImageTexture(url: string): THREE.Texture {
-  const tex = new THREE.TextureLoader().load(url, () => { for (const fn of listeners) fn(); });
+  const tex = new THREE.TextureLoader().load(url, notifyTextureChanged);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;

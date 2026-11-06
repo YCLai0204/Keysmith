@@ -110,7 +110,7 @@ export function applyTransform(node: THREE.Object3D, def: ObjectDef) {
   else node.rotation.set(0, def.rotationY ?? 0, 0);
 }
 
-/** 提示紙條可以貼在後牆上（放在箱子裡時不算） */
+/** 手寫紙條可以貼在後牆上（放在箱子裡時不算） */
 export const isWallMounted = (def: ObjectDef) => def.kind === 'note' && def.props?.mount === 'wall' && !def.parent;
 
 /**

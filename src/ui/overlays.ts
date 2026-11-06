@@ -21,6 +21,22 @@ export function tapRing(x: number, y: number) {
   document.body.append(el);
 }
 
+/** 手寫紙條拿起來看：放大的便條紙，點一下或按 Esc 放回去 */
+export function showPaper(text: string) {
+  const el = $('paperView');
+  el.querySelector('p')!.textContent = text;
+  const close = () => {
+    el.classList.remove('show');
+    removeEventListener('keydown', onKey);
+  };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') close(); };
+  el.onpointerdown = close;
+  addEventListener('keydown', onKey);
+  el.classList.add('show');
+}
+
+export const isPaperOpen = () => $('paperView').classList.contains('show');
+
 /** 淡出 → 切換場景 → 淡入 */
 export async function fadeTransition(swap: () => void) {
   const el = $('fade');
@@ -50,12 +66,15 @@ export function showRotateHint() {
 
 const CONFETTI_COLORS = ['#f3d28d', '#d9ae5f', '#c74040', '#f7efdf', '#9fd99a', '#8fb8e8'];
 
-/** 通關畫面：第一行當標題，其餘當內文，並灑下彩帶 */
-export function showEnding(text: string) {
+/** 通關畫面：第一行當標題，其餘當內文，並灑下彩帶；hintsUsed = 用了幾個提示（謎題沒有寫提示就不顯示） */
+export function showEnding(text: string, hintsUsed?: number) {
   const el = $('ending');
   const [title, ...body] = text.split('\n');
   el.querySelector('h2')!.textContent = title;
   el.querySelector('p')!.textContent = body.join('\n');
+  const hints = el.querySelector<HTMLElement>('.ending-hints')!;
+  hints.hidden = hintsUsed === undefined;
+  hints.textContent = hintsUsed ? `這次用了 ${hintsUsed} 個提示` : '一個提示都沒用，太厲害了！';
   el.querySelector('button')!.onclick = () => location.reload();
 
   const confetti = el.querySelector('.confetti')!;

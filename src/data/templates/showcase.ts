@@ -50,7 +50,7 @@ const scenes: SceneDef[] = [
     },
     { id: 'sc_hall_letter', kind: 'letter', name: '通關信', parent: 'sc_hall_final', position: [0, 0.36, 0], ending: true, message: '恭喜！你把機關展示館逛完了。' },
     wallText('sc_hall_hint', '通關箱：用「暗格」房間的鑰匙', 1.4, 1.3, 0.18),
-  ]),
+  ], { hints: ['右上角的 💡 就是提示：一次看一個，從模糊到明確。', '木箱的密碼寫在牆上。', '密碼是 2580。'] }),
   room('sc_date', '日期鎖', { wall: [150, 165, 185] }, [
     title('sc_date', '日期鎖'),
     answer('sc_date', '12月25日（1225）'),

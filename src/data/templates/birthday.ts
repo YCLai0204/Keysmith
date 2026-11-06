@@ -21,7 +21,7 @@ export const birthdayTemplate: Project = {
       { id: 'b_clock', kind: 'clock', name: '停住的時鐘', position: [1.0, 2.15, -2.996], props: { time: '03:15' } },
       {
         id: 'b_hint', kind: 'note', name: '牆上的紙條', position: [0.1, 1.55, -2.996], props: { mount: 'wall' },
-        message: '紙條上寫著：「禮物盒的密碼，是一個對我很重要的日子。時鐘好像停在那個時候……」',
+        message: '禮物盒的密碼，是一個對我很重要的日子。\n時鐘好像停在那個時候……',
       },
       {
         id: 'b_box', kind: 'chest', name: '禮物盒', position: [-1.0, 0, -1.1], rotationY: 0.3, inspectable: true,

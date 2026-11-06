@@ -13,9 +13,10 @@ import { DARK, applyTime } from '../scene/lighting';
 import { Effects } from '../scene/effects';
 import { buildRoom, type Room } from '../scene/room';
 import { RoomView } from '../scene/roomView';
+import { HintDialog } from '../ui/hintDialog';
 import { InventoryBar } from '../ui/inventoryBar';
 import { LockDialog } from '../ui/lockDialog';
-import { fadeTransition, showEnding, showRotateHint, tapRing, toast } from '../ui/overlays';
+import { fadeTransition, isPaperOpen, showEnding, showPaper, showRotateHint, tapRing, toast } from '../ui/overlays';
 import { $ } from '../ui/dom';
 import { Panel } from '../ui/panel';
 import { resumeAudio, setAmbience, sound } from '../ui/sound';
@@ -86,6 +87,11 @@ export class Player {
   private readonly panel: Panel;
   private readonly inventory: InventoryBar;
   private readonly lockDialog = new LockDialog();
+  private readonly hintDialog = new HintDialog();
+  /** 每個房間看過幾個提示 */
+  private readonly hintsShown = new Map<string, number>();
+  /** 正在點的手寫紙條上寫的字：引擎送來這段文字時改成「拿起來看」，不用畫面上方的小訊息 */
+  private reading: string | null = null;
 
   constructor(project: Project) {
     this.renderer = new THREE.WebGLRenderer({ antialias: !LOW, powerPreference: 'low-power' });
@@ -113,6 +119,7 @@ export class Player {
     this.inventory = new InventoryBar(id => this.selectItem(id));
 
     this.bindInput();
+    $('hintBtn').onclick = () => this.openHints();
     onImageLoaded(() => { this.needsRender = true; });
   }
 
@@ -165,6 +172,7 @@ export class Player {
     this.refreshNav();
     this.refreshHint();
     this.refreshFlashlight();
+    $('hintBtn').hidden = !this.roomHints().length;
     if (this.active.def.dark && !this.flashlightOn) {
       const candles = this.active.def.objects.filter(o => o.kind === 'candle');
       const candleLit = candles.some(o => (o.requires != null ? this.engine.stateOf(o.id) === 'open' : o.props?.lit !== '0'));
@@ -184,9 +192,19 @@ export class Player {
     $('navRight').hidden = !exits?.right || !!this.inspected;
   }
 
+  /** 這個房間寫好的提示（空白的不算） */
+  private roomHints(): string[] {
+    return (this.active.def.hints ?? []).map(t => t.trim()).filter(Boolean);
+  }
+
+  private openHints() {
+    const id = this.active.def.id;
+    this.hintDialog.open(this.roomHints(), this.hintsShown.get(id) ?? 0, () => this.hintsShown.set(id, (this.hintsShown.get(id) ?? 0) + 1));
+  }
+
   private turn(side: 'left' | 'right') {
     const to = this.active.def.exits?.[side];
-    if (!to || this.transitioning || this.inspected || this.lockDialog.isOpen) return;
+    if (!to || this.transitioning || this.inspected || this.lockDialog.isOpen || this.hintDialog.isOpen || isPaperOpen()) return;
     if (!this.flashlightOn) this.selectItem(null);   // 手電筒開著就繼續開著
     this.engine.goto(to);
   }
@@ -386,7 +404,7 @@ export class Player {
     });
     canvas.addEventListener('pointerup', e => {
       // 只接受左鍵 / 手指；切換場景的淡入淡出期間不接受點擊
-      if (e.pointerId !== downId || e.button !== 0 || !this.active || this.lockDialog.isOpen || this.transitioning) return;
+      if (e.pointerId !== downId || e.button !== 0 || !this.active || this.lockDialog.isOpen || this.hintDialog.isOpen || isPaperOpen() || this.transitioning) return;
       downId = -1;
       const touch = e.pointerType !== 'mouse';
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > TAP_TOLERANCE[touch ? 'touch' : 'mouse']) return;
@@ -466,7 +484,10 @@ export class Player {
       return;
     }
     if ((def.kind === 'letter' || def.kind === 'note') && def.message) sound.paper();
-    if (this.engine.trigger({ event: 'object.clicked', target: id })) return;
+    this.reading = def.kind === 'note' && def.message ? def.message : null;
+    const handled = this.engine.trigger({ event: 'object.clicked', target: id });
+    this.reading = null;
+    if (handled) return;
     if (!this.inspected && def.inspectable) this.enterInspect(id);
     else if (def.lock && !this.engine.isSolved(id)) this.openLock(id);
     else if (def.kind === 'candle' && this.engine.stateOf(id) === 'locked') {
@@ -486,7 +507,10 @@ export class Player {
 
   private onGameEvent(e: GameEvent) {
     switch (e.type) {
-      case 'message': toast(e.text); break;
+      case 'message':
+        if (this.reading !== null && e.text === this.reading) showPaper(e.text);
+        else toast(e.text);
+        break;
       case 'inventory': this.renderInventory(); break;
       case 'state': this.refreshInspectPanel(); this.stateSound(e.target, e.state); this.stateEffect(e.target, e.state); break;
       case 'scene':
@@ -495,7 +519,15 @@ export class Player {
         this.transitioning = true;
         void fadeTransition(() => this.enterScene(e.scene)).then(() => { this.transitioning = false; });
         break;
-      case 'end': showEnding(e.text); setAmbience(null); sound.win(); break;
+      case 'end': {
+        this.hintDialog.close();
+        // 謎題裡有寫提示才顯示用了幾個
+        const hasHints = this.engine.project.scenes.some(s => s.hints?.some(t => t.trim()));
+        showEnding(e.text, hasHints ? [...this.hintsShown.values()].reduce((a, b) => a + b, 0) : undefined);
+        setAmbience(null);
+        sound.win();
+        break;
+      }
     }
   }
 

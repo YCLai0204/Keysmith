@@ -42,7 +42,7 @@ export const PALETTE: { id: string; icon: string; group: string; items: { kind: 
     items: [
       { kind: 'clue', icon: '🔢', label: '線索文字', desc: '貼在牆、地板、箱子任何表面' },
       { kind: 'letter', icon: '✉️', label: '信封', desc: '劇情文字，或讀完就通關' },
-      { kind: 'note', icon: '📝', label: '提示紙條', desc: '點了會顯示給玩家的提示' },
+      { kind: 'note', icon: '📝', label: '手寫紙條', desc: '寫幾行字，點了可以拿起來看' },
       { kind: 'clock', icon: '🕰️', label: '時鐘', desc: '可以設定指針時間當線索' },
     ],
   },
@@ -68,7 +68,7 @@ export const PALETTE: { id: string; icon: string; group: string; items: { kind: 
 ];
 
 export const KIND_LABEL: Record<ObjectKind, string> = {
-  chest: '木箱', safe: '保險箱', cabinet: '櫃子', desk: '書桌', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', hotspot: '暗格', door: '門', stairs: '樓梯', letter: '信封', note: '提示紙條',
+  chest: '木箱', safe: '保險箱', cabinet: '櫃子', desk: '書桌', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', hotspot: '暗格', door: '門', stairs: '樓梯', letter: '信封', note: '手寫紙條',
   window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字', bookshelf: '書櫃', painting: '畫框', clock: '時鐘', plant: '盆栽', button: '按鈕', candle: '燭台',
 };
 export const KIND_ICON: Record<ObjectKind, string> = {
@@ -159,7 +159,7 @@ export function createObject(kind: Exclude<ObjectKind, SurfaceKind>, scene: Scen
       object.message = '信裡寫著：「……」';
       break;
     case 'note':
-      object.message = '提示：……';
+      object.message = '……';
       break;
   }
   object.position = freeSpot(scene, object);

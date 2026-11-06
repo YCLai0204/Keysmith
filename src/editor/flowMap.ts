@@ -7,7 +7,7 @@ import type { LockDef, ObjectDef, Project, Rule } from '../core/types';
 /**
  * 謎題流程圖：用圖看整個謎題「什麼東西打開什麼」。
  * 從「開始」出發，越往右越晚才會解開：房間 → 房間裡的鎖 / 道具 → 用道具打開的鎖 → 鎖後面的房間……
- * 每個密碼鎖會試著找出線索放在哪裡（線索文字、時鐘、信、提示紙條的內容和答案相同）。
+ * 每個密碼鎖會試著找出線索放在哪裡（線索文字、時鐘、信、手寫紙條的內容和答案相同）。
  */
 
 interface FlowNode {
@@ -37,7 +37,7 @@ const plain = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\
 /**
  * 找出密碼的線索在哪裡。答案可以是一個線索直接寫出來，也可以由好幾個線索拼起來
  * （例如牆上的「7」「4」「2」拼成 742、兩個箱子裡的「19」「85」拼成 1985、「12/06」拆成 12 和 06）。
- * 會看：線索文字、時鐘的時間、信和提示紙條的內容。找不到回傳空陣列。
+ * 會看：線索文字、時鐘的時間、信和手寫紙條的內容。找不到回傳空陣列。
  */
 function findClues(project: Project, lock: LockDef): ObjectDef[] {
   if (lock.answerHash || lock.type === 'sequence') return [];

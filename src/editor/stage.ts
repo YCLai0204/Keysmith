@@ -583,8 +583,9 @@ export class Stage {
 const round = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z].map(n => Math.round(n * 10000) / 10000) as Vec3;
 
 /** 會影響 3D 外觀的設定（位置、名稱這些改了不用重建模型） */
+/** 物件的外觀有沒有變（變了才重建模型）：props，加上手寫紙條寫在紙上的字 */
 function visualKey(def: ObjectDef): string {
-  return def.kind + JSON.stringify(def.props ?? {});
+  return def.kind + JSON.stringify(def.props ?? {}) + (def.kind === 'note' ? def.message ?? '' : '');
 }
 
 function isDescendant(node: THREE.Object3D, ancestor: THREE.Object3D): boolean {

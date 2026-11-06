@@ -11,7 +11,7 @@ export type TimeKey = 'day' | 'dusk' | 'night';
 
 /**
  * 可互動物件 + 擺飾（窗戶、邊桌、地毯、線索文字）；擺飾也能移動，但玩家點了不會有反應。
- * letter = 信封（劇情、通關），note = 提示紙條（給玩家的提示），flashlight = 手電筒（撿起來後可以照出隱藏的字），
+ * letter = 信封（劇情、通關），note = 手寫紙條（message 用手寫字寫在紙上，點了拿起來看；給玩家的提示請用房間的 hints），flashlight = 手電筒（撿起來後可以照出隱藏的字），
  * lighter = 打火機（撿起來後可以點燭台），
  * hotspot = 暗格（和線索文字一樣貼在任何表面上；玩家點開後拿到 gives 的道具、看到 message；
  *           props.look = 'panel' 小木板 / 'button' 小按鈕 / 'hidden' 看不出來，props.size = 邊長；一開始是 closed，點開後是 open），
@@ -106,7 +106,7 @@ export interface ObjectDef {
   message?: string;
   /** 點擊後通關，message 當作通關畫面的內容 */
   ending?: boolean;
-  /** 物件專屬設定，例如線索文字的內容（hidden: 'light' = 只有手電筒照到才看得到）；提示紙條的 mount: 'wall' 代表貼在後牆上；畫框的 image 是上傳的照片 */
+  /** 物件專屬設定，例如線索文字的內容（hidden: 'light' = 只有手電筒照到才看得到）；手寫紙條的 mount: 'wall' 代表貼在後牆上；畫框的 image 是上傳的照片 */
   props?: Record<string, string>;
 }
 
@@ -143,6 +143,8 @@ export interface SceneDef {
   ambience?: Ambience;
   /** 放在哪個大關（資料夾）裡；沒有就是不分大關 */
   chapter?: string;
+  /** 這個房間的提示：玩家卡關時按 💡 一個一個看，由模糊排到明確 */
+  hints?: string[];
 }
 
 /** 大關（資料夾）：把房間分組，只是整理用，不影響遊戲怎麼走 */
