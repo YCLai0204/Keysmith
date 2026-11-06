@@ -4,6 +4,7 @@ import { sampleProject } from './data/sampleProject';
 import { loadProject } from './data/storage';
 import { Editor } from './editor/editor';
 import { Player } from './player/player';
+import { loadModels } from './scene/models';
 import { $ } from './ui/dom';
 
 /**
@@ -14,10 +15,12 @@ import { $ } from './ui/dom';
 const params = new URLSearchParams(location.search);
 const project = loadProject() ?? structuredClone(sampleProject);
 
-// 先讓載入畫面顯示出來，再開始較耗時的素材生成
+// 先讓載入畫面顯示出來、載入現成的模型，再開始較耗時的素材生成
 setTimeout(() => {
-  if (params.has('play')) startPlayer();
-  else startEditor();
+  void loadModels().then(() => {
+    if (params.has('play')) startPlayer();
+    else startEditor();
+  });
 }, 30);
 
 function startPlayer() {

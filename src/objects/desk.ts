@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ObjectDef } from '../core/types';
 import { brass } from '../procedural/materials';
-import { addBox } from '../scene/helpers';
+import { addBox, addLeg } from '../scene/helpers';
 import { boxMaterials } from './skins';
 
 /** 抽屜的群組名稱：貼在抽屜面板上的線索、放在抽屜裡的東西都跟著它一起拉出來 */
@@ -30,7 +30,7 @@ export function buildDesk(def: ObjectDef): THREE.Group {
 
   addBox(g, wood, W, TOP, D, 0, H - TOP / 2, 0);                                     // 桌面
   for (const x of [-W / 2 + L / 2 + 0.02, W / 2 - L / 2 - 0.02]) {
-    for (const z of [-D / 2 + L / 2 + 0.02, D / 2 - L / 2 - 0.02]) addBox(g, wood, L, H - TOP, L, x, (H - TOP) / 2, z);
+    for (const z of [-D / 2 + L / 2 + 0.02, D / 2 - L / 2 - 0.02]) addLeg(g, wood, L, L * 0.6, H - TOP, x, z);
   }
   // 桌面下的框：左右兩塊擋板夾著抽屜，後面一塊背板
   const apronH = DRAWER.H + 0.02, apronY = H - TOP - apronH / 2;

@@ -18,13 +18,13 @@ export interface Footprint { size: Vec3; center: Vec3 }
 
 /** 依照各物件 3D 模型的實際尺寸（見 src/objects/） */
 export const FOOTPRINT: Partial<Record<ObjectKind, Footprint>> = {
-  chest: { size: [0.845, 0.565, 0.56], center: [0, 0.28, 0] },       // 箱身 + 鐵條 + 箱蓋（關著時）
+  chest: { size: [0.845, 0.615, 0.52], center: [0, 0.307, 0] },      // Poly Haven 的寶箱模型（箱蓋關著時）
   safe: { size: [0.6, 0.7, 0.64], center: [0, 0.35, 0.045] },        // 含門上的轉盤和把手
   cabinet: { size: [0.8, 1.2, 0.49], center: [0, 0.6, 0.02] },
   desk: { size: [1.2, 0.76, 0.606], center: [0, 0.38, 0.003] },    // 桌面 + 抽屜的把手（關著時）
   bookshelf: { size: [1.0, 1.9, 0.32], center: [0, 0.95, 0] },
   stairs: { size: [1.08, 2.0, 1.28], center: [0.04, 1.0, 0] },
-  plant: { size: [0.36, 0.75, 0.36], center: [0, 0.37, 0] },
+  plant: { size: [0.4, 0.9, 0.43], center: [0, 0.45, 0] },       // Poly Haven 的盆栽模型縮到 0.9 公尺高
   candle: { size: [0.5, 1.36, 0.26], center: [0, 0.68, 0] },        // 三支蠟燭的寬度（一支的也用這個，比較好選）
   painting: { size: [1.0, 0.8, 0.05], center: [0, 0, 0.02] },
   clock: { size: [0.45, 0.45, 0.06], center: [0, 0, 0.03] },

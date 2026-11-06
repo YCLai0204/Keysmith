@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { brass } from '../procedural/materials';
 import type { ObjectDef } from '../core/types';
-import { addBox } from '../scene/helpers';
+import { addBox, addLeg } from '../scene/helpers';
 import { skinMaterial } from './skins';
 
 /**
@@ -12,9 +12,12 @@ export function buildTable(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
   const wood = skinMaterial(def, 71);
   addBox(g, wood, 0.7, 0.04, 0.5, 0, 0.7, 0);
-  for (const [dx, dz] of [[-0.3, -0.2], [0.3, -0.2], [-0.3, 0.2], [0.3, 0.2]]) {
-    addBox(g, wood, 0.04, 0.68, 0.04, dx, 0.34, dz);
-  }
+  for (const [dx, dz] of [[-0.3, -0.2], [0.3, -0.2], [-0.3, 0.2], [0.3, 0.2]]) addLeg(g, wood, 0.045, 0.026, 0.68, dx, dz);
+  // 桌面下的一圈裙板
+  addBox(g, wood, 0.56, 0.07, 0.02, 0, 0.645, 0.2, false);
+  addBox(g, wood, 0.56, 0.07, 0.02, 0, 0.645, -0.2, false);
+  addBox(g, wood, 0.02, 0.07, 0.36, -0.3, 0.645, 0, false);
+  addBox(g, wood, 0.02, 0.07, 0.36, 0.3, 0.645, 0, false);
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.04, 32), brass);
   base.position.set(0, 0.74, 0);

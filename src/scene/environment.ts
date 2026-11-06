@@ -13,6 +13,12 @@ export function createMetalEnvironment(renderer: THREE.WebGLRenderer): THREE.Tex
 }
 
 const METAL_REFLECTION = 0.8;
+/**
+ * 現成模型的材質常常是「木頭和金屬畫在同一張貼圖上」（金屬度貼圖分出哪裡是金屬），
+ * 整個材質都算金屬的話木頭會被反光照得發白，所以反光弱一點
+ */
+const MIXED_REFLECTION = 0.3;
+const baseOf = (mat: THREE.MeshStandardMaterial) => (mat.metalnessMap ? MIXED_REFLECTION : METAL_REFLECTION);
 
 /**
  * 調整金屬反光的強度（1 = 正常）。停電的房間要調暗，不然金屬會在黑暗中自己發亮。
@@ -24,7 +30,7 @@ export function setMetalReflection(root: THREE.Object3D, factor: number) {
     if (!mesh.isMesh) return;
     for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       const mat = m as THREE.MeshStandardMaterial;
-      if (mat.isMeshStandardMaterial && mat.envMap) mat.envMapIntensity = METAL_REFLECTION * factor;
+      if (mat.isMeshStandardMaterial && mat.envMap) mat.envMapIntensity = baseOf(mat) * factor;
     }
   });
 }
@@ -37,7 +43,7 @@ export function applyMetalEnvironment(root: THREE.Object3D, env: THREE.Texture) 
       const mat = m as THREE.MeshStandardMaterial;
       if (mat.isMeshStandardMaterial && mat.metalness >= 0.5 && !mat.envMap) {
         mat.envMap = env;
-        mat.envMapIntensity = METAL_REFLECTION;
+        mat.envMapIntensity = baseOf(mat);
         mat.needsUpdate = true;
       }
     }

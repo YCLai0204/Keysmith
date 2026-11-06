@@ -1,6 +1,7 @@
 import './styles.css';
 import { parseProject } from './core/validate';
 import { Player } from './player/player';
+import { loadModels } from './scene/models';
 import { $ } from './ui/dom';
 
 /**
@@ -26,5 +27,5 @@ if (!project) {
   const player = new Player(project);
   // 自動測試用：網址加上 #keysmith-test 才開放（遊戲裡只有密碼的雜湊值，打開也看不到答案）
   if (import.meta.env.DEV || location.hash === '#keysmith-test') (window as unknown as { __pb: Player }).__pb = player;
-  setTimeout(() => player.start(), 30);
+  setTimeout(() => { void loadModels().then(() => player.start()); }, 30);
 }

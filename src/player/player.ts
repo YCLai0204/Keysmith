@@ -41,6 +41,9 @@ const REVEAL_RADIUS = { room: 0.4, inspect: 0.16 };
 const BEAM_PENUMBRA = 0.45;
 const FAR_AWAY = new THREE.Vector3(0, -100, 0);
 
+/** 低畫質的解析度（原畫質最多 1.25 倍，低畫質 0.75 倍：要畫的點只有一半左右） */
+const LOW_PIXEL_RATIO = 0.75;
+
 /** 按下到放開移動超過這個距離（px）視為拖曳，不算點擊；手指比滑鼠寬鬆 */
 const TAP_TOLERANCE = { mouse: 6, touch: 14 };
 /** 手指點擊沒點中時，往周圍這些半徑（px）再找一次，讓小物件比較好點 */
@@ -80,6 +83,8 @@ export class Player {
   private needsShadow = true;
   /** 視差移動只需要每秒 30 張就很順，節省一半效能 */
   private parallaxPending = false;
+  /** 畫面的解析度（螢幕的幾倍） */
+  private readonly basePixelRatio = LOW ? Math.min(devicePixelRatio, 1) * LOW_PIXEL_RATIO : Math.min(devicePixelRatio, 1.25);
   private lastRender = 0;
   private rendersThisSecond = 0;
   private perfWindowStart = 0;
@@ -95,7 +100,7 @@ export class Player {
 
   constructor(project: Project) {
     this.renderer = new THREE.WebGLRenderer({ antialias: !LOW, powerPreference: 'low-power' });
-    this.renderer.setPixelRatio(LOW ? 1 : Math.min(devicePixelRatio, 1.25));
+    this.renderer.setPixelRatio(this.basePixelRatio);
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false;

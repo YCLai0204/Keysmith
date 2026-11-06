@@ -1,0 +1,48 @@
+import * as THREE from 'three';
+
+/**
+ * 替照片材質的模型「換顏色」：把木頭的部分（不是金屬的部分）換成指定的顏色，
+ * 保留原本照片的明暗、木紋和刮痕；金屬（鐵條、鎖扣）維持原樣。
+ * 做法：先算出木頭原本的平均亮度，再用「這一點的亮度 ÷ 平均亮度 × 新顏色」，所以深色、淺色、上漆的顏色都換得出來。
+ * 同一個材質換同一種顏色只做一次（快取），大家共用。
+ */
+
+const cache = new Map<string, THREE.Material>();
+
+/** 貼圖的平均亮度（線性空間，0~1）；貼圖還沒準備好就當 0.18 */
+function averageLuma(tex: THREE.Texture | null): number {
+  const img = tex?.image as CanvasImageSource | undefined;
+  if (!img) return 0.18;
+  const c = document.createElement('canvas');
+  c.width = c.height = 16;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(img, 0, 0, 16, 16);
+  const d = g.getImageData(0, 0, 16, 16).data;
+  let sum = 0;
+  const lin = (v: number) => Math.pow(v / 255, 2.2);
+  for (let i = 0; i < d.length; i += 4) sum += 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
+  return Math.max(0.02, sum / (d.length / 4));
+}
+
+/** color = 要換成的顏色（sRGB 0~255）；key 用來快取 */
+export function tintedMaterial(mat: THREE.Material, color: [number, number, number], key: string): THREE.Material {
+  const id = `${mat.uuid}|${key}`;
+  const hit = cache.get(id);
+  if (hit) return hit;
+  const src = mat as THREE.MeshStandardMaterial;
+  const out = src.clone();
+  const target = new THREE.Color().setRGB(color[0] / 255, color[1] / 255, color[2] / 255, THREE.SRGBColorSpace);
+  const avg = averageLuma(src.map);
+  const tint = new THREE.Vector3(target.r / avg, target.g / avg, target.b / avg);
+  out.onBeforeCompile = shader => {
+    shader.uniforms.uTint = { value: tint };
+    shader.fragmentShader = 'uniform vec3 uTint;\n' + shader.fragmentShader.replace('#include <metalnessmap_fragment>', `
+      #include <metalnessmap_fragment>
+      float tintLuma = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+      diffuseColor.rgb = mix( tintLuma * uTint, diffuseColor.rgb, clamp( metalnessFactor * 1.5, 0.0, 1.0 ) );`);
+  };
+  out.customProgramCacheKey = () => 'keysmith-tint';
+  out.userData.shared = true;
+  cache.set(id, out);
+  return out;
+}

@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import type { ObjectDef } from '../core/types';
 import { brass, ironMaterial } from '../procedural/materials';
 import { addBox } from '../scene/helpers';
-import { boxMaterials } from './skins';
+import { bakeMesh, modelTemplate } from '../scene/models';
+import { tintedMaterial } from '../scene/tint';
+import { boxMaterials, skinOf } from './skins';
 
 export const LID_PIVOT = 'lidPivot';
 const LID_OPEN_ANGLE = -1.25;
@@ -13,8 +15,69 @@ export const TRAY_TOP = 0.35;
 /** 箱身的寬、高、深（箱口就在這個高度） */
 export const CHEST_W = 0.8, CHEST_H = 0.42, CHEST_D = 0.5;
 
-/** 中空木箱：底板 + 四面箱壁 + 可開啟的箱蓋 + 鐵條 + 黃銅鎖扣（線索文字另外用 clue 物件貼上）；顏色依外觀風格（props.skin） */
+/** 寶箱模型調整成和程式畫的木箱一樣大（外寬、箱身高度、深度），箱口、托盤、碰撞箱都不用改 */
+const MODEL_W = 0.84, MODEL_D = 0.51;
+const velvet = new THREE.MeshStandardMaterial({ color: 0x6e1420, roughness: 1 });
+
+let modelChest: THREE.Group | null | undefined;
+/** 把寶箱模型整理好：箱身（含把手）一組、箱蓋和鎖扣放進以後緣為軸的 LID_PIVOT；只做一次 */
+function chestModel(): THREE.Group | null {
+  if (modelChest !== undefined) return modelChest;
+  const src = modelTemplate('treasure_chest');
+  const body = src?.getObjectByName('treasure_chest_bottom') as THREE.Mesh | undefined;
+  const lid = src?.getObjectByName('treasure_chest_lid') as THREE.Mesh | undefined;
+  if (!src || !body || !lid) return (modelChest = null);
+  src.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(body);
+  const size = box.getSize(new THREE.Vector3());
+  const scale = new THREE.Vector3(MODEL_W / size.x, CHEST_H / box.max.y, MODEL_D / size.z);
+  const g = new THREE.Group();
+  const pivot = new THREE.Group();
+  pivot.name = LID_PIVOT;
+  for (const name of ['treasure_chest_bottom', 'treasure_chest_handle_left', 'treasure_chest_handle_right']) {
+    const m = src.getObjectByName(name) as THREE.Mesh | undefined;
+    if (m) g.add(bakeMesh(m, src, scale));
+  }
+  // 箱蓋的轉軸 = 箱蓋形狀的後下緣（壓縮過的模型節點位置是解壓縮用的，不能當轉軸）
+  const lidMeshes = ['treasure_chest_lid', 'treasure_chest_lock']
+    .map(name => src.getObjectByName(name) as THREE.Mesh | undefined)
+    .filter((m): m is THREE.Mesh => !!m)
+    .map(m => bakeMesh(m, src, scale));
+  lidMeshes[0].geometry.computeBoundingBox();
+  const lidBox = lidMeshes[0].geometry.boundingBox!;
+  const hinge = new THREE.Vector3(0, lidBox.min.y, lidBox.min.z);
+  pivot.position.copy(hinge);
+  for (const m of lidMeshes) {
+    m.geometry.translate(-hinge.x, -hinge.y, -hinge.z);
+    pivot.add(m);
+  }
+  g.add(pivot);
+  // 箱子裡靠近箱口的絨布托盤（和程式畫的木箱一樣，放進去的東西從一般視角就看得到）
+  addBox(g, velvet, MODEL_W - 0.12, 0.02, MODEL_D - 0.12, 0, TRAY_TOP - 0.01, 0, false);
+  return (modelChest = g);
+}
+
+/**
+ * 木箱：用 Poly Haven 的寶箱模型（CC0），箱蓋以後緣為軸打開；外觀風格換顏色時只換木頭的部分，鐵件不變。
+ * 模型沒載入時改用程式畫的木箱。
+ */
 export function buildChest(def: ObjectDef): THREE.Group {
+  const tpl = chestModel();
+  if (!tpl) return buildProceduralChest(def);
+  const g = tpl.clone(true);
+  const skin = skinOf(def);
+  if (skin && skin.id !== 'oak') {
+    const color = skin.wood ?? [138, 143, 150];
+    g.traverse(n => {
+      const mesh = n as THREE.Mesh;
+      if (mesh.isMesh && mesh.material !== velvet) mesh.material = tintedMaterial(mesh.material as THREE.Material, color, skin.id);
+    });
+  }
+  return g;
+}
+
+/** 程式畫的中空木箱：底板 + 四面箱壁 + 可開啟的箱蓋 + 鐵條 + 黃銅鎖扣（線索文字另外用 clue 物件貼上）；顏色依外觀風格（props.skin） */
+function buildProceduralChest(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
   const W = CHEST_W, H = CHEST_H, D = CHEST_D, LH = 0.14, T = 0.03;   // T = 板材厚度
   const { outer: wood, inner } = boxMaterials(def, 3);

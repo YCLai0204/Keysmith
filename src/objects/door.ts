@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ObjectDef } from '../core/types';
 import { brass, paintedWhite } from '../procedural/materials';
-import { addBox } from '../scene/helpers';
+import { addBox, addPanel } from '../scene/helpers';
 import { doorMaterial } from './skins';
 
 export const DOOR_LEAF = 'doorLeaf';
@@ -25,7 +25,17 @@ export function buildDoor(def: ObjectDef): THREE.Group {
   hinge.name = DOOR_LEAF;
   hinge.position.set(-W / 2, 0, 0);
   g.add(hinge);
-  addBox(hinge, doorMaterial(def), W, H, T, W / 2, H / 2, 0);
+  const leaf = doorMaterial(def);
+  addBox(hinge, leaf, W, H, T, W / 2, H / 2, 0);
+  // 經典的四片鑲板門：兩面都有，上下各兩片（上面的短一點）
+  const pw = (W - 0.2 - 0.08) / 2, rows: [number, number][] = [[0.8, H - 0.12 - 0.4], [0.8, 0.22 + 0.4]];
+  for (const side of [1, -1]) {
+    const face = new THREE.Group();
+    face.position.set(W / 2, 0, side * T / 2);
+    if (side < 0) face.rotation.y = Math.PI;
+    hinge.add(face);
+    for (const [ph, cy] of rows) for (const cx of [-(pw / 2 + 0.04), pw / 2 + 0.04]) addPanel(face, leaf, pw, ph, cx, cy, 0);
+  }
   for (const z of [T / 2 + 0.03, -T / 2 - 0.03]) {
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 24, 16), brass);
     knob.position.set(W - 0.09, 1, z);

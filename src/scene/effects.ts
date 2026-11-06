@@ -57,7 +57,10 @@ export class Effects {
   burst(node: THREE.Object3D, kind: BurstKind) {
     let scene: THREE.Object3D = node;
     while (scene.parent) scene = scene.parent;
-    const box = new THREE.Box3().setFromObject(node);
+    // 物件本身的範圍（不算底下的接觸陰影）
+    const box = new THREE.Box3();
+    node.updateWorldMatrix(true, true);
+    node.traverse(m => { if ((m as THREE.Mesh).isMesh && !m.userData.contactShadow) box.expandByObject(m, false); });
     if (box.isEmpty()) return;
     const style = STYLES[kind];
     const count = LOW ? Math.ceil(style.count / 2) : style.count;

@@ -107,6 +107,16 @@ function buildShell(scene: THREE.Scene, style: RoomStyle) {
   }
   addBox(scene, paintedWhite, 0.03, 0.12, D, -W / 2 + 0.015, 0.06, 0, false);
   addBox(scene, paintedWhite, 0.03, 0.12, D, W / 2 - 0.015, 0.06, 0, false);
+  // 沒有護牆板時，後牆也要有踢腳板（和左右牆一樣）
+  if (!wainscot) addBox(scene, paintedWhite, W, 0.12, 0.03, 0, 0.06, BACK_Z + 0.015, false);
+  // 天花板線板：牆和天花板交接的地方兩層白色木條（石牆、金屬牆的房間不加）
+  if (style.wallKind !== 'stone' && style.wallKind !== 'metal') {
+    for (const [t, h, y] of [[0.035, 0.09, H - 0.045], [0.07, 0.035, H - 0.0175]]) {
+      addBox(scene, paintedWhite, W, h, t, 0, y, BACK_Z + t / 2, false);
+      addBox(scene, paintedWhite, t, h, D, -W / 2 + t / 2, y, 0, false);
+      addBox(scene, paintedWhite, t, h, D, W / 2 - t / 2, y, 0, false);
+    }
+  }
   return { wall, floor, wainscot: panel };
 }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LOW } from '../config';
 import type { ObjectDef, ObjectKind } from '../core/types';
 import { chestWoodMaterial, panelWoodMaterial, rugMaterial, type RugColors } from '../procedural/materials';
 
@@ -16,6 +17,8 @@ export interface SkinDef {
   swatch: string;
   /** 木頭的底色 */
   wood?: Rgb;
+  /** 上了漆（紅漆、白漆…）：表面多一層亮光漆，燈照到會有清楚的反光 */
+  lacquer?: boolean;
   /** 單色材質（漆、金屬、陶土…） */
   flat?: { color: number; metalness: number; roughness: number };
   /** 地毯的花色 */
@@ -31,10 +34,10 @@ const woods = (original: Rgb): SkinDef[] => [
   { id: 'oak', name: '原木', swatch: hex(original), wood: original },
   { id: 'walnut', name: '深胡桃', swatch: '#46281a', wood: [70, 44, 26] },
   { id: 'light', name: '淺木', swatch: '#b08050', wood: [175, 128, 80] },
-  { id: 'white', name: '白漆', swatch: '#e1dcd2', wood: [225, 220, 210] },
-  { id: 'red', name: '紅漆', swatch: '#922c22', wood: [150, 45, 35] },
-  { id: 'blue', name: '藍漆', swatch: '#2d4b78', wood: [45, 75, 120] },
-  { id: 'black', name: '黑漆', swatch: '#26201c', wood: [38, 32, 28] },
+  { id: 'white', name: '白漆', swatch: '#e1dcd2', wood: [225, 220, 210], lacquer: true },
+  { id: 'red', name: '紅漆', swatch: '#922c22', wood: [150, 45, 35], lacquer: true },
+  { id: 'blue', name: '藍漆', swatch: '#2d4b78', wood: [45, 75, 120], lacquer: true },
+  { id: 'black', name: '黑漆', swatch: '#26201c', wood: [38, 32, 28], lacquer: true },
   flat('steel', '金屬', 0x8a8f96, 0.8, 0.35),
 ];
 
@@ -49,10 +52,10 @@ export const SKINS: Partial<Record<ObjectKind, SkinDef[]>> = {
   door: [
     { id: 'wood', name: '原木', swatch: '#69402a', wood: [105, 64, 36] },
     { id: 'walnut', name: '深胡桃', swatch: '#46281a', wood: [70, 44, 26] },
-    { id: 'white', name: '白漆', swatch: '#e1dcd2', wood: [225, 220, 210] },
-    { id: 'red', name: '紅漆', swatch: '#922c22', wood: [150, 45, 35] },
-    { id: 'blue', name: '藍漆', swatch: '#2d4b78', wood: [45, 75, 120] },
-    { id: 'black', name: '黑漆', swatch: '#26201c', wood: [38, 32, 28] },
+    { id: 'white', name: '白漆', swatch: '#e1dcd2', wood: [225, 220, 210], lacquer: true },
+    { id: 'red', name: '紅漆', swatch: '#922c22', wood: [150, 45, 35], lacquer: true },
+    { id: 'blue', name: '藍漆', swatch: '#2d4b78', wood: [45, 75, 120], lacquer: true },
+    { id: 'black', name: '黑漆', swatch: '#26201c', wood: [38, 32, 28], lacquer: true },
   ],
   safe: [
     flat('green', '墨綠', 0x2c3a33, 0.6, 0.45),
@@ -121,10 +124,28 @@ const flatMaterial = (m: NonNullable<SkinDef['flat']>) => {
   return mat;
 };
 
+/**
+ * 漆面的木頭：換成 MeshPhysicalMaterial 加一層亮光漆（clearcoat，three.js 官方範例 webgl_materials_physical_clearcoat 的做法），
+ * 底下的木紋照舊，燈照到時多一道清楚的反光。低畫質不加（省效能）。
+ */
+function lacquered(mat: THREE.MeshStandardMaterial, skin: SkinDef): THREE.MeshStandardMaterial {
+  if (!skin.lacquer || LOW) return mat;
+  const coat = new THREE.MeshPhysicalMaterial({
+    map: mat.map, bumpMap: mat.bumpMap, bumpScale: mat.bumpScale * 0.08, roughness: 0.5,   // 漆面是平滑的，木頭的凹凸幾乎看不到
+    clearcoat: 0.8, clearcoatRoughness: 0.18,
+  });
+  mat.dispose();
+  return coat;
+}
+
+/** 上了漆的木頭木紋淡很多（漆蓋住了），原木照舊 */
+const grainOf = (skin: SkinDef) => (skin.lacquer ? 0.3 : 1);
+const woodOf = (skin: SkinDef, seed: number) => lacquered(chestWoodMaterial(seed, { base: skin.wood, grain: grainOf(skin) }), skin);
+
 /** 一般物件的主要材質：木頭用木紋（seed 決定紋路），其他用單色 */
 export function skinMaterial(def: ObjectDef, seed: number): THREE.Material {
   const skin = skinOf(def)!;
-  return skin.wood ? chestWoodMaterial(seed, { base: skin.wood }) : flatMaterial(skin.flat!);
+  return skin.wood ? woodOf(skin, seed) : flatMaterial(skin.flat!);
 }
 
 /** 箱子、櫃子的外側和內側材質（內側比較暗） */
@@ -133,13 +154,13 @@ export function boxMaterials(def: ObjectDef, seed: number): { outer: THREE.Mater
   if (!skin.wood) {
     return { outer: flatMaterial(skin.flat!), inner: chestWoodMaterial(seed + 1, { base: [70, 42, 24] }) };
   }
-  return { outer: chestWoodMaterial(seed, { base: skin.wood }), inner: chestWoodMaterial(seed + 1, { base: darker(skin.wood, 0.57) }) };
+  return { outer: woodOf(skin, seed), inner: chestWoodMaterial(seed + 1, { base: darker(skin.wood, 0.57) }) };
 }
 
 /** 門板的材質（直條木紋的兩片門板） */
 export function doorMaterial(def: ObjectDef): THREE.Material {
   const skin = skinOf(def)!;
-  return skin.wood ? panelWoodMaterial(8, skin.wood, 2, true) : flatMaterial(skin.flat!);
+  return skin.wood ? lacquered(panelWoodMaterial(8, skin.wood, 2, true, grainOf(skin)), skin) : flatMaterial(skin.flat!);
 }
 
 /** 保險箱外殼的材質 */

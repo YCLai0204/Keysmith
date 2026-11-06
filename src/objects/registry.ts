@@ -12,6 +12,7 @@ import { animateHotspot, buildHotspot } from './hotspot';
 import { buildKey } from './key';
 import { buildLighter } from './lighter';
 import { SAFE_DOOR, animateHingedDoor, buildBookshelf, buildCabinet, buildClock, buildPainting, buildPlant, buildSafe, buildStairs } from './furniture';
+import { addContactShadow } from './contactShadow';
 import { buildLetter } from './letter';
 import { buildNote } from './note';
 import { buildRug } from './rug';
@@ -89,6 +90,9 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
 const DECOR = new Set<ObjectKind>(['window', 'table', 'rug', 'clue', 'bookshelf', 'painting', 'clock', 'plant', 'candle']);
 export const isDecor = (def: Pick<ObjectDef, 'kind' | 'requires'>) => DECOR.has(def.kind) && def.requires == null;
 
+/** 站在地上的家具：底下加一圈淡淡的接觸陰影，看起來是放在地上，不是浮著 */
+const STANDING = new Set<ObjectKind>(['chest', 'safe', 'cabinet', 'desk', 'bookshelf', 'table', 'plant', 'candle', 'stairs']);
+
 /** 物件上會動的部分；貼在上面的線索會跟著一起動 */
 export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF, SAFE_DOOR, DESK_DRAWER];
 
@@ -97,6 +101,7 @@ export function buildObject(def: ObjectDef): THREE.Object3D {
   // 不認得的種類（理論上讀檔時已經清掉）：畫成空的，不要讓整個畫面壞掉
   const node = behaviors[def.kind]?.build(def) ?? new THREE.Group();
   node.userData = { ...node.userData, objectId: def.id, kind: def.kind, decor: isDecor(def) };
+  if (STANDING.has(def.kind) && !def.parent) addContactShadow(node);
   applyTransform(node, def);
   return node;
 }

@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import type { ObjectDef } from '../core/types';
 import { brass } from '../procedural/materials';
 import { rng } from '../procedural/random';
-import { addBox } from '../scene/helpers';
+import { addBox, addPanel } from '../scene/helpers';
 import { loadImageTexture } from '../scene/imageTexture';
+import { bakeMesh, modelTemplate } from '../scene/models';
 import { CABINET, SAFE } from './containers';
-import { boxMaterials, safeMaterial, skinMaterial } from './skins';
+import { boxMaterials, safeMaterial, skinMaterial, skinOf } from './skins';
 
 /** 保險箱和櫃子的門（鉸鏈在左邊）；貼在門上的線索會跟著門動 */
 export const SAFE_DOOR = 'safeDoor';
@@ -38,6 +39,13 @@ export function buildSafe(def: ObjectDef): THREE.Group {
   const shell = safeMaterial(def);
   hollowBox(g, shell, safeInside, W, H, D, T);
   const door = hingedDoor(g, shell, W, H, D, 0);
+  // 左邊的兩個鉸鏈（固定在箱體上，不跟著門轉）
+  for (const y of [H * 0.2, H * 0.8]) {
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.09, 16), brass);
+    pin.position.set(-W / 2 + 0.014, y, D / 2 + 0.02);
+    pin.castShadow = true;
+    g.add(pin);
+  }
   const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.025, 32), brass);
   dial.rotation.x = Math.PI / 2;
   dial.position.set(W * 0.55, H * 0.58, 0.055);
@@ -58,6 +66,7 @@ export function buildCabinet(def: ObjectDef): THREE.Group {
   hollowBox(g, wood, inner, W, H - 0.1, D, T, 0.1);
   addBox(g, inner, W - 2 * T, 0.02, D - T - 0.01, 0, SHELF + 0.005, 0.005);   // 隔板
   const door = hingedDoor(g, wood, W, H - 0.1, D, 0.1);
+  addPanel(door, wood, W - 0.16, H - 0.1 - 0.16, W / 2, (H - 0.1) / 2, 0.04, 0.04);   // 櫃門上的鑲板
   addBox(door, brass, 0.02, 0.12, 0.03, W - 0.07, (H - 0.1) / 2, 0.055);
   return g;
 }
@@ -197,8 +206,63 @@ function clockFace(): THREE.CanvasTexture {
   return clockTexture;
 }
 
-/** 盆栽：花盆（預設陶土，依外觀風格換）+ 幾片長葉 */
+/** 盆栽模型縮放後的高度（原始模型 1.3 公尺，放在房間裡太大） */
+const PLANT_H = 0.9;
+
+let modelPlant: THREE.Group | null | undefined;
+/** 把盆栽模型整理好：縮到 PLANT_H 高、花盆底部中心放在原點；只做一次 */
+function plantModel(): THREE.Group | null {
+  if (modelPlant !== undefined) return modelPlant;
+  const src = modelTemplate('potted_plant_01');
+  if (!src) return (modelPlant = null);
+  src.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(src);
+  const k = PLANT_H / (box.max.y - box.min.y);
+  const center = box.getCenter(new THREE.Vector3());
+  const g = new THREE.Group();
+  src.traverse(n => {
+    if ((n as THREE.Mesh).isMesh) g.add(bakeMesh(n as THREE.Mesh, src, new THREE.Vector3(k, k, k), new THREE.Vector3(center.x * k, box.min.y * k, center.z * k)));
+  });
+  return (modelPlant = g);
+}
+
+/** 上了釉的花盆：照片的凹凸還在，顏色換成外觀風格的釉色（每種顏色做一次，大家共用） */
+const glazed = new Map<string, THREE.Material>();
+function glazedPot(src: THREE.MeshStandardMaterial, color: number, roughness: number): THREE.Material {
+  const key = `${src.uuid}|${color}`;
+  let mat = glazed.get(key);
+  if (!mat) {
+    const m = src.clone();
+    m.map = null;
+    m.roughnessMap = null;
+    m.metalnessMap = null;
+    m.color.setHex(color);
+    m.roughness = roughness;
+    m.metalness = 0;
+    m.userData.shared = true;
+    glazed.set(key, mat = m);
+  }
+  return mat;
+}
+
+/** 盆栽：Poly Haven 的 Potted Plant 01（CC0）；花盆預設陶土，外觀風格選瓷器時換成上釉的顏色。模型沒載入時改用程式畫的 */
 export function buildPlant(def: ObjectDef): THREE.Group {
+  const tpl = plantModel();
+  if (!tpl) return buildProceduralPlant(def);
+  const g = tpl.clone(true);
+  const skin = skinOf(def);
+  if (skin && skin.id !== 'terracotta' && skin.flat) {
+    // 花盆、樹枝、小石子共用同一個材質，所以照「零件的名稱」只換花盆本身
+    g.traverse(n => {
+      const mesh = n as THREE.Mesh;
+      if (mesh.isMesh && mesh.name.endsWith('_pot')) mesh.material = glazedPot(mesh.material as THREE.MeshStandardMaterial, skin.flat!.color, skin.flat!.roughness);
+    });
+  }
+  return g;
+}
+
+/** 程式畫的盆栽：花盆（預設陶土，依外觀風格換）+ 幾片長葉 */
+function buildProceduralPlant(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
   const pot = skinMaterial(def, 131);
   const soil = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 1 });

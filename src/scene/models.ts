@@ -1,0 +1,70 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import chestUrl from '../assets/models/treasure_chest.glb?url';
+import plantUrl from '../assets/models/potted_plant_01.glb?url';
+
+/**
+ * 現成的 3D 模型（Poly Haven，CC0 授權：可以免費商用、不用標示出處），放在 src/assets/models/。
+ * 原始檔用 gltf-transform 壓縮過（貼圖轉 WebP、最大 1024px，形狀用 meshopt 壓縮）。
+ * 匯出遊戲時會整個包進遊戲檔裡，沒網路也能玩。
+ *
+ * 程式一開始先載入全部模型（loadModels），之後建立物件時直接複製（modelOf），不用等。
+ * 載入失敗的話 modelOf 回傳 null，物件改用程式畫的樣子，不會讓整個畫面壞掉。
+ */
+export const MODEL_URLS = {
+  treasure_chest: chestUrl,
+  potted_plant_01: plantUrl,
+};
+export type ModelName = keyof typeof MODEL_URLS;
+
+const templates = new Map<ModelName, THREE.Group>();
+
+/** 載入所有模型（只需要呼叫一次，完成後才開始建立房間） */
+export async function loadModels(): Promise<void> {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  await Promise.all((Object.keys(MODEL_URLS) as ModelName[]).map(async name => {
+    try {
+      const gltf = await loader.loadAsync(MODEL_URLS[name]);
+      gltf.scene.traverse(n => {
+        const mesh = n as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.castShadow = mesh.receiveShadow = true;
+        // 模型的形狀、材質、貼圖大家共用，編輯器重建物件時不能釋放（見 scene/dispose.ts）
+        mesh.geometry.userData.shared = true;
+        for (const m of [mesh.material].flat()) m.userData.shared = true;
+      });
+      templates.set(name, gltf.scene);
+    } catch (err) {
+      console.warn(`模型 ${name} 載入失敗，改用程式畫的樣子`, err);
+    }
+  }));
+}
+
+/** 模型的原始樣子（還沒調整大小）；沒載入就是 null */
+export function modelTemplate(name: ModelName): THREE.Group | null {
+  return templates.get(name) ?? null;
+}
+
+/** 把模型的每個網格「烤」成在 root 座標裡的形狀（套用節點的位移、旋轉，再乘上縮放），回傳新的網格 */
+export function bakeMesh(mesh: THREE.Mesh, root: THREE.Object3D, scale: THREE.Vector3, offset = new THREE.Vector3()): THREE.Mesh {
+  root.updateWorldMatrix(true, true);
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert().multiply(mesh.matrixWorld);
+  const geo = mesh.geometry.clone();
+  // 壓縮過的模型用整數存位置和法線（meshopt 量化），直接套用變換會被截斷：先換回一般的小數
+  for (const name of ['position', 'normal']) {
+    const attr = geo.getAttribute(name) as THREE.BufferAttribute | undefined;
+    if (!attr || attr.array instanceof Float32Array) continue;
+    const out = new Float32Array(attr.count * 3);
+    for (let i = 0; i < attr.count; i++) out.set([attr.getX(i), attr.getY(i), attr.getZ(i)], i * 3);
+    geo.setAttribute(name, new THREE.BufferAttribute(out, 3));
+  }
+  geo.applyMatrix4(toRoot);
+  geo.scale(scale.x, scale.y, scale.z);
+  geo.translate(-offset.x, -offset.y, -offset.z);
+  geo.userData.shared = true;
+  const out = new THREE.Mesh(geo, mesh.material);
+  out.castShadow = out.receiveShadow = true;
+  out.name = mesh.name;
+  return out;
+}

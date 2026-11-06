@@ -44,6 +44,8 @@ src/
 │  ├─ ids.ts             #   產生不重複的 id
 │  ├─ locks.ts           #   密碼檢查、匯出時把密碼換成雜湊值
 │  └─ hash.ts            #   SHA-256 雜湊
+├─ assets/              # 現成素材（CC0，來源和授權見 assets/CREDITS.md）
+│  └─ models/            #   壓縮過的 3D 模型（寶箱、盆栽）
 ├─ data/
 │  ├─ sampleProject.ts   # 範例謎題
 │  ├─ templates/         # 「新專案」可以選的模板（生日驚喜盒、午夜書房之謎、機關展示館）
@@ -81,7 +83,9 @@ src/
 │  ├─ fov.ts             #   手機直拿時把鏡頭視野拉廣
 │  ├─ imageTexture.ts    #   上傳的圖片變成貼圖（載入完成時通知重畫）
 │  ├─ effects.ts         #   小特效：打開時的光點、點火的火花、撿東西散開的光、鎖住時晃一下
-│  └─ helpers.ts         #   建立方塊、平面的小工具
+│  ├─ models.ts          #   載入現成的 3D 模型（src/assets/models，CC0），調整大小後給物件使用
+│  ├─ tint.ts            #   替照片材質的模型換顏色（只換木頭的部分，金屬不變）
+│  └─ helpers.ts         #   建立方塊（邊角削成小斜角）、平面、桌腳、鑲板的小工具
 ├─ objects/              # 可互動物件的 3D 模型與動畫
 │  ├─ registry.ts        #   物件種類 → 建立方式、狀態對應的畫面變化
 │  ├─ chest.ts           #   中空木箱（可開蓋）
@@ -99,6 +103,7 @@ src/
 │  ├─ clue.ts            #   線索文字（可貼在任何表面）
 │  ├─ hotspot.ts         #   暗格（貼在任何表面，點開拿到藏的東西；小木板 / 小按鈕 / 看不出來）
 │  ├─ skins.ts           #   外觀風格：箱子、櫃子、門、家具、擺飾的顏色與材質
+│  ├─ contactShadow.ts    #   家具底下的接觸陰影（淡淡的暗影，看起來是放在地上）
 │  ├─ window.ts          #   窗戶
 │  ├─ table.ts           #   邊桌檯燈
 │  └─ rug.ts             #   地毯
