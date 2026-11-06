@@ -45,7 +45,8 @@ src/
 │  ├─ locks.ts           #   密碼檢查、匯出時把密碼換成雜湊值
 │  └─ hash.ts            #   SHA-256 雜湊
 ├─ assets/              # 現成素材（CC0，來源和授權見 assets/CREDITS.md）
-│  └─ models/            #   壓縮過的 3D 模型（寶箱、盆栽、掛鐘、畫框、邊桌）
+│  ├─ models/            #   壓縮過的 3D 模型（寶箱、盆栽、掛鐘、畫框、邊桌、打火機）
+│  └─ textures/          #   照片材質（橡木、胡桃木木皮、烤漆鋼板）
 ├─ data/
 │  ├─ sampleProject.ts   # 範例謎題
 │  ├─ templates/         # 「新專案」可以選的模板（生日驚喜盒、午夜書房之謎、機關展示館）

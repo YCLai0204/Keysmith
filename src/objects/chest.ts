@@ -17,6 +17,8 @@ export const CHEST_W = 0.8, CHEST_H = 0.42, CHEST_D = 0.5;
 
 /** 寶箱模型調整成和程式畫的木箱一樣大（外寬、箱身高度、深度），箱口、托盤、碰撞箱都不用改 */
 const MODEL_W = 0.84, MODEL_D = 0.51;
+/** 寶箱模型裡的托盤大小（剛好塞滿內側） */
+const MODEL_TRAY_W = 0.748, MODEL_TRAY_D = 0.464;
 const velvet = new THREE.MeshStandardMaterial({ color: 0x6e1420, roughness: 1 });
 
 let modelChest: THREE.Group | null | undefined;
@@ -53,7 +55,8 @@ function chestModel(): THREE.Group | null {
   }
   g.add(pivot);
   // 箱子裡靠近箱口的絨布托盤（和程式畫的木箱一樣，放進去的東西從一般視角就看得到）
-  addBox(g, velvet, MODEL_W - 0.12, 0.02, MODEL_D - 0.12, 0, TRAY_TOP - 0.01, 0, false);
+  // 大小 = 模型內側（量出來寬 0.752、深 0.468）再小一點點，塞滿才不會從縫隙看到箱底
+  addBox(g, velvet, MODEL_TRAY_W, 0.02, MODEL_TRAY_D, 0, TRAY_TOP - 0.01, 0, false);
   return (modelChest = g);
 }
 

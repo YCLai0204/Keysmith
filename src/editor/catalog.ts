@@ -124,7 +124,8 @@ export function createObject(kind: Exclude<ObjectKind, SurfaceKind>, scene: Scen
       Object.assign(object, { inspectable: true, openMessage: '櫃子打開了。' });
       break;
     case 'desk':
-      Object.assign(object, { openMessage: '抽屜拉開了。' });
+      // 抽屜很淺，從遠處幾乎看不到裡面：預設可以拿起來 360° 看
+      Object.assign(object, { inspectable: true, openMessage: '抽屜拉開了。' });
       break;
     case 'clock':
       object.props = { time: '10:10' };

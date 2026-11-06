@@ -85,6 +85,8 @@ export class Player {
   private needsShadow = true;
   /** 視差移動只需要每秒 30 張就很順，節省一半效能 */
   private parallaxPending = false;
+  /** 手電筒開著時滑鼠動了，等下一張畫面再對準（和視差一樣每秒最多 30 次） */
+  private aimPending = false;
   /** 畫面的解析度（螢幕的幾倍） */
   private readonly basePixelRatio = LOW ? Math.min(devicePixelRatio, 1) * LOW_PIXEL_RATIO : Math.min(devicePixelRatio, 1.25);
   private lastRender = 0;
@@ -299,6 +301,11 @@ export class Player {
       if (animateButtonPress(n)) this.needsRender = true;
       if (n.userData.pressedAt === undefined) this.pressing.delete(n);
     }
+    // 手電筒跟著滑鼠：每秒最多對準、重畫 30 次（滑鼠每動一下就重畫的話，顯示卡會多做一倍以上）
+    if (this.aimPending && time - this.lastRender >= 33) {
+      this.aimPending = false;
+      this.aimFlashlight();
+    }
     const fx = this.fx.update(time);
     if (fx.render) this.needsRender = true;
     if (fx.moved) roomMoved = true;
@@ -408,7 +415,7 @@ export class Player {
       if (!this.active) return;
       this.pointer.x = e.clientX;
       this.pointer.y = e.clientY;
-      if (this.flashlightOn) this.aimFlashlight();
+      if (this.flashlightOn) this.aimPending = true;
       if (e.pointerType !== 'mouse') return;
       this.parallax.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
       canvas.style.cursor = this.pickAt(e.clientX, e.clientY, false) ? 'pointer' : 'default';

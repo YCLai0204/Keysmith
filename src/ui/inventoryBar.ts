@@ -21,13 +21,19 @@ const ICONS: Record<ItemDef['icon'], string> = {
       <rect x="26" y="22" width="6" height="4" rx="1" fill="#c0392b"/>
     </g>
   </svg>`,
-  lighter: `<svg viewBox="0 0 64 64" aria-hidden="true">
-    <g transform="rotate(12 32 32)">
-      <rect x="21" y="24" width="22" height="32" rx="4" fill="#c0392b" stroke="#7d2219" stroke-width="1.5"/>
-      <rect x="22" y="14" width="20" height="11" rx="1.5" fill="#c9ccd1" stroke="#8d9198" stroke-width="1.5"/>
-      <circle cx="28" cy="12" r="4" fill="#9ea3aa" stroke="#6f747b" stroke-width="1.5"/>
-      <rect x="33" y="10" width="9" height="4" rx="1" fill="#2b2826"/>
-    </g>
+  // 和打火機模型（Poly Haven 的復古打火機）同樣子：金屬外殼、黑色面板加三角形花紋、蓋子往左上打開
+  lighter: `<svg viewBox="6 4 54 54" aria-hidden="true">
+    <defs><linearGradient id="chromeGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8d9198"/><stop offset=".35" stop-color="#eef0f3"/><stop offset="1" stop-color="#7a7f86"/>
+    </linearGradient></defs>
+    <g transform="translate(29 30) rotate(-138)"><rect x="0" y="0" width="22" height="11" rx="2" fill="url(#chromeGrad)" stroke="#6f747b" stroke-width="1.5"/><rect x="2.5" y="2.5" width="17" height="6" rx="1" fill="#5a3a2c" opacity=".55"/></g>
+    <rect x="33" y="15" width="15" height="15" rx="1" fill="url(#chromeGrad)" stroke="#6f747b" stroke-width="1.2"/>
+    <circle cx="37" cy="20" r="1.6" fill="#3a3836"/><circle cx="43" cy="20" r="1.6" fill="#3a3836"/><circle cx="40" cy="25" r="1.6" fill="#3a3836"/>
+    <circle cx="51" cy="20" r="4" fill="#b8bcc2" stroke="#6f747b" stroke-width="1.2"/>
+    <rect x="30" y="30" width="24" height="28" rx="2.5" fill="url(#chromeGrad)" stroke="#6f747b" stroke-width="1.5"/>
+    <rect x="33" y="33" width="18" height="22" rx="1" fill="#1e1c1a"/>
+    <path d="M37 50 L42 38 L47 49 Z" fill="none" stroke="#9ea3aa" stroke-width="1.3" stroke-linejoin="round"/>
+    <circle cx="37" cy="50" r="1.6" fill="#1e1c1a" stroke="#9ea3aa" stroke-width="1"/><circle cx="47" cy="49" r="1.6" fill="#1e1c1a" stroke="#9ea3aa" stroke-width="1"/>
   </svg>`,
 };
 

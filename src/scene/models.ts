@@ -6,9 +6,19 @@ import plantUrl from '../assets/models/potted_plant_01.glb?url';
 import clockUrl from '../assets/models/wall_clock.glb?url';
 import frameUrl from '../assets/models/fancy_picture_frame_01.glb?url';
 import sideTableUrl from '../assets/models/side_table_01.glb?url';
+import lighterUrl from '../assets/models/vintage_lighter.glb?url';
+import oakDiff from '../assets/textures/oak_veneer_01/diff.webp?url';
+import oakNor from '../assets/textures/oak_veneer_01/nor.webp?url';
+import oakRough from '../assets/textures/oak_veneer_01/rough.webp?url';
+import walnutDiff from '../assets/textures/american_walnut_veneer/diff.webp?url';
+import walnutNor from '../assets/textures/american_walnut_veneer/nor.webp?url';
+import walnutRough from '../assets/textures/american_walnut_veneer/rough.webp?url';
+import metalDiff from '../assets/textures/blue_metal_plate/diff.webp?url';
+import metalNor from '../assets/textures/blue_metal_plate/nor.webp?url';
+import metalRough from '../assets/textures/blue_metal_plate/rough.webp?url';
 
 /**
- * 現成的 3D 模型（Poly Haven，CC0 授權：可以免費商用、不用標示出處），放在 src/assets/models/。
+ * 現成的 3D 模型和照片材質（Poly Haven，CC0 授權：可以免費商用、不用標示出處），放在 src/assets/models/、src/assets/textures/。
  * 原始檔用 gltf-transform 壓縮過（貼圖轉 WebP、最大 1024px，形狀用 meshopt 壓縮）。
  * 匯出遊戲時會整個包進遊戲檔裡，沒網路也能玩。
  *
@@ -21,14 +31,46 @@ export const MODEL_URLS = {
   wall_clock: clockUrl,
   fancy_picture_frame_01: frameUrl,
   side_table_01: sideTableUrl,
+  vintage_lighter: lighterUrl,
 };
+
+/** 照片材質（Poly Haven，CC0）：顏色、凹凸、粗糙度三張貼圖 */
+const PHOTO_URLS = {
+  oak: [oakDiff, oakNor, oakRough],
+  walnut: [walnutDiff, walnutNor, walnutRough],
+  paintedMetal: [metalDiff, metalNor, metalRough],
+};
+export type PhotoName = keyof typeof PHOTO_URLS;
+export interface PhotoTextures { map: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THREE.Texture }
+const photos = new Map<PhotoName, PhotoTextures>();
+
+/** 照片材質（還沒載入就是 null，用的地方改用程式畫的） */
+export function photoTextures(name: PhotoName): PhotoTextures | null {
+  return photos.get(name) ?? null;
+}
 export type ModelName = keyof typeof MODEL_URLS;
 
 const templates = new Map<ModelName, THREE.Group>();
 
-/** 載入所有模型（只需要呼叫一次，完成後才開始建立房間） */
+/** 載入所有模型和照片材質（只需要呼叫一次，完成後才開始建立房間） */
 export async function loadModels(): Promise<void> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const texLoader = new THREE.TextureLoader();
+  const photoJobs = (Object.keys(PHOTO_URLS) as PhotoName[]).map(async name => {
+    try {
+      const [map, normalMap, roughnessMap] = await Promise.all(PHOTO_URLS[name].map(url => texLoader.loadAsync(url)));
+      map.colorSpace = THREE.SRGBColorSpace;
+      for (const t of [map, normalMap, roughnessMap]) {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.anisotropy = 4;
+        t.userData.shared = true;
+      }
+      photos.set(name, { map, normalMap, roughnessMap });
+    } catch (err) {
+      console.warn(`材質 ${name} 載入失敗，改用程式畫的`, err);
+    }
+  });
+  await Promise.all(photoJobs);
   await Promise.all((Object.keys(MODEL_URLS) as ModelName[]).map(async name => {
     try {
       const gltf = await loader.loadAsync(MODEL_URLS[name]);

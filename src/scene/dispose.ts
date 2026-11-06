@@ -14,7 +14,7 @@ export function disposeTree(root: THREE.Object3D) {
     for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       if (mat.userData.shared) continue;
       for (const [key, value] of Object.entries(mat)) {
-        if (value instanceof THREE.Texture && key !== 'envMap') value.dispose();
+        if (value instanceof THREE.Texture && key !== 'envMap' && !value.userData.shared) value.dispose();
       }
       mat.dispose();
     }

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { LOW } from '../config';
 import type { ObjectDef, ObjectKind } from '../core/types';
 import { chestWoodMaterial, panelWoodMaterial, rugMaterial, type RugColors } from '../procedural/materials';
+import { photoTextures } from '../scene/models';
+import { tintedMaterial } from '../scene/tint';
 
 /**
  * 物件的外觀風格：箱子、櫃子、書桌、門、家具、擺飾可以一鍵換顏色和材質，存在 props.skin。
@@ -146,7 +148,55 @@ function lacquered(mat: THREE.MeshStandardMaterial, skin: SkinDef): THREE.MeshSt
 
 /** 上了漆的木頭木紋淡很多（漆蓋住了），原木照舊 */
 const grainOf = (skin: SkinDef) => (skin.lacquer ? 0.3 : 1);
-const woodOf = (skin: SkinDef, seed: number) => lacquered(chestWoodMaterial(seed, { base: skin.wood, grain: grainOf(skin) }), skin);
+
+/**
+ * 木頭的照片材質（Poly Haven 的木皮，CC0）：深色的木頭用胡桃木、其他用橡木，再乘上顏色調成這個外觀的木色；
+ * 上漆的外觀是平滑的漆面（顏色換成漆的顏色，只留一點點木頭的凹凸），加亮光漆。照片材質沒載入時用程式畫的木紋。
+ * 同一種木色的材質大家共用。
+ */
+const photoWood = new Map<string, THREE.Material>();
+function photoWoodMaterial(skin: SkinDef, base: Rgb): THREE.Material | null {
+  const dark = (base[0] + base[1] + base[2]) / 3 < 60;
+  const tex = photoTextures(dark ? 'walnut' : 'oak');
+  if (!tex) return null;
+  const key = `${skin.lacquer ? 'lacquer' : dark ? 'walnut' : 'oak'}|${base.join(',')}`;
+  let mat = photoWood.get(key);
+  if (mat) return mat;
+  if (skin.lacquer) {
+    const color = new THREE.Color().setRGB(base[0] / 255, base[1] / 255, base[2] / 255, THREE.SRGBColorSpace);
+    const params = { color, normalMap: tex.normalMap, normalScale: new THREE.Vector2(0.15, 0.15), roughness: 0.45 };
+    mat = LOW ? new THREE.MeshStandardMaterial(params) : new THREE.MeshPhysicalMaterial({ ...params, clearcoat: 0.8, clearcoatRoughness: 0.18 });
+  } else {
+    // 乘上「要的木色 ÷ 照片本身的平均木色」（在實際亮度的空間裡算），木紋照舊、顏色換成這個外觀的木色
+    const avg = averageColor(tex.map);
+    const want = new THREE.Color().setRGB(base[0] / 255, base[1] / 255, base[2] / 255, THREE.SRGBColorSpace);
+    const color = new THREE.Color(want.r / avg.r, want.g / avg.g, want.b / avg.b);
+    mat = new THREE.MeshStandardMaterial({ map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.roughnessMap, roughness: 1, color });
+  }
+  mat.userData.shared = true;
+  photoWood.set(key, mat);
+  return mat;
+}
+
+/** 照片貼圖的平均顏色（實際亮度的空間，three.js 材質的顏色就是用這個空間相乘） */
+const avgCache = new WeakMap<THREE.Texture, THREE.Color>();
+function averageColor(tex: THREE.Texture): THREE.Color {
+  let c = avgCache.get(tex);
+  if (c) return c;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 16;
+  const g = canvas.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(tex.image as CanvasImageSource, 0, 0, 16, 16);
+  const d = g.getImageData(0, 0, 16, 16).data, sum = [0, 0, 0];
+  for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += Math.pow(d[i + k] / 255, 2.2);
+  const n = d.length / 4;
+  c = new THREE.Color(Math.max(0.01, sum[0] / n), Math.max(0.01, sum[1] / n), Math.max(0.01, sum[2] / n));
+  avgCache.set(tex, c);
+  return c;
+}
+
+const woodOf = (skin: SkinDef, seed: number, base = skin.wood!) =>
+  photoWoodMaterial(skin, base) ?? lacquered(chestWoodMaterial(seed, { base, grain: grainOf(skin) }), skin);
 
 /** 一般物件的主要材質：木頭用木紋（seed 決定紋路），其他用單色 */
 export function skinMaterial(def: ObjectDef, seed: number): THREE.Material {
@@ -160,18 +210,31 @@ export function boxMaterials(def: ObjectDef, seed: number): { outer: THREE.Mater
   if (!skin.wood) {
     return { outer: flatMaterial(skin.flat!), inner: chestWoodMaterial(seed + 1, { base: [70, 42, 24] }) };
   }
-  return { outer: woodOf(skin, seed), inner: chestWoodMaterial(seed + 1, { base: darker(skin.wood, 0.57) }) };
+  return { outer: woodOf(skin, seed), inner: woodOf({ ...skin, lacquer: false }, seed + 1, darker(skin.wood, 0.57)) };
 }
 
 /** 門板的材質（直條木紋的兩片門板） */
 export function doorMaterial(def: ObjectDef): THREE.Material {
   const skin = skinOf(def)!;
-  return skin.wood ? lacquered(panelWoodMaterial(8, skin.wood, 2, true, grainOf(skin)), skin) : flatMaterial(skin.flat!);
+  return skin.wood
+    ? photoWoodMaterial(skin, skin.wood) ?? lacquered(panelWoodMaterial(8, skin.wood, 2, true, grainOf(skin)), skin)
+    : flatMaterial(skin.flat!);
 }
 
-/** 保險箱外殼的材質 */
+/**
+ * 保險箱外殼的材質：烤漆鋼板的照片材質（Poly Haven 的 Blue Metal Plate，CC0，有細小的刮痕和凹凸），
+ * 顏色換成這個外觀的顏色；照片材質沒載入時用單色
+ */
+let paintedMetal: THREE.MeshStandardMaterial | null = null;
 export function safeMaterial(def: ObjectDef): THREE.Material {
-  return flatMaterial(skinOf(def)!.flat!);
+  const skin = skinOf(def)!, flat = skin.flat!;
+  const tex = photoTextures('paintedMetal');
+  if (!tex) return flatMaterial(flat);
+  paintedMetal ??= Object.assign(new THREE.MeshStandardMaterial({ map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.roughnessMap, roughness: 1, metalness: 0.4 }), { userData: { shared: true } });
+  const c = flat.color;
+  const mat = tintedMaterial(paintedMetal, [(c >> 16) & 255, (c >> 8) & 255, c & 255], `safe-${skin.id}`, 'all') as THREE.MeshStandardMaterial;
+  mat.metalness = flat.metalness;
+  return mat;
 }
 
 /** 地毯的材質 */

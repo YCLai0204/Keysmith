@@ -31,7 +31,7 @@ export const FOOTPRINT: Partial<Record<ObjectKind, Footprint>> = {
   button: { size: [0.224, 0.28, 0.06], center: [0, 0, 0.03] },   // 底板 0.16×0.2 放大 1.4 倍
   key: { size: [0.24, 0.02, 0.08], center: [-0.004, 0, 0] },
   flashlight: { size: [0.21, 0.064, 0.064], center: [0, 0.032, 0] },
-  lighter: { size: [0.05, 0.13, 0.024], center: [0, 0.065, 0] },
+  lighter: { size: [0.157, 0.128, 0.028], center: [0.002, 0.064, 0] },  // Poly Haven 的復古打火機模型（蓋子打開）
   letter: { size: [0.42, 0.012, 0.28], center: [0, 0.006, 0] },
   note: { size: [0.2, 0.006, 0.2], center: [0, 0.003, 0] },
   table: { size: [0.7, 1.23, 0.5], center: [0, 0.615, 0] },         // 桌面 + 檯燈

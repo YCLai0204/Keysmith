@@ -288,6 +288,7 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
       o.kind === 'hotspot' && h('small', { className: 'help' }, '玩家要找到它、點一下才會打開；貼在箱底、書櫃側面、畫框旁邊這種要轉過去或仔細看才發現的地方最好玩'),
       isContainer(o.kind) && check('點一下可以拿起來 360° 查看', !!o.inspectable,
         v => ctx.edit(() => { o.inspectable = v || undefined; })),
+      o.kind === 'desk' && !o.inspectable && h('small', { className: 'help' }, '抽屜很淺，書桌離得遠（例如靠在後面的牆邊）時，玩家幾乎看不到抽屜裡的東西；建議打開「360° 查看」'),
       FOCUSABLE.has(o.kind) && (ctx.focusedId === o.id
         ? h('button', { className: 'ghost small wide', textContent: '← 回到房間', onclick: () => ctx.focus(null) })
         : h('button', { className: 'ghost small wide', textContent: '🔍 特寫編輯（翻轉查看、貼線索）', onclick: () => ctx.focus(o.id) })),

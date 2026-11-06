@@ -123,7 +123,7 @@ const scenes: SceneDef[] = [
     answer('sc_desk', '3816'),
     wallText('sc_desk_tip', '解開抽屜 → 鑰匙跟著拉出來 → 打開木箱', 0, 1.42, 0.16),
     {
-      id: 'sc_desk_desk', kind: 'desk', name: '書桌', position: [-0.9, 0, -1.8],
+      id: 'sc_desk_desk', kind: 'desk', name: '書桌', position: [-0.9, 0, -1.8], inspectable: true,
       lock: { type: 'number', digits: 4, answer: '3816', wrongMessage: '密碼不對…' }, openMessage: '✓ 抽屜拉開了！',
     },
     // 放在抽屜的托盤上（座標是抽屜的，跟著抽屜一起拉出來；0.681 = objects/containers.ts 的 desk.shelfY）
@@ -204,17 +204,17 @@ const WOOD8: [string, string][] = [['oak', '原木'], ['walnut', '深胡桃'], [
 function floorLabel(id: string, text: string, x: number, z: number): ObjectDef {
   return {
     id, kind: 'clue', name: `名稱 ${text}`, position: [x, 0.003, z], normal: [0, 1, 0], rotationY: 0,
-    props: { text, color: 'ink', size: '0.17' },
+    props: { text, color: 'ink', size: '0.2' },
   };
 }
 
-/** 一排排擺好：每個外觀放一個物件，前面標名稱；skin 是第一個（原本的樣子）時不寫 props.skin */
+/** 每個外觀放一個物件，前面標名稱；skin 是第一個（原本的樣子）時不寫 props.skin */
 function gallery(room: string, kind: ObjectDef['kind'], skins: [string, string][], spots: [number, number][], labelDz: number, extra: Partial<ObjectDef> = {}): ObjectDef[] {
   return skins.flatMap(([skin, label], i) => {
     const [x, z] = spots[i];
-    const props = i === 0 ? undefined : { skin };
+    const props = { ...extra.props, ...(i === 0 ? {} : { skin }) };
     return [
-      { id: `${room}_${skin}`, kind, name: label, position: [x, 0, z] as [number, number, number], ...(props ? { props } : {}), ...extra },
+      { id: `${room}_${skin}`, kind, name: label, position: [x, 0, z] as [number, number, number], ...extra, ...(Object.keys(props).length ? { props } : {}) },
       floorLabel(`${room}_${skin}_label`, label, x, z + labelDz),
     ];
   });
@@ -225,48 +225,84 @@ function wallLabel(id: string, text: string, x: number, y: number): ObjectDef {
   return wallText(id, text, x, y, 0.12);
 }
 
-/** 後排 4 個、前排 4 個；前排離鏡頭近，左右看得到的範圍比較窄，要往中間收 */
-const rows4x2 = (back: number[], zBack: number, front: number[], zFront: number): [number, number][] =>
-  [...back.map(x => [x, zBack] as [number, number]), ...front.map(x => [x, zFront] as [number, number])];
-const BACK4 = [-2.7, -0.9, 0.9, 2.7], FRONT4 = [-2.2, -0.73, 0.73, 2.2];
+/** 排成一排（前後兩排的話後排會被前排擋住），x 從左到右間隔 gap；離後牆遠一點，看起來比較大 */
+const row = (n: number, gap: number, z: number): [number, number][] =>
+  Array.from({ length: n }, (_, i) => [+((i - (n - 1) / 2) * gap).toFixed(3), z] as [number, number]);
+
+/**
+ * 箱子、櫃子、書桌、保險箱一開始關著（沒上鎖的話會一直開著，門板擋到旁邊、也看不到外面的顏色）；
+ * 牆上的按鈕按一下全部打開（進階規則），看得到裡面
+ */
+const galleryRules: Rule[] = [];
+function openAllButton(room: string, ids: string[], x = 0, y = 2.05): ObjectDef[] {
+  galleryRules.push({
+    id: `${room}_openall`, when: { event: 'object.clicked', target: `${room}_btn` },
+    then: [...ids.map(target => ({ action: 'object.setState' as const, target, state: 'open' })), { action: 'ui.message', text: '全部打開了。' }],
+  });
+  return [
+    { id: `${room}_btn`, kind: 'button', name: '全部打開', position: [x, y, -2.996], props: { color: 'green' } },
+    wallText(`${room}_btn_label`, '按這裡全部打開', x, y - 0.2, 0.15),
+  ];
+}
+const CLOSED: Partial<ObjectDef> = { initialState: 'locked' };
+const idsOf = (room: string, skins: [string, string][]) => skins.map(([skin]) => `${room}_${skin}`);
+
+const GALLERY_WALL = { wall: [236, 234, 228] as Color, floor: 'lightwood' as FloorKind };
+const WOOD_A = WOOD8.slice(0, 4), WOOD_B = WOOD8.slice(4);
+const SAFES: [string, string][] = [['green', '墨綠'], ['black', '黑'], ['gray', '鐵灰'], ['red', '紅'], ['gold', '金']];
 
 // 插在「暗格」房間前面：暗格要留在大廳的左邊（大廳的說明寫「大廳往左轉」）
 scenes.splice(scenes.findIndex(sc => sc.id === 'sc_hotspot'), 0,
-  room('sc_gal_chest', '展示・木箱', { wall: [236, 234, 228], floor: 'lightwood' }, [
+  room('sc_gal_chest', '展示・木箱', GALLERY_WALL, [
     title('sc_gal_chest', '木箱的外觀'),
-    ...gallery('sc_gal_chest', 'chest', WOOD8, rows4x2(BACK4, -2.2, FRONT4, -0.8), 0.42),
+    ...gallery('sc_gal_chest', 'chest', WOOD8, row(8, 0.95, -2.0), 0.45, CLOSED),
+    ...openAllButton('sc_gal_chest', idsOf('sc_gal_chest', WOOD8)),
   ]),
-  room('sc_gal_cabinet', '展示・櫃子', { wall: [236, 234, 228], floor: 'lightwood' }, [
+  room('sc_gal_cabinet', '展示・櫃子', GALLERY_WALL, [
     title('sc_gal_cabinet', '櫃子的外觀'),
-    ...gallery('sc_gal_cabinet', 'cabinet', WOOD8, rows4x2(BACK4, -2.3, FRONT4, -0.7), 0.42),
+    ...gallery('sc_gal_cabinet', 'cabinet', WOOD8, row(8, 0.95, -1.8), 0.42, CLOSED),
+    ...openAllButton('sc_gal_cabinet', idsOf('sc_gal_cabinet', WOOD8)),
   ]),
-  room('sc_gal_desk', '展示・書桌', { wall: [236, 234, 228], floor: 'lightwood' }, [
-    title('sc_gal_desk', '書桌的外觀'),
-    ...gallery('sc_gal_desk', 'desk', WOOD8, rows4x2([-2.85, -0.95, 0.95, 2.85], -2.25, [-1.95, -0.65, 0.65, 1.95], -0.7), 0.5),
+  // 書桌比較寬，一排放不下 8 張：分成兩間
+  room('sc_gal_desk', '展示・書桌（一）', GALLERY_WALL, [
+    title('sc_gal_desk', '書桌的外觀（一）'),
+    ...gallery('sc_gal_desk', 'desk', WOOD_A, row(4, 1.65, -1.3), 0.55, CLOSED),
+    ...openAllButton('sc_gal_desk', idsOf('sc_gal_desk', WOOD_A)),
   ]),
-  room('sc_gal_safe', '展示・保險箱與門', { wall: [236, 234, 228], floor: 'lightwood' }, [
-    title('sc_gal_safe', '保險箱和門的外觀'),
-    ...gallery('sc_gal_safe', 'safe', [['green', '墨綠'], ['black', '黑'], ['gray', '鐵灰'], ['red', '紅'], ['gold', '金']],
-      [[-2.4, -1.0], [-1.2, -1.0], [0, -1.0], [1.2, -1.0], [2.4, -1.0]], 0.5),
-    // 門沒上鎖會一直開著（看不到門板的顏色），所以都要用這把展示用的鑰匙開；名稱寫在門前的地上
+  room('sc_gal_desk2', '展示・書桌（二）', GALLERY_WALL, [
+    title('sc_gal_desk2', '書桌的外觀（二）'),
+    ...gallery('sc_gal_desk2', 'desk', WOOD_B, row(4, 1.65, -1.3), 0.55, CLOSED),
+    ...openAllButton('sc_gal_desk2', idsOf('sc_gal_desk2', WOOD_B)),
+  ]),
+  room('sc_gal_safe', '展示・保險箱與門', GALLERY_WALL, [
+    wallText('sc_gal_safe_title', '保險箱和門的外觀', 0, 2.72, 0.26, 'gold'),
+    // 保險箱放在兩扇門中間（從鏡頭看過去），門板大部分看得到
+    ...gallery('sc_gal_safe', 'safe', SAFES, row(5, 0.9, -1.3), 0.55, CLOSED),
+    ...openAllButton('sc_gal_safe', idsOf('sc_gal_safe', SAFES), -2.5, 2.78),   // 後牆擺滿了門，按鈕放在門的上面
+    // 門沒上鎖會一直開著（看不到門板的顏色），所以都要用這把展示用的鑰匙開；名稱寫在門的上面（地上的字會被保險箱擋住）
     { id: 'sc_gal_doorkey', kind: 'key', name: '展示用鑰匙', position: [0, 0.01, 0.6], gives: 'sc_item_galkey' },
     ...([['wood', '原木'], ['walnut', '深胡桃'], ['white', '白漆'], ['red', '紅漆'], ['blue', '藍漆'], ['black', '黑漆']] as [string, string][]).flatMap(([skin, label], i): ObjectDef[] => {
       const x = -3.125 + i * 1.25;
       return [
         { id: `sc_gal_door_${skin}`, kind: 'door', name: `門・${label}`, position: [x, 0, -2.95], goto: 'sc_hall', requires: 'sc_item_galkey', ...(i ? { props: { skin } } : {}) },
-        floorLabel(`sc_gal_door_${skin}_label`, label, x, -2.55),
+        wallText(`sc_gal_door_${skin}_label`, label, x, 2.4, 0.15),
       ];
     }),
   ]),
-  room('sc_gal_shelf', '展示・書櫃', { wall: [236, 234, 228], floor: 'lightwood' }, [
-    title('sc_gal_shelf', '書櫃的外觀'),
-    ...gallery('sc_gal_shelf', 'bookshelf', WOOD8, rows4x2(BACK4, -2.78, [-2.4, -0.8, 0.8, 2.4], -0.9), 0.32),
+  // 書櫃一排也放不下 8 個：分成兩間
+  room('sc_gal_shelf', '展示・書櫃（一）', GALLERY_WALL, [
+    title('sc_gal_shelf', '書櫃的外觀（一）'),
+    ...gallery('sc_gal_shelf', 'bookshelf', WOOD_A, row(4, 1.7, -1.7), 0.35),
   ]),
-  room('sc_gal_table', '展示・邊桌', { wall: [236, 234, 228], floor: 'lightwood' }, [
+  room('sc_gal_shelf2', '展示・書櫃（二）', GALLERY_WALL, [
+    title('sc_gal_shelf2', '書櫃的外觀（二）'),
+    ...gallery('sc_gal_shelf2', 'bookshelf', WOOD_B, row(4, 1.7, -1.7), 0.35),
+  ]),
+  room('sc_gal_table', '展示・邊桌', GALLERY_WALL, [
     title('sc_gal_table', '邊桌的外觀'),
-    ...gallery('sc_gal_table', 'table', WOOD8, rows4x2(BACK4, -2.2, FRONT4, -0.8), 0.42),
+    ...gallery('sc_gal_table', 'table', WOOD8, row(8, 0.9, -1.7), 0.42),
   ]),
-  room('sc_gal_decor', '展示・擺飾', { wall: [236, 234, 228], floor: 'lightwood' }, [
+  room('sc_gal_decor', '展示・擺飾', GALLERY_WALL, [
     title('sc_gal_decor', '擺飾的外觀'),
     ...gallery('sc_gal_decor', 'plant', [['terracotta', '陶土'], ['white', '白瓷'], ['black', '黑瓷'], ['blue', '藍瓷'], ['green', '青瓷']],
       [[-2.6, -0.8], [-2.0, -0.8], [-1.4, -0.8], [-0.8, -0.8], [-0.2, -0.8]], 0.38),
@@ -294,7 +330,7 @@ const CHAPTERS: { id: string; name: string; rooms: string[] }[] = [
   { id: 'sc_ch1', name: '密碼鎖', rooms: ['sc_hall', 'sc_date', 'sc_letters', 'sc_text', 'sc_colors', 'sc_symbols', 'sc_dirs', 'sc_pattern', 'sc_dial'] },
   { id: 'sc_ch2', name: '道具與機關', rooms: ['sc_buttons', 'sc_key', 'sc_desk', 'sc_flash', 'sc_dark'] },
   { id: 'sc_ch3', name: '暗格與規則', rooms: ['sc_count', 'sc_rulecandle', 'sc_hotspot'] },
-  { id: 'sc_ch4', name: '物件展示', rooms: ['sc_gal_chest', 'sc_gal_cabinet', 'sc_gal_desk', 'sc_gal_safe', 'sc_gal_shelf', 'sc_gal_table', 'sc_gal_decor'] },
+  { id: 'sc_ch4', name: '物件展示', rooms: ['sc_gal_chest', 'sc_gal_cabinet', 'sc_gal_desk', 'sc_gal_desk2', 'sc_gal_safe', 'sc_gal_shelf', 'sc_gal_shelf2', 'sc_gal_table', 'sc_gal_decor'] },
 ];
 for (const c of CHAPTERS) for (const id of c.rooms) scenes.find(s => s.id === id)!.chapter = c.id;
 
@@ -320,6 +356,7 @@ const rules: Rule[] = [
     id: 'sc_rule_cabinet', when: { event: 'variable.changed', name: '燭光' }, if: [{ type: 'variable', name: '燭光', op: '>=', value: 2 }],
     then: [{ action: 'object.setState', target: 'sc_rulecandle_cabinet', state: 'open' }, { action: 'ui.message', text: '兩個燭台都亮了，櫃子打開了！' }],
   },
+  ...galleryRules,
 ];
 
 export const showcaseTemplate: Project = {
