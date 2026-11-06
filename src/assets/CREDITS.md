@@ -7,5 +7,8 @@
 |---|---|---|---|
 | `models/treasure_chest.glb` | 木箱 | [Poly Haven — Treasure Chest](https://polyhaven.com/a/treasure_chest) | CC0 |
 | `models/potted_plant_01.glb` | 盆栽 | [Poly Haven — Potted Plant 01](https://polyhaven.com/a/potted_plant_01) | CC0 |
+| `models/wall_clock.glb` | 時鐘 | [Poly Haven — Wall Clock](https://polyhaven.com/a/wall_clock) | CC0 |
+| `models/fancy_picture_frame_01.glb` | 畫框 | [Poly Haven — Fancy Picture Frame 01](https://polyhaven.com/a/fancy_picture_frame_01) | CC0 |
+| `models/side_table_01.glb` | 邊桌（檯燈是程式畫的） | [Poly Haven — Side Table 01](https://polyhaven.com/a/side_table_01) | CC0 |
 
 Poly Haven 的授權說明：<https://polyhaven.com/license>

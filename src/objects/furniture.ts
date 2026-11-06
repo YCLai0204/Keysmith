@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ObjectDef } from '../core/types';
 import { brass } from '../procedural/materials';
 import { rng } from '../procedural/random';
-import { addBox, addPanel } from '../scene/helpers';
+import { addBox, addPanel, boxGeometry } from '../scene/helpers';
 import { loadImageTexture } from '../scene/imageTexture';
-import { bakeMesh, modelTemplate } from '../scene/models';
+import { bakeMesh, bakeModel, modelTemplate } from '../scene/models';
+import { tintedMaterial } from '../scene/tint';
 import { CABINET, SAFE } from './containers';
 import { boxMaterials, safeMaterial, skinMaterial, skinOf } from './skins';
 
@@ -81,7 +83,10 @@ export function animateHingedDoor(node: THREE.Object3D, open: boolean): boolean 
   return true;
 }
 
-/** 書櫃：五層，每層排滿不同顏色、高度的書；櫃子顏色依外觀風格（props.skin） */
+/**
+ * 書櫃：五層，每層排滿不同顏色、高度的書；櫃子顏色依外觀風格（props.skin）。
+ * 同一種顏色的書合併成一個網格（一個書櫃將近 150 本書，一本畫一次太多次了）
+ */
 export function buildBookshelf(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
   const W = 1.0, H = 1.9, D = 0.32, T = 0.03;
@@ -90,7 +95,7 @@ export function buildBookshelf(def: ObjectDef): THREE.Group {
   const shelves = 5, gap = (H - T) / shelves;
   const colors = [0x7a2a24, 0x2d4a6b, 0x3f5e3a, 0x8a6a2a, 0x5b3a5e, 0x2b2b2b, 0xa58a5a, 0x6b4226];
   const r = rng(7);
-  const mats = colors.map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }));
+  const books: THREE.BufferGeometry[][] = colors.map(() => []);
   for (let s = 0; s < shelves; s++) {
     const y = T + s * gap;
     if (s > 0) addBox(g, wood, W - 2 * T, 0.02, D - T, 0, y, T / 2, false);
@@ -98,15 +103,60 @@ export function buildBookshelf(def: ObjectDef): THREE.Group {
     while (x < W / 2 - T - 0.06) {
       const bw = 0.025 + r() * 0.03, bh = gap * (0.6 + r() * 0.3);
       if (r() < 0.08) { x += 0.05; continue; }                         // 偶爾空一格
-      addBox(g, mats[Math.floor(r() * mats.length)], bw, bh, D * 0.75, x + bw / 2, y + 0.01 + bh / 2, 0.01, false);
+      books[Math.floor(r() * colors.length)].push(boxGeometry(bw, bh, D * 0.75).translate(x + bw / 2, y + 0.01 + bh / 2, 0.01));
       x += bw + 0.003;
     }
   }
+  books.forEach((list, i) => {
+    if (!list.length) return;
+    const mesh = new THREE.Mesh(mergeGeometries(list), new THREE.MeshStandardMaterial({ color: colors[i], roughness: 0.8 }));
+    mesh.receiveShadow = true;
+    g.add(mesh);
+    for (const geo of list) geo.dispose();
+  });
   return g;
 }
 
-/** 畫框：畫框（預設金色，依外觀風格換）+ 程式畫的風景或上傳的圖片 props.image；掛在牆上，面朝 +z */
+/** 畫框模型放大成 1 公尺寬（和程式畫的畫框一樣），掛在牆上面朝 +z */
+const FRAME_W = 1.0;
+let modelFrame: THREE.Group | null | undefined;
+function frameModel(): THREE.Group | null {
+  if (modelFrame === undefined) modelFrame = bakeModel('fancy_picture_frame_01', size => new THREE.Vector3().setScalar(FRAME_W / size.x));
+  return modelFrame;
+}
+
+/**
+ * 畫框：Poly Haven 的 Fancy Picture Frame 01（CC0），中間的畫布換成程式畫的風景或上傳的圖片（props.image）；
+ * 外觀風格換畫框顏色。模型沒載入時改用程式畫的畫框
+ */
 export function buildPainting(def: ObjectDef): THREE.Group {
+  const tpl = frameModel();
+  if (!tpl) return buildProceduralPainting(def);
+  const g = tpl.clone(true);
+  const skin = skinOf(def);
+  g.traverse(n => {
+    const mesh = n as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.name.endsWith('_canvas')) {
+      // 上傳的圖片是 9:7，畫布稍微寬一點：從中間裁掉左右一點點，不要拉長
+      const tex = paintingTexture(def.props?.image);
+      tex.flipY = false;     // glTF 模型的貼圖座標是上下顛倒的（three.js 的慣例相反）
+      tex.repeat.x = (9 / 7) / (0.539 / 0.401);
+      tex.offset.x = (1 - tex.repeat.x) / 2;
+      const src = mesh.material as THREE.MeshStandardMaterial;
+      mesh.material = new THREE.MeshStandardMaterial({ map: tex, normalMap: src.normalMap, roughness: 0.85 });
+    } else if (skin && skin.id !== 'gold') {
+      // 畫框的材質只有畫框本身（畫布是另一個），整個換色（模型的金邊是「畫成金色」，不算金屬）
+      mesh.material = tintedMaterial(mesh.material as THREE.Material, skin.wood ?? hexRgb(skin.flat!.color), skin.id);
+    }
+  });
+  return g;
+}
+
+const hexRgb = (c: number): [number, number, number] => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
+
+/** 程式畫的畫框：金色畫框 + 程式畫的風景或上傳的圖片 */
+function buildProceduralPainting(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
   const W = 0.9, H = 0.7, F = 0.05;
   const gold = skinMaterial(def, 121);
@@ -149,7 +199,43 @@ function paintingTexture(image?: string): THREE.Texture {
 }
 
 /** 掛鐘：指針時間由 props.time（HH:MM）決定，可以當成密碼線索 */
+/** 掛鐘模型放大到 0.45 公尺（和程式畫的時鐘一樣大） */
+const CLOCK_D = 0.45;
+/** 模型原本的指針指著 10:10（時針、分針從 12 點順時針轉了幾度）；外框是鍍鉻金屬，外觀風格換金屬的顏色 */
+const CLOCK_BASE = { hour: (10 + 10 / 60) / 12 * 360, minute: 60 };
+let modelClock: THREE.Group | null | undefined;
+function clockModel(): THREE.Group | null {
+  if (modelClock === undefined) modelClock = bakeModel('wall_clock', size => new THREE.Vector3().setScalar(CLOCK_D / size.x));
+  return modelClock;
+}
+
+/**
+ * 掛鐘：Poly Haven 的 Wall Clock（CC0），時針、分針轉到 props.time（HH:MM，可以當密碼線索）；
+ * 外觀風格換外框的金屬顏色（白色鐘面不換）。模型沒載入時改用程式畫的時鐘
+ */
 export function buildClock(def: ObjectDef): THREE.Group {
+  const tpl = clockModel();
+  if (!tpl) return buildProceduralClock(def);
+  const g = tpl.clone(true);
+  const [hh, mm] = (def.props?.time ?? '10:10').split(':').map(Number);
+  const deg = THREE.MathUtils.degToRad;
+  const skin = skinOf(def);
+  g.traverse(n => {
+    const mesh = n as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    // 指針繞鐘面中心（z 軸）轉：順時針 = 負的角度
+    if (mesh.name === 'wall_clock_hours_hand') mesh.rotation.z = -deg(((hh % 12) + mm / 60) / 12 * 360 - CLOCK_BASE.hour);
+    else if (mesh.name === 'wall_clock_minute_hand') mesh.rotation.z = -deg(mm / 60 * 360 - CLOCK_BASE.minute);
+    // 外框（零件名稱 frame…，玻璃是另一個沒有貼圖的材質）換金屬的顏色
+    else if (mesh.name.startsWith('frame') && skin?.flat && skin.id !== 'chrome' && (mesh.material as THREE.MeshStandardMaterial).map) {
+      mesh.material = tintedMaterial(mesh.material as THREE.Material, hexRgb(skin.flat.color), skin.id, 'metal');
+    }
+  });
+  return g;
+}
+
+/** 程式畫的掛鐘：指針時間由 props.time（HH:MM）決定 */
+function buildProceduralClock(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
   const R = 0.2;
   const [hh, mm] = (def.props?.time ?? '10:10').split(':').map(Number);

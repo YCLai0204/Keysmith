@@ -48,7 +48,13 @@ export const SKINS: Partial<Record<ObjectKind, SkinDef[]>> = {
   table: woods([122, 74, 40]),
   bookshelf: woods([96, 60, 34]),
   stairs: woods([120, 78, 44]),
-  clock: woods([80, 50, 28]),
+  // 掛鐘（Poly Haven 的模型）是鍍鉻外框：外觀選金屬的顏色
+  clock: [
+    flat('chrome', '銀色', 0xc8ccd2, 1, 0.25),
+    flat('gold', '金色', 0xd4a640, 1, 0.3),
+    flat('black', '黑色', 0x2a2a2c, 0.6, 0.4),
+    flat('copper', '銅色', 0xb87333, 1, 0.3),
+  ],
   door: [
     { id: 'wood', name: '原木', swatch: '#69402a', wood: [105, 64, 36] },
     { id: 'walnut', name: '深胡桃', swatch: '#46281a', wood: [70, 44, 26] },

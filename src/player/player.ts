@@ -53,7 +53,9 @@ const TOUCH_PICK_RADII = [16, 32];
 export class Player {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly engine: GameEngine;
+  /** 已經建好的房間（第一次要進去時才建，見 ensureScene） */
   private readonly scenes = new Map<string, LoadedScene>();
+  private metalEnv!: THREE.Texture;
   private active!: LoadedScene;
   private readonly inspectView: InspectView;
   private inspected: { id: string; node: THREE.Object3D } | null = null;
@@ -128,23 +130,35 @@ export class Player {
     onImageLoaded(() => { this.needsRender = true; });
   }
 
-  /** 生成所有場景素材並開始遊戲（較耗時，呼叫前先讓載入畫面顯示） */
+  /** 建立第一個房間並開始遊戲（較耗時，呼叫前先讓載入畫面顯示）；其他房間要進去時才建 */
   start() {
     const t0 = performance.now();
-    const metalEnv = createMetalEnvironment(this.renderer);
-    for (const def of this.engine.project.scenes) {
-      const loaded = this.loadScene(def);
-      applyMetalEnvironment(loaded.view.scene, metalEnv);
-      this.scenes.set(def.id, loaded);
-    }
+    this.metalEnv = createMetalEnvironment(this.renderer);
     this.enterScene(this.engine.scene);
-    this.panel.setStats(`${LOW ? '低畫質' : '原畫質'}｜貼圖 ${TEX}px｜生成耗時 ${Math.round(performance.now() - t0)} ms`);
+    this.panel.setStats(`${LOW ? '低畫質' : '原畫質'}｜貼圖 ${TEX}px｜第一個房間生成耗時 ${Math.round(performance.now() - t0)} ms`);
     this.panel.hideLoading();
     showRotateHint();
     this.renderer.setAnimationLoop(time => this.frame(time));
   }
 
   // ---------- 場景 ----------
+
+  /**
+   * 房間第一次要用時才建立（產生貼圖、模型），建好就一直留著。
+   * 一開始只建第一個房間，房間再多打開也很快、顯示卡記憶體也只用在走過的房間。
+   * 換房間時是在轉場畫面全黑的時候才建（大約半秒），玩家看不到卡住；
+   * 不在背景先建相鄰的房間，因為建的那半秒畫面會停住，玩家正在操作時很明顯
+   */
+  private ensureScene(id: string): LoadedScene {
+    let loaded = this.scenes.get(id);
+    if (!loaded) {
+      loaded = this.loadScene(this.engine.project.scenes.find(s => s.id === id)!);
+      applyMetalEnvironment(loaded.view.scene, this.metalEnv);
+      this.scenes.set(id, loaded);
+    }
+    return loaded;
+  }
+
 
   private loadScene(def: SceneDef): LoadedScene {
     const view = new RoomView(aspect());
@@ -169,7 +183,7 @@ export class Player {
   }
 
   private enterScene(id: string) {
-    this.active = this.scenes.get(id)!;
+    this.active = this.ensureScene(id);
     this.needsRender = this.needsShadow = true;
     this.setTime(this.active.def.time);
     setAmbience(this.active.def.ambience ?? null);
@@ -178,6 +192,8 @@ export class Player {
     this.refreshHint();
     this.refreshFlashlight();
     $('hintBtn').hidden = !this.roomHints().length;
+    // 第一次畫這個房間要準備繪圖程式，趁現在（轉場還是黑的）先準備好，不要等到畫面亮了才卡一下
+    this.renderer.compile(this.active.view.scene, this.active.view.camera);
     if (this.active.def.dark && !this.flashlightOn) {
       const candles = this.active.def.objects.filter(o => o.kind === 'candle');
       const candleLit = candles.some(o => (o.requires != null ? this.engine.stateOf(o.id) === 'open' : o.props?.lit !== '0'));

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 /**
- * 替照片材質的模型「換顏色」：把木頭的部分（不是金屬的部分）換成指定的顏色，
- * 保留原本照片的明暗、木紋和刮痕；金屬（鐵條、鎖扣）維持原樣。
+ * 替照片材質的模型「換顏色」：把木頭的部分（或只換金屬的部分）換成指定的顏色，
+ * 保留原本照片的明暗、木紋和刮痕；另一部分（例如鐵條、鎖扣）維持原樣。
  * 做法：先算出木頭原本的平均亮度，再用「這一點的亮度 ÷ 平均亮度 × 新顏色」，所以深色、淺色、上漆的顏色都換得出來。
  * 同一個材質換同一種顏色只做一次（快取），大家共用。
  */
@@ -24,9 +24,12 @@ function averageLuma(tex: THREE.Texture | null): number {
   return Math.max(0.02, sum / (d.length / 4));
 }
 
-/** color = 要換成的顏色（sRGB 0~255）；key 用來快取 */
-export function tintedMaterial(mat: THREE.Material, color: [number, number, number], key: string): THREE.Material {
-  const id = `${mat.uuid}|${key}`;
+/**
+ * color = 要換成的顏色（sRGB 0~255）；key 用來快取。
+ * part：換哪個部分；'wood' = 不是金屬的地方（木箱的木頭，鐵件不變），'metal' = 金屬的地方（時鐘的鍍鉻外框、畫框的金邊，白色鐘面和畫布不變）
+ */
+export function tintedMaterial(mat: THREE.Material, color: [number, number, number], key: string, part: 'wood' | 'metal' = 'wood'): THREE.Material {
+  const id = `${mat.uuid}|${key}|${part}`;
   const hit = cache.get(id);
   if (hit) return hit;
   const src = mat as THREE.MeshStandardMaterial;
@@ -39,9 +42,10 @@ export function tintedMaterial(mat: THREE.Material, color: [number, number, numb
     shader.fragmentShader = 'uniform vec3 uTint;\n' + shader.fragmentShader.replace('#include <metalnessmap_fragment>', `
       #include <metalnessmap_fragment>
       float tintLuma = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-      diffuseColor.rgb = mix( tintLuma * uTint, diffuseColor.rgb, clamp( metalnessFactor * 1.5, 0.0, 1.0 ) );`);
+      float tintMetal = clamp( metalnessFactor * 1.5, 0.0, 1.0 );
+      diffuseColor.rgb = mix( tintLuma * uTint, diffuseColor.rgb, ${part === 'metal' ? '1.0 - tintMetal' : 'tintMetal'} );`);
   };
-  out.customProgramCacheKey = () => 'keysmith-tint';
+  out.customProgramCacheKey = () => `keysmith-tint-${part}`;
   out.userData.shared = true;
   cache.set(id, out);
   return out;

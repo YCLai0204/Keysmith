@@ -26,8 +26,8 @@ export const FOOTPRINT: Partial<Record<ObjectKind, Footprint>> = {
   stairs: { size: [1.08, 2.0, 1.28], center: [0.04, 1.0, 0] },
   plant: { size: [0.4, 0.9, 0.43], center: [0, 0.45, 0] },       // Poly Haven 的盆栽模型縮到 0.9 公尺高
   candle: { size: [0.5, 1.36, 0.26], center: [0, 0.68, 0] },        // 三支蠟燭的寬度（一支的也用這個，比較好選）
-  painting: { size: [1.0, 0.8, 0.05], center: [0, 0, 0.02] },
-  clock: { size: [0.45, 0.45, 0.06], center: [0, 0, 0.03] },
+  painting: { size: [1.0, 0.77, 0.035], center: [0, 0, 0.02] },    // Poly Haven 的畫框模型
+  clock: { size: [0.45, 0.45, 0.066], center: [0, 0, 0.033] },     // Poly Haven 的掛鐘模型
   button: { size: [0.224, 0.28, 0.06], center: [0, 0, 0.03] },   // 底板 0.16×0.2 放大 1.4 倍
   key: { size: [0.24, 0.02, 0.08], center: [-0.004, 0, 0] },
   flashlight: { size: [0.21, 0.064, 0.064], center: [0, 0.032, 0] },

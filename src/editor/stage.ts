@@ -33,6 +33,9 @@ export interface StageHandlers {
   onPlace(placement: Placement): void;
 }
 
+/** 拖曳中兩張畫面之間至少隔幾毫秒（每秒 30 張） */
+const DRAG_FRAME_MS = 33;
+
 type DragMode =
   | { kind: 'plane'; plane: THREE.Plane; offset: THREE.Vector3; parent: THREE.Object3D | null }
   | { kind: 'surface' };
@@ -72,6 +75,9 @@ export class Stage {
   private readonly ndc = new THREE.Vector2();
   private needsRender = true;
   private needsShadow = true;
+  /** 正在拖曳物件：每秒最多畫 30 張（滑鼠每秒會送 60 次以上的移動，張張都畫顯示卡負擔很重；試玩的視差也是每秒 30 張） */
+  private dragging = false;
+  private lastRender = 0;
 
   constructor(private readonly container: HTMLElement, private readonly handlers: StageHandlers) {
     this.renderer = new THREE.WebGLRenderer({ antialias: !LOW, powerPreference: 'low-power' });
@@ -97,7 +103,7 @@ export class Stage {
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
     this.bindInput();
-    this.renderer.setAnimationLoop(() => this.frame());
+    this.renderer.setAnimationLoop(time => this.frame(time));
   }
 
   get focused() { return this.focusId; }
@@ -278,7 +284,7 @@ export class Stage {
     return initialStateOf(def);
   };
 
-  private frame() {
+  private frame(time: number) {
     let moved = false;
     for (const node of this.nodes.values()) if (!node.parent?.userData.objectId && syncObjects(node, this.stateOf)) moved = true;
     if (moved) {
@@ -287,12 +293,14 @@ export class Stage {
     }
     if (this.focusId && this.focusView.update()) this.needsRender = true;
     if (!this.needsRender) return;
+    if (this.dragging && time - this.lastRender < DRAG_FRAME_MS) return;    // 拖曳中：這張先不畫，下一張再一起畫
     if (this.needsShadow && !this.focusId) {
       this.renderer.shadowMap.needsUpdate = true;
       this.needsShadow = false;
     }
     this.renderer.render(this.activeScene, this.activeCamera);
     this.needsRender = false;
+    this.lastRender = time;
   }
 
   private resize() {
@@ -337,6 +345,7 @@ export class Stage {
       if (!drag.started) {
         if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < DRAG_THRESHOLD) return;
         drag.started = true;
+        this.dragging = true;
         this.handlers.onDragStart(drag.id);
       }
       canvas.style.cursor = 'grabbing';
@@ -355,6 +364,8 @@ export class Stage {
       if (!drag || e.pointerId !== drag.pointer) return;
       if (drag.started) this.handlers.onDragEnd(drag.id);
       drag = null;
+      this.dragging = false;
+      this.needsRender = true;
       if (this.focusId) this.focusView.setRotateEnabled(true);
       canvas.style.cursor = 'grab';
     };
