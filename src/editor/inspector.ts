@@ -137,9 +137,11 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
       })),
       field('時間', seg<TimeKey>([['day', '白天'], ['dusk', '黃昏'], ['night', '夜晚']], scene.time,
         v => ctx.edit(() => { scene.time = v; }, { rebuildInspector: true }))),
-      field('停電', check('房間的燈都不亮，要用手電筒照', !!scene.dark, v => ctx.edit(() => {
-        if (v) scene.dark = true; else delete scene.dark;
-      }, { rebuildInspector: true })), '試玩時整個房間幾乎全黑，玩家要拿手電筒（或燭台）才看得到東西。編輯器裡照常顯示，方便擺放。'),
+      field('燈光', seg<'on' | 'dark'>([['on', '💡 燈亮著'], ['dark', '🌑 停電']], scene.dark ? 'dark' : 'on', v => ctx.edit(() => {
+        if (v === 'dark') scene.dark = true; else delete scene.dark;
+      }, { rebuildInspector: true })), scene.dark
+        ? '停電：試玩時整個房間幾乎全黑，玩家要拿手電筒（或點亮燭台）才看得到東西。編輯器裡照常顯示，方便擺放。'
+        : '想做要用手電筒找東西的房間，可以選「停電」'),
       field('背景聲', choose<Ambience | ''>([['', '🔇 安靜'], ...(Object.entries(AMBIENCE_LABEL) as [Ambience, string][])], scene.ambience ?? '', v => {
         ctx.edit(() => { if (v) scene.ambience = v; else delete scene.ambience; });
         if (v) previewAmbience(v);

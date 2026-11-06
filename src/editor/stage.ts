@@ -405,8 +405,18 @@ export class Stage {
       return;
     }
     const hit = this.hitPlane(e, mode.plane);
-    if (!hit) return;
-    const local = (mode.parent ? mode.parent.worldToLocal(hit) : hit).add(mode.offset);
+    let local = hit && (mode.parent ? mode.parent.worldToLocal(hit) : hit).add(mode.offset);
+    if (!mode.parent && !isOnWall(def)) {
+      // 地上的東西已經靠到最裡面的牆、滑鼠還往上移時，地板平面的交點會跑到牆後面很遠的地方
+      // （越接近地平線越遠，左右也被放大很多倍，東西就左右亂跑）；滑鼠指到牆後面時，
+      // 改用「靠牆那一排」的直立平面算左右位置，東西就沿著牆跟著滑鼠走
+      const backZ = clampPosition(def, [def.position[0], def.position[1], -100], this.scene)[2];
+      if (!local || local.z < backZ) {
+        const along = this.hitPlane(e, new THREE.Plane(new THREE.Vector3(0, 0, 1), -(backZ - mode.offset.z)));
+        if (along) local = along.add(mode.offset).setZ(backZ);
+      }
+    }
+    if (!local) return;
     // 牆上的東西（門以外）可以上下左右移動；地上的東西在地板上移動
     const wanted: Vec3 = isOnWall(def) && def.kind !== 'door'
       ? [local.x, local.y, def.position[2]]
