@@ -1,7 +1,7 @@
 import { ENDING_TITLE } from '../core/compile';
 import { comboTrigger } from '../core/items';
 import { newId } from '../core/ids';
-import { isComplexRule, rulesUsingVariable } from '../core/references';
+import { OBJECT_EVENTS, isComplexRule, looseRules, ownRules, rulesUsingVariable } from '../core/references';
 import type { Action, CompareOp, Condition, ObjectDef, Project, Rule, Trigger } from '../core/types';
 import { h } from '../ui/dom';
 import { KIND_ICON } from './catalog';
@@ -12,6 +12,11 @@ import { UNDO_HINT_RULES, askConfirm } from './modal';
  * 「進階規則」視窗：一條一條的「當…如果…就…」，加上可以計數的變數。
  * 例如：燭台變成點著 → 變數「燭光」+1；變數「燭光」改變時，如果 ≥ 2 → 門打開。
  * 物件設定（鎖、鑰匙、門…）自動產生的規則不會出現在這裡，這裡只放使用者自己加的。
+ *
+ * 規則在兩個地方編輯（資料都存在 project.rules，誰屬於哪個物件見 core/references.ts 的 ruleOwner）：
+ * - 物件的規則（當這個物件被點了 / 變成某個狀態…）：在物件的設定面板最下面（renderObjectRules）
+ * - 其他規則（變數改變了、組合了道具）和變數：在「⚙ 進階規則」視窗（renderRules），
+ *   視窗最下面另外列出所有物件的規則（一條一行的摘要），點了跳到那個物件
  */
 
 export interface RulesHost {
@@ -44,7 +49,14 @@ const ACTION_LABEL: Record<Action['action'], string> = {
   'scene.goto': '走到房間',
   'game.end': '通關',
 };
-const OPS: Opt[] = [['>=', '≥（大於等於）'], ['=', '＝（等於）'], ['<=', '≤（小於等於）']];
+/** 物件自己的規則：觸發的說法（「當 它被點了」） */
+const OWN_TRIGGER_LABEL: Partial<Record<Trigger['event'], string>> = {
+  'object.clicked': '它被點了',
+  'object.state': '它變成',
+  'lock.solved': '它的密碼鎖解開了',
+  'item.used': '它被用了道具',
+};
+const OPS: Opt[] =[['>=', '≥（大於等於）'], ['=', '＝（等於）'], ['<=', '≤（小於等於）']];
 
 /** 每種物件有哪些狀態可以選（名稱依物件不同，例如燭台的 open 叫「點著」） */
 export function stateOptions(o: ObjectDef | undefined): Opt[] {
@@ -75,8 +87,11 @@ function select(options: Opt[], value: string, onChange: (v: string) => void, gr
 
 const word = (text: string) => h('span', { className: 'ed-rule-word', textContent: text });
 
-export function renderRules(host: RulesHost, rerender: () => void): HTMLElement {
-  const p = host.project;
+/**
+ * 規則卡片的零件（進階規則視窗和物件面板共用）。
+ * change：會讓欄位增減的修改（存起來並重畫）；type：打字（連續修改合併成一次復原，不重畫，游標才不會跑掉）
+ */
+function ruleKit(p: Project, change: (fn: () => void) => void, type: (key: string, fn: () => void) => void) {
   const vars = p.variables ?? [];
   const objects = p.scenes.flatMap(s => s.objects.filter(o => o.kind !== 'clue').map(o => ({ o, scene: s })));
   const objectGroups = p.scenes.map(s => ({
@@ -90,11 +105,6 @@ export function renderRules(host: RulesHost, rerender: () => void): HTMLElement 
   const firstObject = objects[0]?.o.id ?? '';
   const firstItem = p.items[0]?.id ?? '';
   const firstVar = vars[0]?.name ?? '';
-
-  /** 改了會讓欄位增減的設定：存起來並重畫整個視窗 */
-  const change = (fn: () => void) => { host.edit(fn); rerender(); };
-  /** 打字：連續修改合併成一次復原，不重畫（游標才不會跑掉） */
-  const type = (key: string, fn: () => void) => host.edit(fn, { merge: key });
 
   const objectSelect = (value: string, set: (v: string) => void) => select([], value, v => change(() => set(v)), objectGroups);
   const stateSelect = (target: string, value: string, set: (v: string) => void) => select(stateOptions(objectOf(target)), value, v => change(() => set(v)));
@@ -110,26 +120,29 @@ export function renderRules(host: RulesHost, rerender: () => void): HTMLElement 
   };
 
   // ---------- 當… ----------
-  const newTrigger = (event: Trigger['event']): Trigger => {
+  const newTrigger = (event: Trigger['event'], target = firstObject): Trigger => {
     switch (event) {
-      case 'object.clicked': return { event, target: firstObject };
-      case 'item.used': return { event, item: firstItem, target: firstObject };
-      case 'lock.solved': return { event, target: firstObject };
-      case 'object.state': return { event, target: firstObject, state: stateOptions(objectOf(firstObject))[0][0] };
+      case 'object.clicked': return { event, target };
+      case 'item.used': return { event, item: firstItem, target };
+      case 'lock.solved': return { event, target };
+      case 'object.state': return { event, target, state: stateOptions(objectOf(target))[0][0] };
       case 'variable.changed': return { event, name: firstVar };
       case 'items.combined': return comboTrigger(firstItem, p.items[1]?.id ?? '');
     }
   };
-  const triggerFields = (r: Rule): Node[] => {
+  /** owner = 物件自己的規則：觸發的物件固定是它，不用選 */
+  const triggerFields = (r: Rule, owner?: ObjectDef): Node[] => {
     const w = r.when;
     switch (w.event) {
       case 'object.clicked':
       case 'lock.solved':
-        return [objectSelect(w.target, v => { w.target = v; })];
+        return owner ? [] : [objectSelect(w.target, v => { w.target = v; })];
       case 'item.used':
-        return [word('用'), select(itemOpts, w.item, v => change(() => { w.item = v; })), word('點'), objectSelect(w.target, v => { w.target = v; })];
+        return owner ? [select(itemOpts, w.item, v => change(() => { w.item = v; }))]
+          : [word('用'), select(itemOpts, w.item, v => change(() => { w.item = v; })), word('點'), objectSelect(w.target, v => { w.target = v; })];
       case 'object.state':
-        return [objectSelect(w.target, v => { w.target = v; w.state = stateOptions(objectOf(v))[0][0]; }), word('變成'), stateSelect(w.target, w.state, v => { w.state = v; })];
+        return owner ? [stateSelect(w.target, w.state, v => { w.state = v; })]
+          : [objectSelect(w.target, v => { w.target = v; w.state = stateOptions(objectOf(v))[0][0]; }), word('變成'), stateSelect(w.target, w.state, v => { w.state = v; })];
       case 'variable.changed':
         return [select(varOpts, w.name, v => change(() => { w.name = v; }))];
       case 'items.combined':
@@ -196,8 +209,16 @@ export function renderRules(host: RulesHost, rerender: () => void): HTMLElement 
       ...fields,
       onRemove && h('button', { className: 'ghost small ed-rule-x', textContent: '✕', title: '刪掉這一行', onclick: onRemove }));
 
-  const ruleCard = (r: Rule, n: number) => {
+  /**
+   * 一條規則；owner = 物件自己的規則（觸發只能選這個物件的事件）。
+   * 不屬於物件的規則只能選「變數改變了」「組合了道具」（物件已經被刪掉的規則照原本的觸發顯示，讓使用者改）
+   */
+  const ruleCard = (r: Rule, n: number, owner?: ObjectDef) => {
     const conds = r.if ?? [];
+    const triggerLabels = (owner
+      ? Object.fromEntries(Object.entries(OWN_TRIGGER_LABEL).filter(([k]) => k !== 'lock.solved' || owner.lock || r.when.event === k))
+      : Object.fromEntries(Object.entries(TRIGGER_LABEL).filter(([k]) => !OBJECT_EVENTS.includes(k as Trigger['event']) || r.when.event === k))
+    ) as Record<Trigger['event'], string>;
     return h('div', { className: 'ed-rule' },
       h('div', { className: 'ed-rule-head' },
         h('strong', {}, `規則 ${n}`),
@@ -211,7 +232,7 @@ export function renderRules(host: RulesHost, rerender: () => void): HTMLElement 
           if (p.rules.includes(r)) change(() => { p.rules.splice(p.rules.indexOf(r), 1); });
         } })),
       h('div', { className: 'ed-rule-part' }, h('b', {}, '當'),
-        line(TRIGGER_LABEL, r.when.event, k => change(() => { r.when = newTrigger(k); }), triggerFields(r))),
+        line(triggerLabels, r.when.event, k => change(() => { r.when = newTrigger(k, owner?.id); }), triggerFields(r, owner))),
       h('div', { className: 'ed-rule-part' }, h('b', {}, '如果'),
         h('div', { className: 'ed-rule-lines' },
           ...conds.map((c, i) => line(CONDITION_LABEL, c.type, k => change(() => { conds[i] = newCondition(k); }), conditionFields(r, c, i),
@@ -224,6 +245,23 @@ export function renderRules(host: RulesHost, rerender: () => void): HTMLElement 
             () => change(() => { r.then.splice(i, 1); }))),
           h('button', { className: 'ghost small', textContent: '＋ 加動作（依序執行）', onclick: () => change(() => { r.then.push(newAction('object.setState')); }) }))),
     );
+  };
+
+  return { ruleCard, newTrigger, newAction };
+}
+
+export function renderRules(host: RulesHost, rerender: () => void, showObject: (id: string) => void): HTMLElement {
+  const p = host.project;
+  const vars = p.variables ?? [];
+  /** 改了會讓欄位增減的設定：存起來並重畫整個視窗 */
+  const change = (fn: () => void) => { host.edit(fn); rerender(); };
+  /** 打字：連續修改合併成一次復原，不重畫（游標才不會跑掉） */
+  const type = (key: string, fn: () => void) => host.edit(fn, { merge: key });
+  const { ruleCard, newTrigger, newAction } = ruleKit(p, change, type);
+  const numberInput = (key: string, value: number, set: (v: number) => void) => {
+    const el = h('input', { type: 'number', value: String(value), className: 'ed-rule-num' });
+    el.oninput = () => { const n = Number(el.value); if (Number.isFinite(n)) type(key, () => set(n)); };
+    return el;
   };
 
   // ---------- 變數 ----------
@@ -260,6 +298,8 @@ export function renderRules(host: RulesHost, rerender: () => void): HTMLElement 
     (p.variables ??= []).push({ name: `計數${i}`, initial: 0 });
   });
 
+  const loose = looseRules(p);
+  const owned = p.rules.length - loose.length;
   return h('div', { className: 'ed-rules' },
     h('section', {},
       h('h4', {}, '變數'),
@@ -267,12 +307,91 @@ export function renderRules(host: RulesHost, rerender: () => void): HTMLElement 
       ...vars.map(varRow),
       h('button', { className: 'ghost small', textContent: '＋ 新增變數', onclick: addVar })),
     h('section', {},
-      h('h4', {}, `規則（${p.rules.length}）`),
-      p.rules.length ? null : h('p', { className: 'help' }, '還沒有規則。例如「兩個燭台都點亮才開門」：新增變數「燭光」→ 規則 1「當 左燭台 變成 點著，就 燭光 加上 1」、規則 2 一樣用右燭台 → 規則 3「當 燭光 改變了，如果 燭光 ≥ 2，就 把 門 變成 打開」，再把門的「怎麼打開」設成「由進階規則打開」。'),
-      ...p.rules.map((r, i) => ruleCard(r, i + 1)),
+      h('h4', {}, `進階規則（${loose.length}）`),
+      h('small', { className: 'help' }, '變數改變了、或在背包組合了兩個道具時要做的事。跟某個物件有關的規則（被點了、點著了、打開了…）請選那個物件，在右邊設定最下面的「規則」新增。'),
+      loose.length ? null : h('p', { className: 'help' }, '還沒有規則。例如「兩個燭台都點亮才開門」：新增變數「燭光」→ 選左燭台，在它的「規則」加「當 它變成 點著，就 燭光 加上 1」，右燭台也一樣 → 回到這裡新增規則「當 燭光 改變了，如果 燭光 ≥ 2，就 把 門 變成 打開」，再把門的「怎麼打開」設成「由進階規則打開」。'),
+      ...loose.map((r, i) => ruleCard(r, i + 1)),
       h('button', {
         className: 'ghost', textContent: '＋ 新增規則',
-        onclick: () => change(() => { p.rules.push({ id: newId('rule'), when: newTrigger('object.state'), then: [newAction('object.setState')] }); }),
+        onclick: () => change(() => {
+          const when = newTrigger(vars.length || p.items.length < 2 ? 'variable.changed' : 'items.combined');
+          p.rules.push({ id: newId('rule'), when, then: [newAction('object.setState')] });
+        }),
       })),
+    owned > 0 && objectRulesSummary(p, owned, showObject),
   );
+}
+
+/** 物件的規則：一條一行摘要（當它被點了 → 走到「日期鎖」），依房間分組，點了跳到那個物件 */
+function objectRulesSummary(p: Project, count: number, showObject: (id: string) => void): HTMLElement {
+  const groups = p.scenes.map(s => ({
+    scene: s,
+    objects: s.objects.map(o => ({ o, rules: ownRules(p, o.id) })).filter(x => x.rules.length),
+  })).filter(g => g.objects.length);
+  // 規則很多時（例如機關展示館的目錄有幾十個傳送按鈕）先收起來，點房間名稱才展開
+  const open = count <= 12;
+  return h('section', {},
+    h('h4', {}, `物件上的規則（${count}）`),
+    h('small', { className: 'help' }, '這些規則在各個物件的設定裡改。點一下就會選到那個物件。'),
+    ...groups.map(g => h('details', { className: 'ed-rule-group', open },
+      h('summary', {}, h('span', {}, g.scene.name || '（未命名）'), h('small', {}, ` ${g.objects.reduce((n, x) => n + x.rules.length, 0)} 條`)),
+      ...g.objects.map(({ o, rules }) => h('button', { className: 'ed-rule-owner', title: '選這個物件', onclick: () => showObject(o.id) },
+        h('strong', {}, `${KIND_ICON[o.kind]} ${o.name || '（未命名）'}`),
+        ...rules.map(r => h('small', {}, describeRule(p, r))))))),
+  );
+}
+
+/** 一條物件規則的摘要（不寫物件名稱，因為列在物件底下），例如「當它被點了 → 走到「日期鎖」」 */
+export function describeRule(p: Project, r: Rule): string {
+  const objectOf = (id: string) => p.scenes.flatMap(s => s.objects).find(o => o.id === id);
+  const stateName = (id: string, st: string) => stateOptions(objectOf(id)).find(([v]) => v === st)?.[1] ?? st;
+  const named = (id: string) => `「${objectOf(id)?.name ?? '（已刪除）'}」`;
+  const itemName = (id: string) => `「${p.items.find(i => i.id === id)?.name ?? '（已刪除）'}」`;
+  const w = r.when;
+  const when = w.event === 'object.clicked' ? '它被點了'
+    : w.event === 'object.state' ? `它變成${stateName(w.target, w.state)}`
+    : w.event === 'lock.solved' ? '它的密碼鎖解開了'
+    : w.event === 'item.used' ? `它被用了${itemName(w.item)}`
+    : w.event === 'variable.changed' ? `${w.name} 改變了`
+    : `組合${itemName(w.a)}和${itemName(w.b)}`;
+  const cut = (t: string) => (t.length > 14 ? `${t.slice(0, 14)}…` : t);
+  const then = r.then.map(a => {
+    switch (a.action) {
+      case 'object.setState': return `${named(a.target)}${stateName(a.target, a.state)}`;
+      case 'variable.add': return `${a.name} 加上 ${a.value}`;
+      case 'variable.set': return `${a.name} 設成 ${a.value}`;
+      case 'ui.message': return `顯示「${cut(a.text)}」`;
+      case 'inventory.add': return `給${itemName(a.item)}`;
+      case 'inventory.remove': return `拿走${itemName(a.item)}`;
+      case 'scene.goto': return `走到「${p.scenes.find(s => s.id === a.scene)?.name ?? '（已刪除）'}」`;
+      case 'game.end': return '通關';
+    }
+  });
+  const cond = r.if?.length ? `（${r.if.length} 個條件）` : '';
+  return `當${when}${cond} → ${then.join('、') || '（還沒設定）'}`;
+}
+
+/** 物件的設定面板最下面的「規則」：這個物件被點了、變成某個狀態…時要做的事 */
+export function renderObjectRules(host: RulesHost, o: ObjectDef): HTMLElement {
+  const p = host.project;
+  const change = (fn: () => void) => host.edit(fn, { rebuildInspector: true });
+  const type = (key: string, fn: () => void) => host.edit(fn, { merge: key });
+  const { ruleCard, newTrigger, newAction } = ruleKit(p, change, type);
+  const rules = ownRules(p, o.id);
+  const vars = p.variables ?? [];
+  // 新規則先用這種物件最常用的觸發：按鈕、信、紙條 = 被點了；撿得起來的東西 = 被撿走；其他（燭台、箱子、門、暗格）= 打開（點著）了
+  const pickup = o.kind === 'key' || o.kind === 'part' || o.kind === 'flashlight' || o.kind === 'lighter';
+  const clicked = o.kind === 'button' || o.kind === 'letter' || o.kind === 'note';
+  const add = () => change(() => {
+    const when = newTrigger(clicked ? 'object.clicked' : 'object.state', o.id);
+    if (when.event === 'object.state') when.state = pickup ? 'taken' : 'open';
+    p.rules.push({ id: newId('rule'), when, then: [newAction(vars.length ? 'variable.add' : 'ui.message')] });
+  });
+  return h('section', { className: 'ed-section ed-rules ed-own-rules' },
+    h('h4', {}, `規則（${rules.length}）`),
+    h('small', { className: 'help' }, rules.length
+      ? '這個物件被點了、或變成某個狀態時要做的事（「就」底下的動作依序執行）。'
+      : '例如：按鈕被點了 → 走到某個房間；燭台變成點著 → 變數「燭光」加上 1（變數在「⚙ 進階規則」新增）。'),
+    ...rules.map((r, i) => ruleCard(r, i + 1, o)),
+    h('button', { className: 'ghost small wide', textContent: '＋ 新增規則', onclick: add }));
 }

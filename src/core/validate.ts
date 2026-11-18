@@ -1,6 +1,7 @@
 import { ANY_LIGHTER, allObjects, isRuleLocked, requiredItems } from './compile';
 import { answerProblem } from './locks';
 import { migrateProject } from './migrate';
+import { ruleLabel } from './references';
 import type { ObjectDef, Project } from './types';
 
 /** 謎題資料的問題：error 會讓遊戲卡住或出錯，warning 只是提醒 */
@@ -62,9 +63,10 @@ export function validateProject(p: Project): Issue[] {
 
   // 進階規則：用到的東西都還在
   const varNames = new Set((p.variables ?? []).map(v => v.name));
-  p.rules.forEach((r, i) => {
-    const label = `第 ${i + 1} 條規則`;
-    const bad = (text: string) => issues.push({ level: 'error', text: `${label}${text}`, key: `rule:${r.id}:${text}` });
+  p.rules.forEach(r => {
+    // 物件的規則標成「「左燭台」的規則 1」，點提醒會跳到那個物件
+    const { text: label, scene, object } = ruleLabel(p, r);
+    const bad = (text: string) => issues.push({ level: 'error', text: `${label} ${text}`, scene, object, key: `rule:${r.id}:${text}` });
     const when = r.when;
     if ('target' in when && !objectIds.has(when.target)) bad('用到的物件已經被刪除');
     if ('item' in when && !itemIds.has(when.item)) bad('用到的道具已經被刪除');
@@ -81,7 +83,7 @@ export function validateProject(p: Project): Issue[] {
       if ((a.action === 'inventory.add' || a.action === 'inventory.remove') && !itemIds.has(a.item)) bad('給或拿走的道具已經被刪除');
       if ((a.action === 'variable.set' || a.action === 'variable.add') && !varNames.has(a.name)) bad(`用到的變數「${a.name}」已經被刪除`);
     }
-    if (!r.then.length) issues.push({ level: 'warning', text: `${label}還沒有設定「就…」要做什麼`, key: `rule:${r.id}:empty` });
+    if (!r.then.length) issues.push({ level: 'warning', text: `${label} 還沒有設定「就…」要做什麼`, scene, object, key: `rule:${r.id}:empty` });
   });
   // 道具組合：兩個材料、組合出來的東西都要還在；材料要拿得到
   const itemName = (id: string) => p.items.find(i => i.id === id)?.name ?? '';

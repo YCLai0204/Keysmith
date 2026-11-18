@@ -7,7 +7,7 @@ import { renderCombos } from './combosPanel';
 import { chapterLabel, groupScenes, moveSceneNextTo, moveSceneToChapter, sceneLabel } from '../core/chapters';
 import { newId } from '../core/ids';
 import { formatAnswer } from '../core/locks';
-import { rulesUsingObject } from '../core/references';
+import { ownRules, rulesUsingObject } from '../core/references';
 import { describeStep, solveProject, type SolveResult, type SolveStep } from '../core/solver';
 import { issueKey, parseProject, validateProject, type Issue } from '../core/validate';
 import { TEMPLATES } from '../data/templates';
@@ -332,9 +332,15 @@ export class Editor implements EditorContext {
     } else {
       copy.position = freeSpotNear(this.scene, copy, src.position);
     }
+    // 它自己的規則也複製一份，規則裡提到它的地方都換成複本（例如「當它被點了 → 把它變成打開」）
+    const rules = ownRules(this.project, id).map(r => {
+      const json = JSON.stringify(r).split(`"${id}"`).join(`"${copy.id}"`);
+      return { ...JSON.parse(json) as Rule, id: newId('rule') };
+    });
     this.edit(() => {
       this.scene.objects.push(copy);
       if (item) this.project.items.push(item);
+      this.project.rules.push(...rules);
       this.selected = copy.id;
     }, { rebuildInspector: true });
   }
@@ -345,14 +351,17 @@ export class Editor implements EditorContext {
     // 會連帶刪掉別的東西、或有規則用到它的時候先問一下（一般的物件直接刪，可以復原）
     const attached = this.scene.objects.filter(x => x.parent === id && isSurfaceKind(x.kind)).length;
     const inside = this.scene.objects.filter(x => x.parent === id && !isSurfaceKind(x.kind)).length;
-    const uses = rulesUsingObject(this.project, id);
+    // 它自己的規則（當它被點了…）跟著一起刪；別的規則用到它（例如「把它變成打開」）的要重新選物件
+    const own = ownRules(this.project, id).length;
+    const uses = rulesUsingObject(this.project, id) - own;
     const combos = o.gives ? this.combosUsingItem(o.gives) : 0;
-    if ((attached || uses || combos) && !(await askConfirm({
+    if ((attached || own || uses || combos) && !(await askConfirm({
       title: `刪除「${o.name || '（未命名）'}」？`,
       message: [
         attached ? `・貼在上面的 ${attached} 個線索、暗格會一起刪掉` : '',
         inside ? `・裡面的 ${inside} 樣東西會改放到旁邊的地上` : '',
-        uses ? `・有 ${uses} 條進階規則用到它，刪掉後那些規則要重新選物件` : '',
+        own ? `・它的 ${own} 條規則會一起刪掉` : '',
+        uses ? `・有 ${uses} 條別的規則用到它，刪掉後那些規則要重新選物件` : '',
         combos ? `・用到它的 ${combos} 個道具組合會一起刪掉` : '',
       ],
       hint: UNDO_HINT, ok: '刪除', danger: true,
@@ -365,6 +374,8 @@ export class Editor implements EditorContext {
       for (const child of children) if (!isSurfaceKind(child.kind)) moveInto(this.scene, child, undefined);
       const stuck = children.filter(c => isSurfaceKind(c.kind));
       const removed = new Set([id, ...stuck.map(c => c.id)]);
+      const dropped = new Set([...removed].flatMap(x => ownRules(this.project, x)));
+      this.project.rules = this.project.rules.filter(r => !dropped.has(r));
       this.scene.objects = this.scene.objects.filter(x => !removed.has(x.id));
       for (const x of [o, ...stuck]) if (x.gives) this.removeItem(x.gives);
       // 刪掉箱子裡（或貼在物件上）的東西後，選回它所在的物件，右側面板停在原本的箱子
@@ -518,14 +529,21 @@ export class Editor implements EditorContext {
     const body = h('div', { className: 'ed-rules-scroll' });
     const render = () => {
       const top = body.scrollTop;
-      body.replaceChildren(renderRules(this, render));
+      // 點了物件的規則摘要：關掉視窗，到那個房間選那個物件（規則在它的設定面板最下面）
+      body.replaceChildren(renderRules(this, render, id => {
+        const scene = this.project.scenes.find(s => s.objects.some(o => o.id === id));
+        if (!scene) return;
+        close();
+        this.openScene(scene.id);
+        this.select(id);
+      }));
       body.scrollTop = top;
     };
     render();
     const dialog = h('div', { className: 'dialog ed-export' },
       h('div', { className: 'ed-export-card ed-rules-card' },
         h('h3', {}, '⚙ 進階規則'),
-        h('p', { className: 'help' }, '物件設定（鎖、鑰匙、門）做不到的條件，在這裡用「當…如果…就…」設定。例如：兩個燭台都點亮，門才會開。'),
+        h('p', { className: 'help' }, '物件設定（鎖、鑰匙、門）做不到的條件，用「當…如果…就…」設定。這裡放變數和跟單一物件無關的規則（例如「燭光 ≥ 2 就開門」）；某個物件被點了、點著了要做的事，在那個物件的設定最下面「規則」設定。'),
         body,
         h('div', { className: 'ed-row ed-export-actions' }, h('button', { className: 'ghost', textContent: '關閉', onclick: close }))));
     dialog.addEventListener('pointerdown', e => { if (e.target === dialog) close(); });

@@ -579,6 +579,24 @@ body.mode-edit #playUI { display: none; }
 .ed-rule-line .ed-rule-text { width: 230px; }
 .ed-rule-word { color: var(--muted); font-size: 13px; }
 .ed-rule-x { padding: 4px 8px; }
+/* 物件設定面板裡的規則：面板很窄，「當 / 如果 / 就」改成上下排，下拉選單可以填滿寬度 */
+.ed-own-rules .ed-rule { margin: 8px 0; padding: 8px 10px; }
+.ed-own-rules .ed-rule-part { grid-template-columns: 1fr; gap: 4px; }
+.ed-own-rules .ed-rule-part > b { padding-top: 0; font-size: 13px; }
+.ed-own-rules .ed-rule-lines { justify-items: stretch; }
+.ed-own-rules .ed-rule-line select, .ed-own-rules .ed-rule-line input { max-width: 100%; }
+.ed-own-rules .ed-rule-line .ed-rule-text { flex: 1 1 140px; width: auto; }
+/* 進階規則視窗最下面：物件的規則摘要，依房間分組，點了選到那個物件 */
+.ed-rule-group { margin: 6px 0; }
+.ed-rule-group > summary { padding: 4px 0; color: var(--gold-light); font-weight: 700; cursor: pointer; }
+.ed-rule-group > summary small { color: var(--muted); font-weight: 400; }
+.ed-rule-owner {
+  display: grid; gap: 2px; width: 100%; margin: 4px 0; padding: 8px 10px;
+  border: 1px solid var(--glass-border); border-radius: 10px; background: rgba(255, 255, 255, .03);
+  color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.ed-rule-owner:hover { border-color: var(--gold); }
+.ed-rule-owner small { color: var(--muted); font-size: 12px; }
 /* 謎題流程圖 */
 .ed-flow-card { width: min(1500px, calc(100vw - 48px)); }
 .ed-room-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

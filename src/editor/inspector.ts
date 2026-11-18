@@ -15,6 +15,8 @@ import {
   DEFAULT_WAINSCOT, DEFAULT_WALL, KIND_ICON, KIND_LABEL, buttonName, isSurfaceKind, type SurfaceKind, WAINSCOT_PRESETS, WALL_PRESETS, fromHex, toHex,
 } from './catalog';
 import { pickImage } from './imageUpload';
+import { renderObjectRules } from './rulesPanel';
+import { ownRules } from '../core/references';
 import { FLOOR_LABEL, THEMES, WALL_LABEL, matchTheme } from './themes';
 import { canContain, findTraySpot, freeSpot, freeSpotNear, isOnWall } from './layout';
 
@@ -316,11 +318,15 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
     (o.kind === 'door' || o.kind === 'stairs') && doorSection(ctx, o),
     o.kind === 'letter' && letterSection(ctx, o),
     o.kind === 'note' && noteSection(ctx, o),
+    (!NO_RULES.has(o.kind) || ownRules(ctx.project, o.id).length > 0) && renderObjectRules(ctx, o),
     h('div', { className: 'ed-row' },
       h('button', { className: 'ghost small', textContent: '複製', title: 'Ctrl+D', onclick: () => ctx.duplicateObject(o.id) }),
       h('button', { className: 'danger', textContent: '刪除', title: 'Delete', onclick: () => ctx.deleteObject(o.id) })),
   );
 }
+
+/** 擺飾：玩家點了沒有反應，不能有自己的規則（燭台可以：被點著時的規則） */
+const NO_RULES = new Set<ObjectDef['kind']>(['window', 'table', 'rug', 'clue', 'bookshelf', 'painting', 'clock', 'plant']);
 
 /** 撿起來會放進背包的東西 */
 const isPickup = (o: ObjectDef) => o.kind === 'key' || o.kind === 'part' || o.kind === 'flashlight' || o.kind === 'lighter';
