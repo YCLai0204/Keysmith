@@ -1,13 +1,14 @@
 import type { ObjectDef, ObjectKind, Project } from './types';
 import { newId } from './ids';
+import { OLD_PART_ICONS } from './items';
 
 /** 目前的資料格式版本 */
-export const PROJECT_VERSION = 2;
+export const PROJECT_VERSION = 3;
 
 /** 目前認得的物件種類（新增種類時這裡也要加，少了會編譯錯誤） */
 const KNOWN_KINDS: Record<ObjectKind, true> = {
   chest: true, safe: true, cabinet: true, desk: true, key: true, flashlight: true, lighter: true, door: true, stairs: true, letter: true, note: true,
-  window: true, table: true, rug: true, clue: true, hotspot: true, bookshelf: true, painting: true, clock: true, plant: true, button: true, candle: true,
+  window: true, table: true, rug: true, clue: true, hotspot: true, bookshelf: true, painting: true, clock: true, plant: true, button: true, candle: true, part: true,
 };
 
 /** 新房間預設的擺飾：窗戶、邊桌檯燈、地毯（位置和以前固定在房間裡時相同） */
@@ -23,6 +24,7 @@ export function defaultDecor(): ObjectDef[] {
  * 把舊版專案升級成目前的格式（直接修改並回傳同一份資料）：
  * v1 → v2：窗戶、邊桌、地毯從「固定在房間裡」改成可以移動的物件；
  *          箱底刻字（props.clue）改成可以貼在任何地方的線索物件。
+ * v2 → v3：零件從四種樣子（鑰匙柄、鑰匙齒、齒輪、寶石）改成同一個樣子（拼圖片），名稱不變。
  * 不分版本：曾經短暫有過「燭光」時段，改成「夜晚 + 停電」（燭台照樣會亮）；
  *          已經拿掉的物件種類（例如試做過的圖片貼紙）連同貼在它上面的東西一起移除，不然畫面會壞掉。
  */
@@ -43,6 +45,10 @@ export function migrateProject(p: Project): Project {
       scene.objects.unshift(...defaultDecor());
       scene.objects.push(...clues);
     }
+  }
+  if (version < 3) {
+    for (const item of p.items) if (OLD_PART_ICONS.includes(item.icon)) item.icon = 'part';
+    for (const scene of p.scenes) for (const o of scene.objects) if (o.kind === 'part' && o.props?.look) delete o.props.look;
   }
   for (const scene of p.scenes) {
     if ((scene.time as string) === 'candle') { scene.time = 'night'; scene.dark = true; }

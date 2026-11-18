@@ -22,7 +22,12 @@ export function validateProject(p: Project): Issue[] {
   const itemIds = new Set(p.items.map(i => i.id));
   const objects = allObjects(p);
   const objectIds = new Set(objects.map(o => o.id));
+  // 拿得到的道具：放在房間裡的，加上組合得出來的（兩個材料都拿得到才算，一層一層往下推）
   const given = new Set(objects.flatMap(o => (o.gives ? [o.gives] : [])));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const c of p.combos ?? []) if (!given.has(c.result) && given.has(c.a) && given.has(c.b)) { given.add(c.result); grew = true; }
+  }
   const sceneName = (id: string) => p.scenes.find(s => s.id === id)?.name ?? id;
 
   if (!p.scenes.length) return [{ level: 'error', text: '至少需要一個房間' }];
@@ -63,6 +68,7 @@ export function validateProject(p: Project): Issue[] {
     const when = r.when;
     if ('target' in when && !objectIds.has(when.target)) bad('用到的物件已經被刪除');
     if ('item' in when && !itemIds.has(when.item)) bad('用到的道具已經被刪除');
+    if (when.event === 'items.combined' && (!itemIds.has(when.a) || !itemIds.has(when.b))) bad('用到的道具已經被刪除');
     if (when.event === 'variable.changed' && !varNames.has(when.name)) bad(`用到的變數「${when.name}」已經被刪除`);
     for (const c of r.if ?? []) {
       if (c.type === 'objectState' && !objectIds.has(c.target)) bad('的條件用到的物件已經被刪除');
@@ -77,6 +83,22 @@ export function validateProject(p: Project): Issue[] {
     }
     if (!r.then.length) issues.push({ level: 'warning', text: `${label}還沒有設定「就…」要做什麼`, key: `rule:${r.id}:empty` });
   });
+  // 道具組合：兩個材料、組合出來的東西都要還在；材料要拿得到
+  const itemName = (id: string) => p.items.find(i => i.id === id)?.name ?? '';
+  (p.combos ?? []).forEach((c, i) => {
+    const label = `第 ${i + 1} 個道具組合`;
+    const key = (t: string) => `combo:${c.id}:${t}`;
+    if (!itemIds.has(c.a) || !itemIds.has(c.b)) issues.push({ level: 'error', text: `${label}用到的道具已經被刪除`, key: key('gone') });
+    else if (c.a === c.b) issues.push({ level: 'error', text: `${label}的兩個道具是同一個，要選兩個不同的道具`, key: key('same') });
+    else for (const id of [c.a, c.b]) {
+      if (!given.has(id)) issues.push({ level: 'warning', text: `${label}要用的「${itemName(id)}」沒有放在任何地方，玩家拿不到`, key: key(`missing-${id}`) });
+    }
+    if (!itemIds.has(c.result)) issues.push({ level: 'error', text: `${label}組合出來的道具已經被刪除`, key: key('result') });
+    if ((p.combos ?? []).some((d, j) => j < i && ((d.a === c.a && d.b === c.b) || (d.a === c.b && d.b === c.a)))) {
+      issues.push({ level: 'warning', text: `${label}和前面的組合用的是同樣兩個道具，只有一個會生效`, key: key('dup') });
+    }
+  });
+
   // 設成「由進階規則打開」的物件，要有規則會打開它
   for (const s of p.scenes) {
     for (const o of s.objects) {
@@ -105,7 +127,7 @@ export function validateProject(p: Project): Issue[] {
   }
 
   // 停電的房間需要手電筒，或是點著（玩家點得著）的燭台
-  const hasFlashlight = objects.some(o => o.kind === 'flashlight' && o.gives);
+  const hasFlashlight = p.items.some(i => i.icon === 'flashlight' && given.has(i.id));
   const candleGlows = (o: ObjectDef) => o.kind === 'candle' && (o.requires != null ? requiredItems(p, o).some(id => given.has(id)) : o.props?.lit !== '0');
   for (const s of p.scenes) {
     if (s.dark && !hasFlashlight && !s.objects.some(candleGlows)) issues.push({ level: 'warning', text: `「${s.name}」停電了，但還沒有放手電筒，玩家會什麼都看不清楚`, scene: s.id });
@@ -132,14 +154,17 @@ export function parseProject(data: unknown): Project | null {
     && (raw.items === undefined || Array.isArray(raw.items))
     && (raw.rules === undefined || Array.isArray(raw.rules))
     && (raw.variables === undefined || Array.isArray(raw.variables))
-    && (raw.chapters === undefined || Array.isArray(raw.chapters));
+    && (raw.chapters === undefined || Array.isArray(raw.chapters))
+    && (raw.combos === undefined || Array.isArray(raw.combos));
   if (!ok) return null;
   // 讀進來時只留認得的欄位；新增欄位時這裡也要加，不然存檔後再讀回來會不見
   const variables = raw.variables?.filter(v => v && typeof v.name === 'string' && typeof v.initial === 'number');
   const chapters = raw.chapters?.filter(c => c && typeof c.id === 'string' && typeof c.name === 'string');
+  const combos = raw.combos?.filter(c => c && typeof c.id === 'string' && typeof c.a === 'string' && typeof c.b === 'string' && typeof c.result === 'string');
   return migrateProject({
     meta: raw.meta!, scenes: raw.scenes!, items: raw.items ?? [], rules: raw.rules ?? [],
     ...(variables?.length ? { variables } : {}),
     ...(chapters?.length ? { chapters } : {}),
+    ...(combos?.length ? { combos } : {}),
   });
 }

@@ -6,7 +6,7 @@ import type { Project } from '../../core/types';
  * 使用者只要把日期、時鐘時間和卡片內容改成自己的就能送人。
  */
 export const birthdayTemplate: Project = {
-  meta: { title: '生日驚喜盒', startScene: 'b_room', version: 2 },
+  meta: { title: '生日驚喜盒', startScene: 'b_room', version: 3 },
   items: [{ id: 'b_item_key', name: '金鑰匙', description: '綁著緞帶的小金鑰匙。', icon: 'key' }],
   scenes: [{
     id: 'b_room',

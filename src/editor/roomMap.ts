@@ -1,97 +1,146 @@
 import { sceneLabel } from '../core/chapters';
 import type { Project } from '../core/types';
-
-/** 房間地圖上的一條連線：門 / 樓梯（實線）或左右轉向（虛線） */
-interface Link { from: string; to: string; kind: 'door' | 'stairs' | 'turn'; label: string }
-
-const NODE_W = 150, NODE_H = 54, GAP_X = 150, GAP_Y = 100, PAD = 36;
-/** 來回兩條線各往自己的右手邊偏多少 */
-const SPLIT = 12;
-const SVG_NS = 'http://www.w3.org/2000/svg';
+import { attachGraphCanvas, svgEl as el, type Point } from './graphCanvas';
 
 /**
- * 畫出所有房間和它們怎麼連在一起：從起始房間開始，越遠的房間排越右邊。
- * 走不到的房間排在最右邊並標成紅色。onOpen(id) 在點房間時呼叫。
+ * 房間地圖：所有房間和它們怎麼連在一起，樣子和操作都和謎題流程圖一樣
+ * （滾輪放大縮小、拖曳空白處移動畫面、拖曳格子換位置、點格子切換到那個房間）。
+ * 從「開始」出發，越遠的房間排越右邊；走不到的房間排在最右邊並標成紅色。
  */
-export function renderRoomMap(project: Project, current: string, onOpen: (id: string) => void): SVGSVGElement {
-  const links: Link[] = [];
+
+/** 一條連線：門 / 樓梯（金色實線）或左右轉向（藍色虛線，互相轉的合成一條雙向線） */
+interface Link { from: string; to: string; kind: 'door' | 'stairs' | 'turn' | 'start'; label: string; both?: boolean }
+
+const NODE_W = 180, NODE_H = 66, GAP_X = 110, GAP_Y = 26, PAD = 24;
+const START = 'start';
+
+export interface RoomMapView {
+  svg: SVGSVGElement;
+  fit(): void;
+  /** 拖過的格子回到自動排好的位置 */
+  relayout(): void;
+}
+
+export function renderRoomMap(project: Project, current: string, moved: Map<string, Point>, onOpen: (id: string) => void): RoomMapView {
+  const all: Link[] = [];
   for (const s of project.scenes) {
     for (const o of s.objects) {
-      if (o.goto && (o.kind === 'door' || o.kind === 'stairs')) links.push({ from: s.id, to: o.goto, kind: o.kind, label: o.name });
+      if (o.goto && (o.kind === 'door' || o.kind === 'stairs')) all.push({ from: s.id, to: o.goto, kind: o.kind, label: o.name });
     }
-    if (s.exits?.left) links.push({ from: s.id, to: s.exits.left, kind: 'turn', label: '往左轉' });
-    if (s.exits?.right) links.push({ from: s.id, to: s.exits.right, kind: 'turn', label: '往右轉' });
+    if (s.exits?.left) all.push({ from: s.id, to: s.exits.left, kind: 'turn', label: '往左轉' });
+    if (s.exits?.right) all.push({ from: s.id, to: s.exits.right, kind: 'turn', label: '往右轉' });
   }
+  const ids = new Set(project.scenes.map(s => s.id));
+  // 互相左右轉的兩個房間合成一條雙向線
+  const links: Link[] = [{ from: START, to: project.meta.startScene, kind: 'start', label: '' }];
+  all.forEach((l, i) => {
+    if (!ids.has(l.to)) return;
+    const back = all.findIndex(x => x.kind === 'turn' && l.kind === 'turn' && x.from === l.to && x.to === l.from);
+    if (back >= 0 && back < i) return;
+    links.push(back >= 0 ? { ...l, both: true, label: '左右轉向' } : l);
+  });
 
-  // 依「從起始房間走幾步會到」分欄
-  const depth = new Map<string, number>([[project.meta.startScene, 0]]);
+  // 第幾欄：從起始房間走幾步會到
+  const depth = new Map<string, number>([[START, 0], [project.meta.startScene, 1]]);
   const queue = [project.meta.startScene];
   while (queue.length) {
     const id = queue.shift()!;
-    for (const l of links) if (l.from === id && !depth.has(l.to)) { depth.set(l.to, depth.get(id)! + 1); queue.push(l.to); }
+    for (const l of all) if (l.from === id && ids.has(l.to) && !depth.has(l.to)) { depth.set(l.to, depth.get(id)! + 1); queue.push(l.to); }
   }
   const maxDepth = Math.max(0, ...depth.values());
-  const columns = new Map<number, string[]>();
+  const columns = new Map<number, string[]>([[0, [START]]]);
   for (const s of project.scenes) {
     const d = depth.get(s.id) ?? maxDepth + 1;
     columns.set(d, [...(columns.get(d) ?? []), s.id]);
   }
-  const pos = new Map<string, { x: number; y: number }>();
-  for (const [d, ids] of columns) ids.forEach((id, i) => pos.set(id, { x: PAD + d * (NODE_W + GAP_X), y: PAD + i * (NODE_H + GAP_Y) }));
-  const width = PAD * 2 + (Math.max(...columns.keys()) + 1) * (NODE_W + GAP_X) - GAP_X;
-  const height = PAD * 2 + Math.max(...[...columns.values()].map(c => c.length)) * (NODE_H + GAP_Y) - GAP_Y;
+  const auto = new Map<string, Point>();
+  const tallest = Math.max(...[...columns.values()].map(c => c.length));
+  const height = PAD * 2 + tallest * (NODE_H + GAP_Y) - GAP_Y;
+  for (const [d, col] of columns) {
+    const top = (height - (col.length * (NODE_H + GAP_Y) - GAP_Y)) / 2;   // 每一欄垂直置中
+    col.forEach((id, i) => auto.set(id, { x: PAD + d * (NODE_W + GAP_X), y: top + i * (NODE_H + GAP_Y) }));
+  }
+  const pos = new Map([...auto].map(([id, p]) => [id, { ...(moved.get(id) ?? p) }]));
 
-  const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, text?: string) => {
-    const n = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
-    if (text) n.textContent = text;
-    return n;
-  };
-  const svg = el('svg', { viewBox: `0 0 ${width} ${height}`, width, height, class: 'ed-map' });
+  const svg = el('svg', { class: 'ed-flow ed-map' });
   const defs = el('defs', {});
-  const marker = el('marker', { id: 'ed-map-arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
-  marker.append(el('path', { d: 'M0,0 L10,5 L0,10 z', class: 'ed-map-head' }));
-  defs.append(marker);
-  svg.append(defs);
-
-  // 同一對房間的來回連線：門 / 樓梯各往自己的右手邊偏一點，名稱寫在外側；互相左右轉的合併成一條雙向虛線
-  const labels: SVGElement[] = [];
-  for (const [i, l] of links.entries()) {
-    const a = pos.get(l.from), b = pos.get(l.to);
-    if (!a || !b) continue;
-    const back = links.findIndex(x => x.from === l.to && x.to === l.from && (x.kind === 'turn') === (l.kind === 'turn'));
-    const merged = l.kind === 'turn' && back >= 0;
-    if (merged && back < i) continue;
-    const ax = a.x + NODE_W / 2, ay = a.y + NODE_H / 2, bx = b.x + NODE_W / 2, by = b.y + NODE_H / 2;
-    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
-    // 右手邊的方向（垂直於連線）
-    const nx = -dy / len, ny = dx / len;
-    const off = back >= 0 && !merged ? SPLIT : 0;
-    // 線從方框邊緣出發，到方框邊緣停
-    const t = Math.min(NODE_W / 2 / Math.max(Math.abs(dx) / len, 0.01), NODE_H / 2 / Math.max(Math.abs(dy) / len, 0.01)) / len;
-    const x1 = ax + dx * t + nx * off, y1 = ay + dy * t + ny * off;
-    const x2 = bx - dx * t + nx * off, y2 = by - dy * t + ny * off;
-    const line = el('line', { x1, y1, x2, y2, class: `ed-map-link ${l.kind}`, 'marker-end': 'url(#ed-map-arrow)' });
-    if (merged) line.setAttribute('marker-start', 'url(#ed-map-arrow)');
-    svg.append(line);
-    const icon = l.kind === 'door' ? '🚪' : l.kind === 'stairs' ? '🪜' : '↔';
-    const text = merged ? '↔ 左右轉向' : l.kind === 'turn' ? `${l.label === '往左轉' ? '‹' : '›'} ${l.label}` : `${icon} ${l.label}`;
-    // 名稱放在線的外側（有來回兩條線時不會壓到另一條）
-    const side = off ? off + 12 : -12;
-    labels.push(el('text', { x: (x1 + x2) / 2 + nx * side, y: (y1 + y2) / 2 + ny * side, class: 'ed-map-label' }, text));
+  for (const [id, cls] of [['ed-map-arrow-door', 'ed-map-head door'], ['ed-map-arrow-turn', 'ed-map-head turn'], ['ed-map-arrow-start', 'ed-flow-head']]) {
+    const marker = el('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' });
+    marker.append(el('path', { d: 'M0,0 L10,5 L0,10 z', class: cls }));
+    defs.append(marker);
   }
-  // 文字最後才畫，才會蓋在所有線上面
-  svg.append(...labels);
+  const world = el('g', {});
+  svg.append(defs, world);
 
-  for (const s of project.scenes) {
-    const p = pos.get(s.id)!;
-    const reachable = depth.has(s.id);
-    const g = el('g', { class: `ed-map-node${s.id === current ? ' on' : ''}${reachable ? '' : ' lost'}`, transform: `translate(${p.x},${p.y})` });
+  // ---------- 連線（名稱寫在線的中間；文字最後才放，蓋在所有線上面） ----------
+  const lines = links.map(l => {
+    const arrow = l.kind === 'turn' ? 'turn' : l.kind === 'start' ? 'start' : 'door';
+    const path = el('path', { 'marker-end': `url(#ed-map-arrow-${arrow})`, ...(l.both ? { 'marker-start': `url(#ed-map-arrow-${arrow})` } : {}) });
+    world.append(path);
+    return { l, path, text: l.label ? el('text', { class: 'ed-map-label' }) : null };
+  });
+  for (const { text } of lines) if (text) world.append(text);
+  const drawLink = ({ l, path, text }: typeof lines[number]) => {
+    const a = pos.get(l.from)!, b = pos.get(l.to)!;
+    const ahead = b.x > a.x + NODE_W / 2;
+    // 往右的線：從右邊出、左邊進；往回的線（回到前面的房間、或格子被拖到左邊）從下面繞
+    const x1 = ahead ? a.x + NODE_W : a.x + NODE_W / 2, y1 = ahead ? a.y + NODE_H / 2 : a.y + NODE_H;
+    const x2 = ahead ? b.x : b.x + NODE_W / 2, y2 = ahead ? b.y + NODE_H / 2 : b.y + NODE_H;
+    const bend = Math.max(GAP_X / 2, (x2 - x1) / 3);
+    const [c1x, c1y, c2x, c2y] = ahead ? [x1 + bend, y1, x2 - bend, y2] : [x1, y1 + 40, x2, y2 + 40];
+    path.setAttribute('d', `M${x1},${y1} C${c1x},${c1y} ${c2x},${c2y} ${x2},${y2}`);
+    path.setAttribute('class', `ed-flow-link ed-map-link ${l.kind}${ahead ? '' : ' back'}`);
+    if (text) {
+      // 曲線正中間的點（三次貝茲曲線 t = 0.5）
+      text.setAttribute('x', String((x1 + 3 * c1x + 3 * c2x + x2) / 8));
+      text.setAttribute('y', String((y1 + 3 * c1y + 3 * c2y + y2) / 8));
+      const icon = l.kind === 'door' ? '🚪' : l.kind === 'stairs' ? '🪜' : l.both ? '↔' : l.label === '往左轉' ? '‹' : '›';
+      text.textContent = `${icon} ${l.label.length > 10 ? `${l.label.slice(0, 9)}…` : l.label}`;
+    }
+  };
+  lines.forEach(drawLink);
+
+  // ---------- 格子 ----------
+  const groups = new Map<string, SVGGElement>();
+  const addNode = (id: string, cls: string, title: string, sub: string, tip: string, onClick?: () => void) => {
+    const g = el('g', { class: `ed-flow-node ${cls}`, 'data-id': id });
     g.append(el('rect', { width: NODE_W, height: NODE_H, rx: 10 }));
-    g.append(el('text', { x: NODE_W / 2, y: 24, class: 'ed-map-name' }, `${s.id === project.meta.startScene ? '★ ' : ''}${sceneLabel(project, s)}`));
-    g.append(el('text', { x: NODE_W / 2, y: 42, class: 'ed-map-sub' }, reachable ? `${s.objects.length} 個物件` : '⚠ 玩家到不了'));
-    g.addEventListener('click', () => onOpen(s.id));
-    svg.append(g);
+    g.append(el('text', { x: 12, y: 26, class: 'ed-flow-title' }, title));
+    g.append(el('text', { x: 12, y: 46, class: 'ed-flow-sub' }, sub));
+    const t = el('title', {});
+    t.textContent = tip;
+    g.append(t);
+    if (onClick) g.addEventListener('click', () => { if (!canvas.dragged) onClick(); });
+    world.append(g);
+    groups.set(id, g);
+  };
+  addNode(START, 'start', '▶ 開始', '', '玩家從這裡開始');
+  for (const s of project.scenes) {
+    const reachable = depth.has(s.id);
+    const name = sceneLabel(project, s);
+    const sub = !reachable ? '⚠ 玩家到不了這裡'
+      : `${s.id === project.meta.startScene ? '★ 起始房間｜' : ''}${s.dark ? '停電｜' : ''}${s.objects.length} 個物件`;
+    addNode(s.id, `room${s.id === current ? ' on' : ''}${reachable ? '' : ' lost'}`,
+      `🏠 ${[...name].length > 11 ? `${[...name].slice(0, 10).join('')}…` : name}`, sub,
+      `${name}${s.id === current ? '（現在編輯的房間）' : ''}\n點一下切換到這個房間`, () => onOpen(s.id));
   }
-  return svg;
+  const placeNode = (id: string) => { const p = pos.get(id)!; groups.get(id)!.setAttribute('transform', `translate(${p.x},${p.y})`); };
+  for (const id of pos.keys()) placeNode(id);
+
+  const canvas = attachGraphCanvas({
+    svg, world, pos, nodeW: NODE_W, nodeH: NODE_H, nodeClass: 'ed-flow-node', bottomRoom: 40,
+    onNodeMoved: id => {
+      moved.set(id, pos.get(id)!);
+      placeNode(id);
+      lines.filter(x => x.l.from === id || x.l.to === id).forEach(drawLink);
+    },
+  });
+  const relayout = () => {
+    moved.clear();
+    for (const [id, p] of auto) pos.set(id, { ...p });
+    for (const id of pos.keys()) placeNode(id);
+    lines.forEach(drawLink);
+    canvas.fit();
+  };
+  return { svg, fit: canvas.fit, relayout };
 }

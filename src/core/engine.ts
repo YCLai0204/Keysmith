@@ -1,4 +1,5 @@
 import { compileRules, initialStateOf } from './compile';
+import { comboTrigger } from './items';
 import { checkAnswer, sequenceButtons } from './locks';
 import type { Action, CompareOp, Condition, ItemDef, ObjectDef, Project, Rule, Trigger } from './types';
 
@@ -125,6 +126,12 @@ export class GameEngine {
     const matched = this.rules.filter(r => matches(r.when, t) && (r.if ?? []).every(c => this.check(c)));
     for (const rule of matched) for (const a of rule.then) this.run(a);
     return matched.length > 0;
+  }
+
+  /** 玩家在背包裡把兩個道具組合在一起；回傳有沒有組合成功（有規則被執行） */
+  combine(x: string, y: string): boolean {
+    if (x === y || !this.inventory.includes(x) || !this.inventory.includes(y)) return false;
+    return this.trigger(comboTrigger(x, y));
   }
 
   /** 直接走到某個房間（畫面左右的轉向箭頭用） */

@@ -1,4 +1,5 @@
 import type { TimeKey } from '../core/types';
+import { markQuickResume } from '../player/progress';
 import { $ } from './dom';
 import { sound } from './sound';
 
@@ -37,6 +38,7 @@ export class Panel {
         const params = new URLSearchParams(location.search);
         // 明確寫 high，才能蓋過遊戲檔預設的低畫質
         params.set('q', b.dataset.q === 'low' ? 'low' : 'high');
+        markQuickResume();      // 重新整理後直接接著玩（匯出的遊戲檔才有存進度）
         location.search = params.toString();
       };
     });

@@ -3,6 +3,7 @@ import { ANY_LIGHTER, isLockable, isOnSurface, isRuleLocked, requiredItems } fro
 import { LOCK_LABEL, formatAnswer, normalizeAnswer } from '../core/locks';
 import type { SolveResult, SolveStep } from '../core/solver';
 import type { LockDef, ObjectDef, Project, Rule } from '../core/types';
+import { attachGraphCanvas, svgEl, type GraphCanvas, type GraphCamera } from './graphCanvas';
 
 /**
  * 謎題流程圖：用圖看整個謎題「什麼東西打開什麼」。
@@ -10,7 +11,7 @@ import type { LockDef, ObjectDef, Project, Rule } from '../core/types';
  * 每個密碼鎖會試著找出線索放在哪裡（線索文字、時鐘、信、手寫紙條的內容和答案相同）。
  */
 
-interface FlowNode {
+export interface FlowNode {
   id: string;
   kind: 'start' | 'room' | 'lock' | 'item' | 'door' | 'end';
   title: string;
@@ -21,12 +22,16 @@ interface FlowNode {
   warn?: boolean;
   scene?: string;
   object?: string;
+  /** 道具的格子：是哪個道具 */
+  item?: string;
 }
-/** 連線：contains = 打開後裡面有、opens = 用道具打開、goes = 通往房間、turn = 左右轉 */
-interface FlowEdge { from: string; to: string; kind: 'contains' | 'opens' | 'goes' | 'turn' }
+/**
+ * 連線：contains = 打開後裡面有、opens = 用道具打開（或進階規則打開）、goes = 通往房間、turn = 左右轉、combines = 組合成。
+ * rules = 這條線是哪些進階規則造成的；combo = 哪個道具組合
+ */
+export interface FlowEdge { from: string; to: string; kind: 'contains' | 'opens' | 'goes' | 'turn' | 'combines'; rules?: string[]; combo?: string }
 
 const NODE_W = 180, NODE_H = 66, GAP_X = 70, GAP_Y = 18, PAD = 24;
-const SVG_NS = 'http://www.w3.org/2000/svg';
 /** 字太長就截斷（滑鼠移上去可以看到完整的字） */
 const cut = (s: string, n: number) => ([...s].length > n ? `${[...s].slice(0, n - 1).join('')}…` : s);
 const ICON: Record<FlowNode['kind'], string> = { start: '▶', room: '🏠', lock: '🔒', item: '🔑', door: '🚪', end: '🏁' };
@@ -110,7 +115,7 @@ export function buildFlow(project: Project): { nodes: FlowNode[]; edges: FlowEdg
     if (o.gives) {
       const item = project.items.find(i => i.id === o.gives);
       const sub = o.kind === 'hotspot' ? '藏在暗格' : item?.icon === 'flashlight' ? '手電筒' : item?.icon === 'lighter' ? '打火機' : '撿起來';
-      return add({ id: `item:${o.gives}`, kind: 'item', title: item?.name ?? o.name, sub, ...at });
+      return add({ id: `item:${o.gives}`, kind: 'item', title: item?.name ?? o.name, sub, ...at, item: o.gives });
     }
     if (o.ending) return add({ id: `obj:${o.id}`, kind: 'end', title: o.name, sub: '通關', ...at });
     if (isLockable(o)) return add({ id: `obj:${o.id}`, kind: (o.goto ? 'door' : 'lock'), title: o.name, ...lockSub(project, o), ...at });
@@ -139,31 +144,44 @@ export function buildFlow(project: Project): { nodes: FlowNode[]; edges: FlowEdg
       if (to && project.scenes.some(x => x.id === to)) edges.push({ from: roomId(s.id), to: roomId(to), kind: 'turn' });
     }
   }
+  // 道具組合：兩個材料 → 組合出來的道具（組合出來的道具不在房間裡，自己一格）
+  for (const c of project.combos ?? []) {
+    const item = project.items.find(i => i.id === c.result);
+    if (item) add({ id: `item:${item.id}`, kind: 'item', title: item.name, sub: '組合出來的', item: item.id });
+  }
+  for (const c of project.combos ?? []) {
+    for (const from of [c.a, c.b]) edges.push({ from: `item:${from}`, to: `item:${c.result}`, kind: 'combines', combo: c.id });
+  }
   // 進階規則打開的東西：從規則用到的物件連過來（例如兩個燭台 → 門）；
-  // 條件是變數的話，往回找是哪些物件會改變這個變數
+  // 條件是變數的話，往回找是哪些物件會改變這個變數；「組合兩個道具」的規則從那兩個道具連過來
+  const objectNode = (id: string) => { const o = objects.get(id); return o ? nodeOf(o) : null; };
   const sourcesOf = (r: Rule): string[] => [
-    ...('target' in r.when ? [r.when.target] : []),
-    ...(r.if ?? []).flatMap(c => (c.type === 'objectState' ? [c.target] : [])),
-  ];
-  const feeds = (name: string) => project.rules.filter(r => r.then.some(a => (a.action === 'variable.add' || a.action === 'variable.set') && a.name === name)).flatMap(sourcesOf);
+    ...('target' in r.when ? [objectNode(r.when.target)] : []),
+    ...(r.when.event === 'items.combined' ? [`item:${r.when.a}`, `item:${r.when.b}`] : []),
+    ...(r.if ?? []).map(c => (c.type === 'objectState' ? objectNode(c.target) : null)),
+  ].filter((x): x is string => !!x);
+  const feeds = (name: string) => project.rules.filter(r => r.then.some(a => (a.action === 'variable.add' || a.action === 'variable.set') && a.name === name));
   for (const r of project.rules) {
     const vars = [...(r.when.event === 'variable.changed' ? [r.when.name] : []), ...(r.if ?? []).flatMap(c => (c.type === 'variable' ? [c.name] : []))];
-    const from = [...sourcesOf(r), ...vars.flatMap(feeds)];
+    const feeders = vars.flatMap(feeds);
+    const from = [...sourcesOf(r).map(node => ({ node, rules: [r.id] })),
+      ...feeders.flatMap(f => sourcesOf(f).map(node => ({ node, rules: [r.id, f.id] })))];
     for (const a of r.then) {
       if (a.action !== 'object.setState' || a.state !== 'open') continue;
-      const target = objects.get(a.target);
-      const to = target && nodeOf(target);
+      const to = objectNode(a.target);
       if (!to) continue;
-      for (const id of from) {
-        const src = objects.get(id);
-        const node = src && nodeOf(src);
-        if (node && node !== to) edges.push({ from: node, to, kind: 'opens' });
-      }
+      for (const f of from) if (f.node !== to) edges.push({ from: f.node, to, kind: 'opens', rules: f.rules });
     }
   }
-  // 同一條線只畫一次（一把鑰匙同時在清單裡兩次之類）
-  const seen = new Set<string>();
-  return { nodes: [...nodes.values()], edges: edges.filter(e => nodes.has(e.from) && nodes.has(e.to) && !seen.has(`${e.from}>${e.to}`) && !!seen.add(`${e.from}>${e.to}`)) };
+  // 同一條線只畫一次（一把鑰匙同時在清單裡兩次、兩條規則都從燭台連到門之類）；規則合在一起，刪線時才知道全部是哪些
+  const merged = new Map<string, FlowEdge>();
+  for (const e of edges) {
+    if (!nodes.has(e.from) || !nodes.has(e.to)) continue;
+    const key = `${e.from}>${e.to}`, had = merged.get(key);
+    if (!had) merged.set(key, { ...e, ...(e.rules ? { rules: [...e.rules] } : {}) });
+    else if (e.rules) had.rules = [...new Set([...(had.rules ?? []), ...e.rules])];
+  }
+  return { nodes: [...nodes.values()], edges: [...merged.values()] };
 }
 
 /**
@@ -190,6 +208,11 @@ function fastestPath(project: Project, nodes: FlowNode[], edges: FlowEdge[], ste
       visit(`room:${here}`);
       continue;
     }
+    if (st.kind === 'combine') {
+      const made = project.combos?.find(c => (c.a === st.a && c.b === st.b) || (c.a === st.b && c.b === st.a));
+      if (made) visit(`item:${made.result}`);
+      continue;
+    }
     const o = objects.get(st.object);
     if (o) visit(o.gives ? `item:${o.gives}` : `obj:${o.id}`);
   }
@@ -203,8 +226,27 @@ function fastestPath(project: Project, nodes: FlowNode[], edges: FlowEdge[], ste
   return { order, links: new Set(edges.filter(on)) };
 }
 
+/** 流程圖上可以做的事（由編輯器處理，改完後重畫整張圖） */
+export interface FlowHandlers {
+  /** 點一格：跳到那個房間 / 物件 */
+  onOpen(scene: string, object?: string): void;
+  /** 從 from 格右邊的圓點拉一條線到 to 格 */
+  onConnect?(from: FlowNode, to: FlowNode): void;
+  /** 這條線可不可以點（點了問要不要拿掉）；不能點的線滑過去沒有反應 */
+  canEdit?(edge: FlowEdge): boolean;
+  onEdge?(edge: FlowEdge): void;
+}
+
+/** 畫面的縮放與位置（改完重畫時維持原本看的地方） */
+export type FlowCamera = GraphCamera;
+
+/** 可以從這一格拉線出去：開始、道具、鎖、門（房間和通關不行） */
+const CAN_LINK_FROM = new Set<FlowNode['kind']>(['start', 'item', 'lock', 'door']);
+
 export interface FlowView {
   svg: SVGSVGElement;
+  /** 目前的縮放與位置 */
+  readonly camera: FlowCamera;
   warnings: number;
   /** 最快破關要幾步；走不通或謎題太大時是 null */
   fastest: number | null;
@@ -219,7 +261,8 @@ export interface FlowView {
  * moved：拖過的格子位置（由編輯器保管，關掉再打開還在）；onOpen(scene, object) 在點一格時呼叫。
  */
 export function renderFlowMap(project: Project, solved: SolveResult | null, moved: Map<string, { x: number; y: number }>,
-  onOpen: (scene: string, object?: string) => void): FlowView {
+  handlers: FlowHandlers, camera?: FlowCamera): FlowView {
+  const { onOpen } = handlers;
   const { nodes, edges } = buildFlow(project);
   // 先找出玩家到得了哪些格子（從「開始」一步一步走）
   const reach = new Map<string, number>([['start', 0]]);
@@ -257,12 +300,7 @@ export function renderFlowMap(project: Project, solved: SolveResult | null, move
 
   const fast = solved?.status === 'solvable' ? fastestPath(project, nodes, edges, solved.steps) : null;
 
-  const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, text?: string) => {
-    const n = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
-    if (text) n.textContent = text;
-    return n;
-  };
+  const el = svgEl;
   const svg = el('svg', { class: `ed-flow${fast ? ' has-fast' : ''}` });
   const defs = el('defs', {});
   for (const [id, cls] of [['ed-flow-arrow', 'ed-flow-head'], ['ed-flow-arrow-fast', 'ed-flow-head fast']]) {
@@ -275,14 +313,29 @@ export function renderFlowMap(project: Project, solved: SolveResult | null, move
   svg.append(defs, world);
 
   // 最快路線的線畫在最上面，才不會被其他線蓋住
+  // 可以點的線：上面再疊一條看不見的粗線，比較好點（滑過去時原本的線變粗）
+  // 移動、縮放畫面（下面建好格子後才接上）；拖曳過就不算點擊
+  let canvas: GraphCanvas | undefined;
+  const dragged = () => !!canvas?.dragged;
   const links = [...edges].sort((a, b) => Number(fast?.links.has(a) ?? false) - Number(fast?.links.has(b) ?? false))
     .map(e => {
       const isFast = !!fast?.links.has(e);
       const path = el('path', { 'marker-end': `url(#${isFast ? 'ed-flow-arrow-fast' : 'ed-flow-arrow'})` });
       world.append(path);
-      return { e, path, isFast };
+      let hit: SVGPathElement | undefined;
+      if (handlers.onEdge && handlers.canEdit?.(e)) {
+        hit = el('path', { class: 'ed-flow-hit', 'data-from': e.from, 'data-to': e.to });
+        const tip = el('title', {});
+        tip.textContent = '點一下可以拿掉這條線';
+        hit.append(tip);
+        hit.addEventListener('pointerenter', () => path.classList.add('hover'));
+        hit.addEventListener('pointerleave', () => path.classList.remove('hover'));
+        hit.addEventListener('click', () => { if (!dragged()) handlers.onEdge!(e); });
+        world.append(hit);
+      }
+      return { e, path, hit, isFast };
     });
-  const drawLink = ({ e, path, isFast }: typeof links[number]) => {
+  const drawLink = ({ e, path, hit, isFast }: typeof links[number]) => {
     const a = pos.get(e.from)!, b = pos.get(e.to)!;
     const ahead = b.x > a.x + NODE_W / 2;
     // 往右的線：從右邊出、左邊進；往回的線（回到前面的房間、或格子被拖到左邊）從下面繞
@@ -292,13 +345,12 @@ export function renderFlowMap(project: Project, solved: SolveResult | null, move
     path.setAttribute('d', ahead
       ? `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`
       : `M${x1},${y1} C${x1},${y1 + 40} ${x2},${y2 + 40} ${x2},${y2}`);
-    path.setAttribute('class', `ed-flow-link ${e.kind}${ahead ? '' : ' back'}${isFast ? ' fast' : ''}`);
+    path.setAttribute('class', `ed-flow-link ${e.kind}${ahead ? '' : ' back'}${isFast ? ' fast' : ''}${hit ? ' editable' : ''}`);
+    hit?.setAttribute('d', path.getAttribute('d')!);
   };
   links.forEach(drawLink);
 
   let warnings = 0;
-  // 拖曳過就不算點擊（拖完放開時瀏覽器還是會送出 click）
-  let dragged = false;
   const groups = new Map<string, SVGGElement>();
   for (const n of nodes) {
     const lost = !reach.has(n.id);
@@ -315,85 +367,83 @@ export function renderFlowMap(project: Project, solved: SolveResult | null, move
     const tip = el('title', {});
     tip.textContent = [n.title, n.sub, n.note].filter(Boolean).join('\n');
     g.append(tip);
-    if (n.scene) g.addEventListener('click', () => { if (!dragged) onOpen(n.scene!, n.object); });
+    if (n.scene) g.addEventListener('click', ev => { if (!dragged() && !(ev.target as Element).classList.contains('ed-flow-port')) onOpen(n.scene!, n.object); });
+    // 右邊的圓點：按住拉到另一格，設定「什麼打開什麼」
+    if (handlers.onConnect && CAN_LINK_FROM.has(n.kind)) {
+      const port = el('circle', { cx: NODE_W, cy: NODE_H / 2, r: 7, class: 'ed-flow-port' });
+      const portTip = el('title', {});
+      portTip.textContent = '按住拉到另一格：設定「這個打開那個」';
+      port.append(portTip);
+      g.append(port);
+    }
     world.append(g);
     groups.set(n.id, g);
   }
   const placeNode = (id: string) => { const p = pos.get(id)!; groups.get(id)!.setAttribute('transform', `translate(${p.x},${p.y})`); };
   nodes.forEach(n => placeNode(n.id));
 
-  // ---------- 放大縮小、移動畫面、拖曳格子 ----------
-  const view = { k: 1, x: 0, y: 0 };
-  const apply = () => world.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
-  const MIN_K = 0.2, MAX_K = 2.5;
+  // ---------- 放大縮小、移動畫面、拖曳格子（graphCanvas.ts）、拉線 ----------
+  const nodeAt = (cx: number, cy: number) => {
+    const id = document.elementFromPoint(cx, cy)?.closest('.ed-flow-node')?.getAttribute('data-id');
+    return id ? nodes.find(n => n.id === id) : undefined;
+  };
 
-  svg.addEventListener('wheel', e => {
-    e.preventDefault();
-    const r = svg.getBoundingClientRect();
-    const mx = e.clientX - r.left, my = e.clientY - r.top;
-    const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;   // 有些滑鼠回報的是「幾行」不是像素
-    const k = Math.min(MAX_K, Math.max(MIN_K, view.k * Math.exp(-dy * 0.0015)));
-    // 以滑鼠所在的位置為中心縮放
-    view.x = mx - (mx - view.x) * (k / view.k);
-    view.y = my - (my - view.y) * (k / view.k);
-    view.k = k;
-    apply();
-  }, { passive: false });
-
-  svg.addEventListener('pointerdown', e => {
-    if (e.button !== 0) return;
-    const id = (e.target as Element).closest('.ed-flow-node')?.getAttribute('data-id');
-    const sx = e.clientX, sy = e.clientY;
-    const start = id ? { ...pos.get(id)! } : { x: view.x, y: view.y };
-    const touching = id ? links.filter(l => l.e.from === id || l.e.to === id) : [];
-    dragged = false;
+  /** 從圓點拉線：跟著滑鼠畫一條虛線，放開在別的格子上就交給編輯器 */
+  const startLink = (from: FlowNode, e: PointerEvent) => {
+    e.stopPropagation();
+    const a = pos.get(from.id)!;
+    const line = el('path', { class: 'ed-flow-drag' });
+    world.append(line);
+    svg.classList.add('linking');
+    let over: SVGGElement | undefined;
     const move = (ev: PointerEvent) => {
-      const dx = ev.clientX - sx, dy = ev.clientY - sy;
-      if (!dragged && Math.hypot(dx, dy) < 4) return;   // 手抖一下不算拖曳
-      dragged = true;
-      svg.classList.add('dragging');
-      if (id) {
-        pos.set(id, { x: start.x + dx / view.k, y: start.y + dy / view.k });
-        moved.set(id, pos.get(id)!);
-        placeNode(id);
-        touching.forEach(drawLink);
-      } else {
-        view.x = start.x + dx;
-        view.y = start.y + dy;
-        apply();
-      }
+      const p = canvas!.toWorld(ev.clientX, ev.clientY);
+      const x1 = a.x + NODE_W, y1 = a.y + NODE_H / 2;
+      line.setAttribute('d', `M${x1},${y1} C${x1 + 40},${y1} ${p.x - 40},${p.y} ${p.x},${p.y}`);
+      const target = nodeAt(ev.clientX, ev.clientY);
+      const g = target && target.id !== from.id ? groups.get(target.id) : undefined;
+      if (g !== over) { over?.classList.remove('link-target'); g?.classList.add('link-target'); over = g; }
     };
-    const up = () => {
-      svg.classList.remove('dragging');
+    const up = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
+      line.remove();
+      over?.classList.remove('link-target');
+      svg.classList.remove('linking');
+      canvas!.markDragged();     // 放開時的 click 不要當成點格子
+      const target = ev.type === 'pointerup' ? nodeAt(ev.clientX, ev.clientY) : undefined;
+      if (target && target.id !== from.id) handlers.onConnect!(from, target);
     };
+    move(e);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
-  });
-
-  const fit = () => {
-    // 用版面上的大小（視窗打開時有縮放動畫，getBoundingClientRect 會量到動畫中的大小）
-    const r = { width: svg.clientWidth, height: svg.clientHeight };
-    if (!r.width || !r.height) return;
-    const ps = [...pos.values()];
-    const minX = Math.min(...ps.map(p => p.x)), minY = Math.min(...ps.map(p => p.y));
-    const maxX = Math.max(...ps.map(p => p.x + NODE_W)), maxY = Math.max(...ps.map(p => p.y + NODE_H)) + 40;   // 往回的線會往下繞
-    const k = Math.min(1, Math.max(MIN_K, Math.min((r.width - PAD * 2) / (maxX - minX), (r.height - PAD * 2) / (maxY - minY))));
-    view.k = k;
-    view.x = (r.width - (maxX - minX) * k) / 2 - minX * k;
-    view.y = (r.height - (maxY - minY) * k) / 2 - minY * k;
-    apply();
   };
+
+  canvas = attachGraphCanvas({
+    svg, world, pos, nodeW: NODE_W, nodeH: NODE_H, nodeClass: 'ed-flow-node', camera, bottomRoom: 40,
+    onNodeMoved: id => {
+      moved.set(id, pos.get(id)!);
+      placeNode(id);
+      links.filter(l => l.e.from === id || l.e.to === id).forEach(drawLink);
+    },
+    intercept: e => {
+      const t = e.target as Element;
+      if (t.classList.contains('ed-flow-port')) {
+        const from = nodes.find(n => n.id === t.closest('.ed-flow-node')?.getAttribute('data-id'));
+        if (from) { startLink(from, e); return true; }
+      }
+      return t.classList.contains('ed-flow-hit');
+    },
+  });
   const relayout = () => {
     moved.clear();
     for (const [id, p] of auto) pos.set(id, { ...p });
     nodes.forEach(n => placeNode(n.id));
     links.forEach(drawLink);
-    fit();
+    canvas!.fit();
   };
 
-  return { svg, warnings, fastest: fast ? solved!.steps.length : null, fit, relayout };
+  return { svg, get camera() { return { ...canvas!.view }; }, warnings, fastest: fast ? solved!.steps.length : null, fit: canvas.fit, relayout };
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { DEFAULT_BRIGHTNESS, LOW, TEX } from '../config';
 import { sceneLabel } from '../core/chapters';
 import { GameEngine, type GameEvent } from '../core/engine';
+import { partEmblem } from '../core/items';
 import type { ItemDef, Project, SceneDef, TimeKey } from '../core/types';
 import { InspectView } from '../inspect3d/inspectView';
 import { animateButtonPress, pressButton } from '../objects/button';
@@ -16,10 +17,11 @@ import { RoomView } from '../scene/roomView';
 import { HintDialog } from '../ui/hintDialog';
 import { InventoryBar } from '../ui/inventoryBar';
 import { LockDialog } from '../ui/lockDialog';
-import { fadeTransition, isPaperOpen, showEnding, showPaper, showRotateHint, tapRing, toast } from '../ui/overlays';
+import { fadeTransition, formatDuration, isPaperOpen, showEnding, showPaper, showRotateHint, tapRing, toast } from '../ui/overlays';
 import { $ } from '../ui/dom';
 import { Panel } from '../ui/panel';
 import { resumeAudio, setAmbience, sound } from '../ui/sound';
+import { askPlayer, clearProgress, saveProgress, type SaveData } from './progress';
 
 interface LoadedScene {
   def: SceneDef;
@@ -48,6 +50,14 @@ const LOW_PIXEL_RATIO = 0.75;
 const TAP_TOLERANCE = { mouse: 6, touch: 14 };
 /** 手指點擊沒點中時，往周圍這些半徑（px）再找一次，讓小物件比較好點 */
 const TOUCH_PICK_RADII = [16, 32];
+
+export interface PlayerOptions {
+  /** 進度存在瀏覽器裡的名字（匯出的遊戲檔才有；編輯器的試玩每次都從頭開始） */
+  saveKey?: string;
+}
+
+/** 進度最多多久存一次（動作之後等一下再存，連續動作只存一次） */
+const SAVE_DELAY = 400;
 
 /** 播放器：讀取專案資料，建立場景，把玩家操作轉成引擎的觸發，再把結果呈現在畫面上 */
 export class Player {
@@ -102,7 +112,17 @@ export class Player {
   /** 正在點的手寫紙條上寫的字：引擎送來這段文字時改成「拿起來看」，不用畫面上方的小訊息 */
   private reading: string | null = null;
 
-  constructor(project: Project) {
+  /** 進度存檔 */
+  private readonly saveKey?: string;
+  private saveTimer = 0;
+  /** 通關或按了重新開始之後就不再存（不然關掉頁面時又存回去） */
+  private saving = false;
+  /** 玩了多久：之前累積的（毫秒）+ 這次畫面開著的時間（visibleSince 起算；畫面被切走時暫停） */
+  private elapsedBase = 0;
+  private visibleSince: number | null = null;
+
+  constructor(project: Project, options: PlayerOptions = {}) {
+    this.saveKey = options.saveKey;
     this.renderer = new THREE.WebGLRenderer({ antialias: !LOW, powerPreference: 'low-power' });
     this.renderer.setPixelRatio(this.basePixelRatio);
     this.renderer.setSize(innerWidth, innerHeight);
@@ -125,22 +145,87 @@ export class Player {
       onUnlock: () => this.inspected && this.openLock(this.inspected.id),
       onBack: () => this.exitInspect(),
     }, LOW);
-    this.inventory = new InventoryBar(id => this.selectItem(id));
+    this.inventory = new InventoryBar(id => this.selectItem(id), id => partEmblem(this.engine.project, id));
 
     this.bindInput();
     $('hintBtn').onclick = () => this.openHints();
     onImageLoaded(() => { this.needsRender = true; });
   }
 
-  /** 建立第一個房間並開始遊戲（較耗時，呼叫前先讓載入畫面顯示）；其他房間要進去時才建 */
-  start() {
+  /**
+   * 建立第一個房間並開始遊戲（較耗時，呼叫前先讓載入畫面顯示）；其他房間要進去時才建。
+   * save = 接著上次的進度玩（背包、打開過的東西、所在房間、看過的提示、玩了多久）
+   */
+  start(save?: SaveData | null) {
     const t0 = performance.now();
     this.metalEnv = createMetalEnvironment(this.renderer);
+    const savedScene = save?.engine.scene;
+    if (save && this.engine.project.scenes.some(sc => sc.id === savedScene)) {
+      this.engine.restore(save.engine);
+      for (const [k, v] of save.hints ?? []) this.hintsShown.set(k, v);
+      this.elapsedBase = save.elapsed || 0;
+      this.shownItems = [...this.engine.inventory];     // 背包裡原本就有的東西不用再飛一次
+      this.renderInventory();
+    } else save = null;
     this.enterScene(this.engine.scene);
     this.panel.setStats(`${LOW ? '低畫質' : '原畫質'}｜貼圖 ${TEX}px｜第一個房間生成耗時 ${Math.round(performance.now() - t0)} ms`);
     this.panel.hideLoading();
     showRotateHint();
+    this.startClock();
+    if (this.saveKey) this.bindSaving();
+    if (save) toast(`接著上次的進度（已經玩了 ${formatDuration(save.elapsed)}）`);
     this.renderer.setAnimationLoop(time => this.frame(time));
+  }
+
+  // ---------- 遊玩時間、進度存檔 ----------
+
+  /** 開始計時；畫面被切走（換分頁、手機鎖螢幕）時暫停 */
+  private startClock() {
+    const visible = () => document.visibilityState === 'visible';
+    this.visibleSince = visible() ? performance.now() : null;
+    document.addEventListener('visibilitychange', () => {
+      if (visible()) { this.visibleSince ??= performance.now(); return; }
+      this.elapsedBase = this.elapsed;
+      this.visibleSince = null;
+      this.saveNow();
+    });
+  }
+
+  /** 到目前為止玩了多久（毫秒） */
+  get elapsed(): number {
+    return this.elapsedBase + (this.visibleSince === null ? 0 : performance.now() - this.visibleSince);
+  }
+
+  private bindSaving() {
+    this.saving = true;
+    addEventListener('pagehide', () => this.saveNow());
+    const restart = $('btnRestart');
+    (restart.closest('.play-restart') as HTMLElement).hidden = false;
+    restart.onclick = async () => {
+      if (!(await askPlayer({ title: '從頭開始玩？', message: '背包、打開過的東西都會回到一開始的樣子。', yes: '重新開始', no: '取消' }))) return;
+      this.stopSaving();
+      location.reload();
+    };
+  }
+
+  /** 有東西變了：等一下再存（連續動作只存一次） */
+  private scheduleSave() {
+    if (!this.saving) return;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => this.saveNow(), SAVE_DELAY);
+  }
+
+  private saveNow() {
+    if (!this.saving || !this.saveKey) return;
+    clearTimeout(this.saveTimer);
+    saveProgress(this.saveKey, { v: 1, engine: this.engine.snapshot(), hints: [...this.hintsShown], elapsed: this.elapsed, savedAt: Date.now() });
+  }
+
+  /** 通關、重新開始：清掉存檔，之後也不再存 */
+  private stopSaving() {
+    clearTimeout(this.saveTimer);
+    this.saving = false;
+    if (this.saveKey) clearProgress(this.saveKey);
   }
 
   // ---------- 場景 ----------
@@ -165,7 +250,7 @@ export class Player {
   private loadScene(def: SceneDef): LoadedScene {
     const view = new RoomView(aspect());
     const room = buildRoom(view.scene, def.room);
-    const nodes = new Map(def.objects.map(o => [o.id, buildObject(o)] as const));
+    const nodes = new Map(def.objects.map(o => [o.id, buildObject(o, { project: this.engine.project })] as const));
     const roots: THREE.Object3D[] = [];
     for (const o of def.objects) {
       const node = nodes.get(o.id)!;
@@ -174,6 +259,7 @@ export class Player {
       else { view.scene.add(node); roots.push(node); }
     }
     room.setWindows(def.objects.filter(o => o.kind === 'window' && !o.parent).map(o => ({ x: o.position[0], y: o.position[1] })));
+    this.settle(roots);
     // 光源一開始就放好（亮度 0），打開手電筒時才不會因為多了一盞燈讓畫面卡一下
     let spot: THREE.SpotLight | undefined;
     if (this.hasFlashlight) {
@@ -182,6 +268,25 @@ export class Player {
       view.scene.add(spot, spot.target);
     }
     return { def, view, room, nodes, roots, spot };
+  }
+
+  /**
+   * 房間剛建好時直接套用目前的遊戲進度，不播動畫：接著上次的進度玩、或規則在別的房間打開了這裡的門時，
+   * 進來就已經是打開的、被拿走的東西已經不見（一般的開始時什麼都不會變）
+   */
+  private settle(roots: THREE.Object3D[]) {
+    const stateOf = (id: string) => this.engine.stateOf(id);
+    for (const r of roots) {
+      r.traverse(n => {
+        const id = n.userData.objectId as string | undefined;
+        // 撿起來的動畫直接跳到最後（看不見）
+        if (id && stateOf(id) === 'taken' && n.userData.takenAt === undefined) {
+          Object.assign(n.userData, { takenAt: -Infinity, baseY: n.position.y, baseRotY: n.rotation.y, baseScale: n.scale.x });
+        }
+      });
+    }
+    // 箱蓋、門這些是一步一步轉開的：轉到停下來為止
+    for (let i = 0; i < 300 && roots.some(r => syncObjects(r, stateOf)); i++) { /* 繼續轉 */ }
   }
 
   private enterScene(id: string) {
@@ -222,7 +327,10 @@ export class Player {
 
   private openHints() {
     const id = this.active.def.id;
-    this.hintDialog.open(this.roomHints(), this.hintsShown.get(id) ?? 0, () => this.hintsShown.set(id, (this.hintsShown.get(id) ?? 0) + 1));
+    this.hintDialog.open(this.roomHints(), this.hintsShown.get(id) ?? 0, () => {
+      this.hintsShown.set(id, (this.hintsShown.get(id) ?? 0) + 1);
+      this.scheduleSave();
+    });
   }
 
   private turn(side: 'left' | 'right') {
@@ -389,6 +497,18 @@ export class Player {
   // ---------- 背包 ----------
 
   private selectItem(id: string | null) {
+    // 已經選了一個道具、再點背包裡的另一個：試著把兩個組合起來（組不起來就改選新點的那個）
+    const held = this.selectedItem;
+    if (held && id && id !== held && this.engine.combine(held, id)) {
+      const wasOn = this.flashlightOn;
+      this.selectedItem = null;
+      if (wasOn) sound.switch();
+      sound.unlock();
+      this.renderInventory();
+      this.refreshHint();
+      this.refreshFlashlight();
+      return;
+    }
     const wasOn = this.flashlightOn;
     this.selectedItem = id === this.selectedItem ? null : id;
     if (wasOn !== this.flashlightOn) sound.switch();
@@ -539,9 +659,10 @@ export class Player {
         if (this.reading !== null && e.text === this.reading) showPaper(e.text);
         else toast(e.text);
         break;
-      case 'inventory': this.renderInventory(); break;
-      case 'state': this.refreshInspectPanel(); this.stateSound(e.target, e.state); this.stateEffect(e.target, e.state); break;
+      case 'inventory': this.renderInventory(); this.scheduleSave(); break;
+      case 'state': this.refreshInspectPanel(); this.stateSound(e.target, e.state); this.stateEffect(e.target, e.state); this.scheduleSave(); break;
       case 'scene':
+        this.scheduleSave();
         this.exitInspect();
         sound.steps();
         this.transitioning = true;
@@ -551,7 +672,9 @@ export class Player {
         this.hintDialog.close();
         // 謎題裡有寫提示才顯示用了幾個
         const hasHints = this.engine.project.scenes.some(s => s.hints?.some(t => t.trim()));
-        showEnding(e.text, hasHints ? [...this.hintsShown.values()].reduce((a, b) => a + b, 0) : undefined);
+        const time = this.elapsed;
+        this.stopSaving();      // 通關了：下次打開從頭玩
+        showEnding(e.text, hasHints ? [...this.hintsShown.values()].reduce((a, b) => a + b, 0) : undefined, time);
         setAmbience(null);
         sound.win();
         break;
@@ -605,7 +728,7 @@ export class Player {
   private refreshHint() {
     const item = this.selectedItem && this.engine.item(this.selectedItem);
     if (item && item.icon === 'flashlight') this.panel.setHint(`🔦 手電筒打開了：${matchMedia('(pointer: coarse)').matches ? '手指按住拖曳' : '移動滑鼠'}照照看，有些字只有照到才看得到｜再點一次背包裡的手電筒關掉`);
-    else if (item) this.panel.setHint(`已選取「${item.name}」— 點擊要使用的物件`);
+    else if (item) this.panel.setHint(`已選取「${item.name}」— 點擊要使用的物件${this.engine.project.combos?.length ? '，或點背包裡另一個道具試著組合' : ''}`);
     else if (this.inspected) this.panel.setHint(matchMedia('(pointer: coarse)').matches ? '拖曳旋轉、兩指縮放｜點一下互動' : '拖曳旋轉、滾輪縮放｜點擊物件互動');
     else this.panel.setHint(matchMedia('(pointer: coarse)').matches ? '點一下物件互動' : '點擊物件互動｜移動滑鼠感受景深');
   }

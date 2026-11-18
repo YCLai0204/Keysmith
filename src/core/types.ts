@@ -18,11 +18,13 @@ export type TimeKey = 'day' | 'dusk' | 'night';
  * desk = 書桌（中間的抽屜可以上鎖，打開時往前拉出來；放進去的東西在抽屜裡，跟著抽屜一起動），
  * 木箱、櫃子、保險箱、門的 props.skin = 外觀風格（見 objects/skins.ts），
  * candle = 燭台（會照亮周圍；props.arms = '1' 或 '3' 支蠟燭；props.lit = '0' 表示沒點火；
- *          有 requires 時一開始沒點火，玩家用那個打火機點了才亮，點著 = 狀態 open）。
+ *          有 requires 時一開始沒點火，玩家用那個打火機點了才亮，點著 = 狀態 open）、
+ * part = 零件（一片黃銅拼圖，名稱由建造者自己取；撿起來放進背包，可以和別的道具組合（Project.combos），
+ *        也可以當成打開東西要用的道具）。
  */
 export type ObjectKind =
   | 'chest' | 'safe' | 'cabinet' | 'desk' | 'key' | 'flashlight' | 'lighter' | 'door' | 'stairs' | 'letter' | 'note'
-  | 'window' | 'table' | 'rug' | 'clue' | 'hotspot' | 'bookshelf' | 'painting' | 'clock' | 'plant' | 'button' | 'candle';
+  | 'window' | 'table' | 'rug' | 'clue' | 'hotspot' | 'bookshelf' | 'painting' | 'clock' | 'plant' | 'button' | 'candle' | 'part';
 
 /** 所有鎖共用的欄位 */
 interface LockBase {
@@ -69,8 +71,21 @@ export interface ItemDef {
   id: string;
   name: string;
   description: string;
-  /** 背包裡的圖示；flashlight 的道具選取時會變成「打開手電筒」；lighter 用了不會消失（可以點很多個燭台） */
-  icon: 'key' | 'flashlight' | 'lighter';
+  /** 背包裡的圖示；flashlight 的道具選取時會變成「打開手電筒」；lighter 用了不會消失（可以點很多個燭台）；part = 零件（拼圖片） */
+  icon: 'key' | 'flashlight' | 'lighter' | 'part';
+}
+
+/**
+ * 道具組合：玩家在背包選了 a 再點 b（或反過來），兩個都不見、換成 result。
+ * result 是 project.items 裡的道具，不用放在房間裡（組合出來才拿得到）。
+ */
+export interface ComboDef {
+  id: string;
+  a: string;
+  b: string;
+  result: string;
+  /** 組合成功時顯示的字；沒寫就是「組合成功！獲得：…」 */
+  message?: string;
 }
 
 export interface ObjectDef {
@@ -163,7 +178,9 @@ export type Trigger =
   | { event: 'item.used'; item: string; target: string }
   | { event: 'lock.solved'; target: string }
   | { event: 'object.state'; target: string; state: string }
-  | { event: 'variable.changed'; name: string };
+  | { event: 'variable.changed'; name: string }
+  /** 把兩個道具組合在一起：a、b 照 id 排序（見 core/compile.ts 的 comboTrigger），誰先選都一樣 */
+  | { event: 'items.combined'; a: string; b: string };
 
 /** 變數的比較方式：等於、大於等於、小於等於 */
 export type CompareOp = '=' | '>=' | '<=';
@@ -215,4 +232,6 @@ export interface Project {
   variables?: VariableDef[];
   /** 大關（資料夾），照順序是第 1 關、第 2 關…；沒有就是房間不分大關 */
   chapters?: ChapterDef[];
+  /** 道具組合（例如鑰匙柄 + 鑰匙齒 = 鑰匙）；沒有就是沒用到 */
+  combos?: ComboDef[];
 }

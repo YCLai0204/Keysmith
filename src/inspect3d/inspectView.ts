@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { fovFor } from '../scene/fov';
 
+/** 拿起來看的東西最長的一邊至少這麼長（公尺）：鏡頭距離固定，太小的東西會只剩一個點 */
+const MIN_VIEW_SIZE = 0.55;
+
 /** 3D 物件檢視：把物件放在攝影棚燈光下，可 360° 拖曳旋轉、縮放 */
 export class InspectView {
   readonly scene = new THREE.Scene();
@@ -36,6 +39,13 @@ export class InspectView {
   /** 複製物件進入檢視，並把它的中心對準畫面正中央；回傳複製出的物件 */
   open(source: THREE.Object3D): THREE.Object3D {
     const obj = source.clone();
+    // 很小的東西（鑰匙、零件、打火機）放大到看得清楚；箱子、書桌這些本來就夠大，不變
+    obj.position.set(0, 0, 0);
+    obj.rotation.set(0, 0, 0);
+    obj.updateMatrixWorld(true);
+    const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
+    const longest = Math.max(size.x, size.y, size.z);
+    if (longest > 0 && longest < MIN_VIEW_SIZE) obj.scale.multiplyScalar(MIN_VIEW_SIZE / longest);
     this.place(obj);
     this.resetCamera();
     return obj;

@@ -1,4 +1,9 @@
-import type { ItemDef, ObjectDef, ObjectKind, Project, SceneDef, Vec3 } from '../core/types';
+import type { ItemDef, ObjectDef, ObjectKind, Project, Rule, SceneDef, Vec3 } from '../core/types';
+import { ANY_LIGHTER, allObjects } from '../core/compile';
+import { findCombo } from '../core/items';
+import { LOCK_LABEL } from '../core/locks';
+import { isContainer } from '../objects/containers';
+import { renderCombos } from './combosPanel';
 import { chapterLabel, groupScenes, moveSceneNextTo, moveSceneToChapter, sceneLabel } from '../core/chapters';
 import { newId } from '../core/ids';
 import { formatAnswer } from '../core/locks';
@@ -12,9 +17,9 @@ import { toast } from '../ui/overlays';
 import { KIND_ICON, PALETTE, createClue, createHotspot, createObject, createScene, isSurfaceKind, type Placement, type SurfaceKind } from './catalog';
 import { buildGameHtml, download, safeFileName, type ExportQuality } from './exportGame';
 import { History } from './history';
-import { renderFlowMap } from './flowMap';
+import { renderFlowMap, type FlowCamera, type FlowEdge, type FlowNode } from './flowMap';
 import { renderRoomMap } from './roomMap';
-import { UNDO_HINT, askConfirm, askText, isModalOpen, showNotice } from './modal';
+import { UNDO_HINT, UNDO_HINT_RULES, askConfirm, askText, isModalOpen, showNotice } from './modal';
 import { renderRules } from './rulesPanel';
 import { moveInto, renderObjectInspector, renderSceneInspector, type EditOptions, type EditorContext } from './inspector';
 import { findTraySpot, freeSpotNear, freeTraySpot, isContainable, overlapPairs } from './layout';
@@ -48,6 +53,8 @@ export class Editor implements EditorContext {
   private solve: { signature: string; result: SolveResult | null } = { signature: '', result: null };
   /** 謎題流程圖裡拖過的格子位置（換專案時清掉） */
   private flowMoved = new Map<string, { x: number; y: number }>();
+  /** 房間地圖裡拖過的格子位置（換專案時清掉） */
+  private mapMoved = new Map<string, { x: number; y: number }>();
   /** 「點表面貼上線索」模式 */
   private placing = false;
   /** 正在貼的是線索文字還是暗格 */
@@ -158,6 +165,7 @@ export class Editor implements EditorContext {
     this.history.record(JSON.stringify(this.project));
     this.project = next;
     this.flowMoved.clear();
+    this.mapMoved.clear();
     this.sceneId = next.meta.startScene;
     if (!next.scenes.some(s => s.id === this.sceneId)) this.sceneId = next.scenes[0].id;
     this.selected = null;
@@ -338,12 +346,14 @@ export class Editor implements EditorContext {
     const attached = this.scene.objects.filter(x => x.parent === id && isSurfaceKind(x.kind)).length;
     const inside = this.scene.objects.filter(x => x.parent === id && !isSurfaceKind(x.kind)).length;
     const uses = rulesUsingObject(this.project, id);
-    if ((attached || uses) && !(await askConfirm({
+    const combos = o.gives ? this.combosUsingItem(o.gives) : 0;
+    if ((attached || uses || combos) && !(await askConfirm({
       title: `刪除「${o.name || '（未命名）'}」？`,
       message: [
         attached ? `・貼在上面的 ${attached} 個線索、暗格會一起刪掉` : '',
         inside ? `・裡面的 ${inside} 樣東西會改放到旁邊的地上` : '',
         uses ? `・有 ${uses} 條進階規則用到它，刪掉後那些規則要重新選物件` : '',
+        combos ? `・用到它的 ${combos} 個道具組合會一起刪掉` : '',
       ],
       hint: UNDO_HINT, ok: '刪除', danger: true,
     }))) return;
@@ -362,10 +372,31 @@ export class Editor implements EditorContext {
     }, { rebuildInspector: true });
   }
 
-  /** 刪掉道具，並把需要它的鎖改成「還沒選鑰匙」 */
+  /**
+   * 刪掉道具，並把需要它的鎖改成「還沒選鑰匙」；用到它的道具組合也一起刪掉，
+   * 組合出來的道具如果沒有別的地方拿得到，也一起刪掉
+   */
   private removeItem(itemId: string) {
-    this.project.items = this.project.items.filter(i => i.id !== itemId);
-    for (const s of this.project.scenes) for (const o of s.objects) if (o.requires === itemId) o.requires = '';
+    const p = this.project;
+    p.items = p.items.filter(i => i.id !== itemId);
+    for (const s of p.scenes) for (const o of s.objects) if (o.requires === itemId) o.requires = '';
+    const dropped = (p.combos ?? []).filter(c => c.a === itemId || c.b === itemId || c.result === itemId);
+    if (!dropped.length) return;
+    p.combos = p.combos!.filter(c => !dropped.includes(c));
+    if (!p.combos.length) delete p.combos;
+    for (const c of dropped) if (c.result !== itemId) this.removeOrphanItem(c.result);
+  }
+
+  /** 組合出來的道具：沒有房間裡的東西給、也沒有別的組合做得出來時刪掉 */
+  removeOrphanItem(itemId: string) {
+    const p = this.project;
+    const used = allObjects(p).some(o => o.gives === itemId) || (p.combos ?? []).some(c => c.result === itemId);
+    if (!used && p.items.some(i => i.id === itemId)) this.removeItem(itemId);
+  }
+
+  /** 這個道具用在幾個道具組合裡（當材料或組合出來的） */
+  combosUsingItem(itemId: string): number {
+    return (this.project.combos ?? []).filter(c => c.a === itemId || c.b === itemId || c.result === itemId).length;
   }
 
   /** 新增房間：放進指定的大關（沒指定就放進目前房間所在的大關），排在那一關最後面 */
@@ -459,18 +490,25 @@ export class Editor implements EditorContext {
     download(`${safeFileName(this.project.meta.title)}.keysmith.json`, data, 'application/json');
   }
 
-  /** 房間地圖：所有房間和門、樓梯、左右轉向的連線；點房間就切換過去 */
+  /** 房間地圖：所有房間和門、樓梯、左右轉向的連線；點房間就切換過去（樣子、操作和謎題流程圖一樣） */
   private openRoomMap() {
     const close = () => { dialog.classList.remove('show'); setTimeout(() => dialog.remove(), 300); };
-    const map = renderRoomMap(this.project, this.sceneId, id => { close(); this.openScene(id); });
+    const map = renderRoomMap(this.project, this.sceneId, this.mapMoved, id => { close(); this.openScene(id); });
+    const lost = this.project.scenes.filter(s => map.svg.querySelector(`.ed-flow-node.lost[data-id="${s.id}"]`)).length;
     const dialog = h('div', { className: 'dialog ed-export' },
-      h('div', { className: 'ed-export-card ed-map-card' },
+      h('div', { className: 'ed-export-card ed-flow-card' },
         h('h3', {}, '房間地圖'),
-        h('p', { className: 'help' }, '實線是門和樓梯，虛線是左右轉向；★ 是起始房間。點一下房間就會切換過去。'),
-        h('div', { className: 'ed-map-scroll' }, map),
-        h('div', { className: 'ed-row ed-export-actions' }, h('button', { className: 'ghost', textContent: '關閉', onclick: close }))));
+        h('p', { className: 'help' }, '從左邊的「開始」往右看：越右邊離起始房間越遠。金色線＝門和樓梯，藍色虛線＝左右轉向（兩頭都有箭頭＝可以轉過去也轉回來），金色框＝現在編輯的房間。'),
+        lost > 0 && h('p', { className: 'help warn' }, `⚠ 有 ${lost} 個房間玩家到不了（紅色框）：還沒有門、樓梯或左右轉向通往那裡。`),
+        h('div', { className: 'ed-flow-view' }, map.svg),
+        h('div', { className: 'ed-row ed-export-actions' },
+          h('small', { className: 'help ed-flow-hint' }, '滾輪：放大縮小｜拖曳空白處：移動畫面｜拖曳格子：換位置｜點房間：切換過去'),
+          h('button', { className: 'ghost', textContent: '⤢ 看全部', title: '縮放到剛好看得到整張圖', onclick: () => map.fit() }),
+          h('button', { className: 'ghost', textContent: '↺ 重新排列', title: '拖過的格子回到原本自動排好的位置', onclick: () => map.relayout() }),
+          h('button', { className: 'ghost', textContent: '關閉', onclick: close }))));
     dialog.addEventListener('pointerdown', e => { if (e.target === dialog) close(); });
     document.body.append(dialog);
+    map.fit();
     requestAnimationFrame(() => dialog.classList.add('show'));
   }
 
@@ -495,34 +533,266 @@ export class Editor implements EditorContext {
     requestAnimationFrame(() => dialog.classList.add('show'));
   }
 
-  /** 謎題流程圖：什麼東西打開什麼、密碼的線索在哪裡；點一格就跳到那個物件 */
+  /** 道具組合：兩個道具在背包裡合成一個新的（例如鑰匙柄 + 鑰匙齒 = 鑰匙）；改了馬上存起來（可以復原） */
+  openCombos() {
+    const close = () => { dialog.classList.remove('show'); setTimeout(() => dialog.remove(), 300); };
+    const body = h('div', { className: 'ed-rules-scroll' });
+    const render = () => {
+      const top = body.scrollTop;
+      body.replaceChildren(renderCombos(this, render));
+      body.scrollTop = top;
+    };
+    render();
+    const dialog = h('div', { className: 'dialog ed-export' },
+      h('div', { className: 'ed-export-card ed-rules-card' },
+        h('h3', {}, '🔗 道具組合'),
+        h('p', { className: 'help' }, '玩家在背包選一個道具、再點另一個，兩個就會合成新的道具。例如：鑰匙柄 + 鑰匙齒 = 完整的鑰匙。組合出來的道具不用放在房間裡，門或箱子的「需要哪一把鑰匙」可以直接選它。'),
+        body,
+        h('div', { className: 'ed-row ed-export-actions' }, h('button', { className: 'ghost', textContent: '關閉', onclick: close }))));
+    dialog.addEventListener('pointerdown', e => { if (e.target === dialog) close(); });
+    document.body.append(dialog);
+    requestAnimationFrame(() => dialog.classList.add('show'));
+  }
+
+  /** 謎題流程圖：什麼東西打開什麼、密碼的線索在哪裡；點一格就跳到那個物件，拉線可以設定什麼打開什麼 */
   private openFlowMap() {
     const close = () => { dialog.classList.remove('show'); setTimeout(() => dialog.remove(), 300); };
-    // 最快路線用可通關檢查器的結果；檢查清單有錯誤時它沒跑過，這裡自己算一次
-    const solved = this.solve.result ?? solveProject(this.project);
-    const flow = renderFlowMap(this.project, solved, this.flowMoved, (scene, object) => {
-      close();
-      this.openScene(scene);
-      if (object) this.select(object);
-    });
-    const fastNote = flow.fastest != null
-      ? `粉紅色粗線＝最快的破關路線（共 ${flow.fastest} 步），格子右上角的數字是經過的順序。`
-      : solved.status === 'tooBig' ? '謎題太大，算不出最快的破關路線。' : '目前沒辦法通關，所以沒有標出最快的破關路線。';
+    const help = h('p', { className: 'help' });
+    const warn = h('p', { className: 'help warn' });
+    const view = h('div', { className: 'ed-flow-view' });
+    let flow: ReturnType<typeof renderFlowMap>;
+    /** 畫（或改完後重畫）整張圖；camera 有值時維持原本看的地方 */
+    const render = (camera?: FlowCamera) => {
+      // 最快路線用可通關檢查器的結果；檢查清單有錯誤時它沒跑過，這裡自己算一次
+      const solved = this.solve.result ?? solveProject(this.project);
+      const changed = (done: Promise<boolean>) => { void done.then(ok => { if (ok) render(flow.camera); }); };
+      flow = renderFlowMap(this.project, solved, this.flowMoved, {
+        onOpen: (scene, object) => {
+          close();
+          this.openScene(scene);
+          if (object) this.select(object);
+        },
+        onConnect: (from, to) => changed(this.flowConnect(from, to)),
+        canEdit: e => this.flowCanEdit(e),
+        onEdge: e => changed(this.flowEdge(e)),
+      }, camera);
+      const fastNote = flow.fastest != null
+        ? `粉紅色粗線＝最快的破關路線（共 ${flow.fastest} 步），格子右上角的數字是經過的順序。`
+        : solved.status === 'tooBig' ? '謎題太大，算不出最快的破關路線。' : '目前沒辦法通關，所以沒有標出最快的破關路線。';
+      help.textContent = `從左邊的「開始」往右看：越右邊越晚才會解開。金色線＝用道具打開，灰色線＝打開後裡面有，藍色虛線＝通往房間，紫色虛線＝組合。${fastNote}`;
+      warn.textContent = `⚠ 有 ${flow.warnings} 格要注意（橘色框）：密碼找不到對應的線索，或玩家到不了。找不到線索不一定是錯的，例如答案藏在圖片裡。`;
+      warn.hidden = !flow.warnings;
+      view.replaceChildren(flow.svg);
+    };
+    render();
     const dialog = h('div', { className: 'dialog ed-export' },
       h('div', { className: 'ed-export-card ed-flow-card' },
         h('h3', {}, '謎題流程'),
-        h('p', { className: 'help' }, `從左邊的「開始」往右看：越右邊越晚才會解開。金色線＝用道具打開，灰色線＝打開後裡面有，藍色虛線＝通往房間。${fastNote}`),
-        flow.warnings > 0 && h('p', { className: 'help warn' }, `⚠ 有 ${flow.warnings} 格要注意（橘色框）：密碼找不到對應的線索，或玩家到不了。找不到線索不一定是錯的，例如答案藏在圖片裡。`),
-        h('div', { className: 'ed-flow-view' }, flow.svg),
+        help, warn,
+        view,
         h('div', { className: 'ed-row ed-export-actions' },
-          h('small', { className: 'help ed-flow-hint' }, '滾輪：放大縮小｜按住空白處拖曳：移動畫面｜拖曳格子：換位置｜點格子：跳到那個物件'),
+          h('small', { className: 'help ed-flow-hint' }, '滾輪：放大縮小｜拖曳空白處：移動畫面｜拖曳格子：換位置｜點格子：跳到那個物件｜拉格子右邊的圓點到另一格：設定「這個打開那個」｜點線：拿掉'),
           h('button', { className: 'ghost', textContent: '⤢ 看全部', title: '縮放到剛好看得到整張圖', onclick: () => flow.fit() }),
           h('button', { className: 'ghost', textContent: '↺ 重新排列', title: '拖過的格子回到原本自動排好的位置', onclick: () => flow.relayout() }),
           h('button', { className: 'ghost', textContent: '關閉', onclick: close }))));
     dialog.addEventListener('pointerdown', e => { if (e.target === dialog) close(); });
     document.body.append(dialog);
-    flow.fit();
+    flow!.fit();
     requestAnimationFrame(() => dialog.classList.add('show'));
+  }
+
+  // ---------- 流程圖上拉線、點線 ----------
+
+  private objectAnywhere(id: string | undefined): ObjectDef | undefined {
+    return id ? allObjects(this.project).find(o => o.id === id) : undefined;
+  }
+
+  private itemName(id: string | undefined): string {
+    return this.project.items.find(i => i.id === id)?.name ?? '道具';
+  }
+
+  /** 從流程圖拉線打開這種東西：箱子、櫃子、書桌、保險箱、門、樓梯、信封；燭台只能用打火機 */
+  private static canBeOpened(o: ObjectDef): boolean {
+    return isContainer(o.kind) || o.kind === 'door' || o.kind === 'stairs' || o.kind === 'letter';
+  }
+
+  /** 只是「A 打開後 B 跟著打開」的簡單規則（流程圖拉線做出來的）：可以直接從流程圖拿掉 */
+  private static isLinkRule(r: Rule): boolean {
+    return !r.if?.length && r.when.event === 'object.state' && r.then.length <= 2
+      && r.then.some(a => a.action === 'object.setState')
+      && r.then.every(a => a.action === 'object.setState' || a.action === 'ui.message');
+  }
+
+  /** 拉線：from 格 → to 格。回傳有沒有改東西（有的話重畫流程圖） */
+  private async flowConnect(from: FlowNode, to: FlowNode): Promise<boolean> {
+    const p = this.project;
+    const tip = (text: string) => { toast(text); return false; };
+
+    // 開始 → 房間：玩家從這個房間開始
+    if (from.kind === 'start') {
+      if (to.kind !== 'room' || !to.scene) return tip('「開始」只能連到房間：玩家會從那個房間開始玩。');
+      if (p.meta.startScene === to.scene) return tip(`玩家本來就是從「${to.title}」開始`);
+      this.edit(() => { p.meta.startScene = to.scene!; }, { rebuildInspector: true });
+      toast(`玩家會從「${to.title}」開始玩`);
+      return true;
+    }
+
+    // 道具 → 道具：組合
+    if (from.kind === 'item' && to.kind === 'item') {
+      const a = from.item!, b = to.item!;
+      if (findCombo(p, a, b)) return tip(`「${from.title}」和「${to.title}」已經可以組合了`);
+      const name = await askText({
+        title: `「${from.title}」和「${to.title}」組合起來變成什麼？`,
+        message: '玩家在背包選了其中一個、再點另一個，兩個就會合成新的道具（新的道具預設是一把鑰匙，可以在「🔗 道具組合」換樣子）。',
+        input: { value: '完整的鑰匙', placeholder: '新道具的名稱', maxLength: 20 }, ok: '建立組合',
+      });
+      if (name === null) return false;
+      this.edit(() => {
+        const item: ItemDef = { id: newId('item'), name: name.trim() || '完整的鑰匙', description: '把兩樣東西組合起來做成的。', icon: 'key' };
+        p.items.push(item);
+        (p.combos ??= []).push({ id: newId('combo'), a, b, result: item.id });
+      }, { rebuildInspector: true });
+      toast('已建立道具組合，可以在左邊「🔗 道具組合」修改');
+      return true;
+    }
+
+    // 門 / 樓梯 → 房間：通往那個房間
+    if (to.kind === 'room') {
+      const door = this.objectAnywhere(from.object);
+      if (!door || (door.kind !== 'door' && door.kind !== 'stairs')) return tip('只有門和樓梯可以連到房間：玩家打開門後會走到那個房間。');
+      if (door.goto === to.scene) return tip(`「${door.name}」本來就通往「${to.title}」`);
+      this.edit(() => { door.goto = to.scene; }, { rebuildInspector: true });
+      toast(`「${door.name}」改成通往「${to.title}」`);
+      return true;
+    }
+    if (to.kind === 'start') return tip('不能連到「開始」');
+    if (to.kind === 'item') return tip('道具要「打開後拿到」的話，請在房間裡把它拖進箱子（或藏進暗格）。');
+
+    const target = this.objectAnywhere(to.object);
+    if (!target) return false;
+
+    // 道具 → 鎖、門、通關的信：用這個道具打開
+    if (from.kind === 'item') {
+      const item = p.items.find(i => i.id === from.item);
+      if (!item) return false;
+      const lighterOnCandle = target.kind === 'candle' && item.icon === 'lighter';
+      if (!Editor.canBeOpened(target) && !lighterOnCandle) return tip(`「${target.name}」沒辦法用道具打開`);
+      if (target.requires === item.id) return tip(`「${target.name}」本來就是用「${item.name}」打開`);
+      const before = target.lock ? `原本的${LOCK_LABEL[target.lock.type]}會拿掉。`
+        : target.requires ? `原本需要「${target.requires === ANY_LIGHTER ? '任何打火機' : this.itemName(target.requires)}」，會換掉。`
+          : target.initialState === 'locked' ? '原本是「由進階規則打開」，會改成用道具。' : '';
+      if (!(await askConfirm({
+        title: `改成用「${item.name}」打開「${target.name}」？`,
+        message: [before, `玩家要在背包選「${item.name}」再點「${target.name}」才會打開。`].filter(Boolean),
+        hint: UNDO_HINT_RULES, ok: '改成這樣',
+      }))) return false;
+      this.edit(() => {
+        delete target.lock;
+        delete target.initialState;
+        target.requires = item.id;
+        if (!target.openMessage && target.kind !== 'candle') target.openMessage = `用${item.name}打開了！`;
+      }, { rebuildInspector: true });
+      return true;
+    }
+
+    // 鎖 / 門 → 鎖 / 門 / 通關的信：A 打開後，B 跟著打開（加一條進階規則）
+    const source = this.objectAnywhere(from.object);
+    if (!source) return false;
+    if (!Editor.canBeOpened(target)) return tip(`「${target.name}」沒辦法設定成被打開`);
+    const already = p.rules.some(r => r.when.event === 'object.state' && r.when.target === source.id
+      && r.then.some(a => a.action === 'object.setState' && a.target === target.id && a.state === 'open'));
+    if (already) return tip(`「${source.name}」打開後，「${target.name}」本來就會跟著打開`);
+    const before = target.lock ? `「${target.name}」原本的${LOCK_LABEL[target.lock.type]}會拿掉，改成「由進階規則打開」。`
+      : target.requires != null ? `「${target.name}」原本要用鑰匙開，會改成「由進階規則打開」。` : '';
+    if (!(await askConfirm({
+      title: `「${source.name}」打開後，「${target.name}」跟著打開？`,
+      message: [before, '會在「⚙ 進階規則」加一條規則，之後也可以在那裡修改。'].filter(Boolean),
+      hint: UNDO_HINT_RULES, ok: '加上規則',
+    }))) return false;
+    this.edit(() => {
+      delete target.lock;
+      delete target.requires;
+      target.initialState = 'locked';
+      p.rules.push({
+        id: newId('rule'),
+        when: { event: 'object.state', target: source.id, state: 'open' },
+        then: [{ action: 'object.setState', target: target.id, state: 'open' }, { action: 'ui.message', text: `「${target.name}」打開了！` }],
+      });
+    }, { rebuildInspector: true });
+    return true;
+  }
+
+  /** 這條線能不能點：用道具打開、進階規則、組合、門通往的房間 */
+  private flowCanEdit(e: FlowEdge): boolean {
+    if (e.kind === 'combines') return true;
+    if (e.kind === 'goes') return e.from.startsWith('obj:');
+    return e.kind === 'opens';
+  }
+
+  /** 點線：問要不要拿掉。回傳有沒有改東西 */
+  private async flowEdge(e: FlowEdge): Promise<boolean> {
+    const p = this.project;
+    if (e.kind === 'combines') {
+      const combo = p.combos?.find(c => c.id === e.combo);
+      if (!combo) return false;
+      const resultName = this.itemName(combo.result);
+      const orphan = !allObjects(p).some(o => o.gives === combo.result) && !p.combos!.some(c => c !== combo && c.result === combo.result);
+      if (!(await askConfirm({
+        title: `拿掉「${this.itemName(combo.a)}」＋「${this.itemName(combo.b)}」＝「${resultName}」這個組合？`,
+        message: orphan ? [`組合出來的「${resultName}」也會刪掉，需要它的東西要重新選鑰匙。`] : [],
+        hint: UNDO_HINT_RULES, ok: '拿掉', danger: true,
+      }))) return false;
+      this.edit(() => {
+        p.combos = p.combos!.filter(c => c !== combo);
+        if (!p.combos.length) delete p.combos;
+        this.removeOrphanItem(combo.result);
+      }, { rebuildInspector: true });
+      return true;
+    }
+
+    const target = this.objectAnywhere(e.to.slice('obj:'.length));
+    if (e.kind === 'goes') {
+      const door = this.objectAnywhere(e.from.slice('obj:'.length));
+      const room = p.scenes.find(s => `room:${s.id}` === e.to);
+      if (!door || !room) return false;
+      if (!(await askConfirm({ title: `「${door.name}」不再通往「${room.name}」？`, message: ['之後可以再拉一條線，或在門的設定裡選要通往哪裡。'], hint: UNDO_HINT_RULES, ok: '拿掉', danger: true }))) return false;
+      this.edit(() => { delete door.goto; }, { rebuildInspector: true });
+      return true;
+    }
+    if (!target) return false;
+
+    // 用道具打開：拿掉之後不用鑰匙
+    const item = e.from.startsWith('item:') ? e.from.slice('item:'.length) : null;
+    if (item && (target.requires === item || (target.requires === ANY_LIGHTER && p.items.find(i => i.id === item)?.icon === 'lighter'))) {
+      const name = target.requires === ANY_LIGHTER ? '打火機' : this.itemName(item);
+      if (!(await askConfirm({
+        title: `「${target.name}」不用「${name}」也能打開？`,
+        message: [target.kind === 'candle' ? '蠟燭會改成一開始就點著。' : `「${target.name}」會改成不上鎖，一開始就是打開的。`],
+        hint: UNDO_HINT_RULES, ok: '拿掉', danger: true,
+      }))) return false;
+      this.edit(() => { delete target.requires; }, { rebuildInspector: true });
+      return true;
+    }
+
+    // 進階規則打開的：只有一條、而且是簡單的規則才在這裡拿掉，其他的請到進階規則改
+    const rules = p.rules.filter(r => e.rules?.includes(r.id));
+    if (rules.length !== 1 || !Editor.isLinkRule(rules[0])) {
+      await showNotice('這條線是進階規則設定的', `條件比較複雜（${rules.length > 1 ? `用到 ${rules.length} 條規則` : '有條件或好幾個動作'}），請到左邊的「⚙ 進階規則」修改。`);
+      return false;
+    }
+    const rule = rules[0];
+    const others = p.rules.filter(r => r !== rule && r.then.some(a => a.action === 'object.setState' && a.target === target.id && a.state === 'open')).length;
+    const fromName = this.objectAnywhere(e.from.slice('obj:'.length))?.name ?? e.from;
+    if (!(await askConfirm({
+      title: `拿掉「${fromName}」打開「${target.name}」這條規則？`,
+      message: [others ? `還有別的規則會打開「${target.name}」。` : `「${target.name}」會改成不上鎖，一開始就是打開的（之後可以在它的設定裡重新上鎖）。`],
+      hint: UNDO_HINT_RULES, ok: '拿掉', danger: true,
+    }))) return false;
+    this.edit(() => {
+      p.rules = p.rules.filter(r => r !== rule);
+      if (!others && target.initialState === 'locked' && !target.lock && target.requires == null) delete target.initialState;
+    }, { rebuildInspector: true });
+    return true;
   }
 
   /** 「新專案」視窗：空白專案或從模板開始 */
@@ -653,7 +923,8 @@ export class Editor implements EditorContext {
           h('button', { className: 'ghost small', textContent: '📁 新增大關', title: '用資料夾把房間分成第 1 關、第 2 關…', onclick: () => this.addChapter() }),
           h('button', { className: 'ghost small', textContent: '🗺 房間地圖', title: '看所有房間怎麼連在一起', onclick: () => this.openRoomMap() }),
           h('button', { className: 'ghost small', textContent: '🧩 謎題流程', title: '用圖看什麼東西打開什麼、密碼的線索在哪裡', onclick: () => this.openFlowMap() }),
-          h('button', { className: 'ghost small', textContent: '⚙ 進階規則', title: '用「當…如果…就…」設定特別的條件，例如兩個燭台都點亮才開門', onclick: () => this.openRules() }))),
+          h('button', { className: 'ghost small', textContent: '⚙ 進階規則', title: '用「當…如果…就…」設定特別的條件，例如兩個燭台都點亮才開門', onclick: () => this.openRules() }),
+          h('button', { className: 'ghost small', textContent: '🔗 道具組合', title: '兩個道具在背包裡合成一個，例如鑰匙柄 + 鑰匙齒 = 鑰匙', onclick: () => this.openCombos() }))),
       h('section', { className: 'ed-section' }, h('h4', {}, '物件庫'), h('small', { className: 'help' }, '點一下加入目前的房間'), ...palettes),
       h('section', { className: 'ed-section' }, h('h4', {}, '這個房間的物件'), this.objectList, this.floorDrop,
         h('small', { className: 'help' }, '可以把鑰匙、信封拖到箱子上，直接放進箱子裡')),
@@ -668,7 +939,7 @@ export class Editor implements EditorContext {
 
   private showStage() {
     clearTimeout(this.stageTimer);
-    this.stage.show(this.scene, this.selected);
+    this.stage.show(this.scene, this.selected, this.project);
   }
 
   private renderInspector() {
@@ -969,7 +1240,7 @@ export class Editor implements EditorContext {
       return [];
     }
     // 只有影響玩法的設定才算進去：拖曳物件換位置不用重算
-    const signature = JSON.stringify([p.meta.startScene, p.items, p.rules, p.variables, p.scenes.map(s => [s.id, s.exits,
+    const signature = JSON.stringify([p.meta.startScene, p.items, p.rules, p.variables, p.combos, p.scenes.map(s => [s.id, s.exits,
       s.objects.map(o => [o.id, o.parent, o.lock, o.requires, o.gives, o.goto, o.message, o.ending, o.initialState])])]);
     if (signature !== this.solve.signature) this.solve = { signature, result: solveProject(p) };
     const r = this.solve.result!;

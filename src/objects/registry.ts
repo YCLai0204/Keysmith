@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { isOnSurface } from '../core/compile';
-import type { ObjectDef, ObjectKind } from '../core/types';
+import type { ObjectDef, ObjectKind, Project } from '../core/types';
 import { LID_PIVOT, animateLid, buildChest } from './chest';
 import { buildClue, orientOnSurface } from './clue';
 import { DOOR_LEAF, animateDoor, buildDoor } from './door';
@@ -11,6 +11,7 @@ import { buildFlashlight } from './flashlight';
 import { animateHotspot, buildHotspot } from './hotspot';
 import { buildKey } from './key';
 import { buildLighter } from './lighter';
+import { buildPart } from './part';
 import { SAFE_DOOR, animateHingedDoor, buildBookshelf, buildCabinet, buildClock, buildPainting, buildPlant, buildSafe, buildStairs } from './furniture';
 import { addContactShadow } from './contactShadow';
 import { buildLetter } from './letter';
@@ -19,9 +20,14 @@ import { buildRug } from './rug';
 import { buildTable } from './table';
 import { buildWindow } from './window';
 
+/** 建立模型時可以參考的整個專案（例如零件要知道組合後變成什麼）；沒有就當成沒有組合 */
+export interface BuildContext {
+  project?: Project;
+}
+
 /** 每種物件：怎麼建立 3D 模型、狀態改變時畫面怎麼變（update 回傳畫面是否有變化） */
 interface ObjectBehavior {
-  build(def: ObjectDef): THREE.Object3D;
+  build(def: ObjectDef, ctx: BuildContext): THREE.Object3D;
   update?(node: THREE.Object3D, state: string): boolean;
 }
 
@@ -63,6 +69,7 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
   key: { build: buildKey, update: hideWhenTaken },
   flashlight: { build: buildFlashlight, update: hideWhenTaken },
   lighter: { build: buildLighter, update: hideWhenTaken },
+  part: { build: buildPart, update: hideWhenTaken },
   door: { build: buildDoor, update: (n, s) => animateDoor(n, s === 'open') },
   safe: { build: buildSafe, update: (n, s) => animateHingedDoor(n, s === 'open') },
   cabinet: { build: buildCabinet, update: (n, s) => animateHingedDoor(n, s === 'open') },
@@ -97,9 +104,9 @@ const STANDING = new Set<ObjectKind>(['chest', 'safe', 'cabinet', 'desk', 'books
 export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF, SAFE_DOOR, DESK_DRAWER];
 
 /** 依資料建立物件的 3D 模型，並標記 objectId 供點擊判斷 */
-export function buildObject(def: ObjectDef): THREE.Object3D {
+export function buildObject(def: ObjectDef, ctx: BuildContext = {}): THREE.Object3D {
   // 不認得的種類（理論上讀檔時已經清掉）：畫成空的，不要讓整個畫面壞掉
-  const node = behaviors[def.kind]?.build(def) ?? new THREE.Group();
+  const node = behaviors[def.kind]?.build(def, ctx) ?? new THREE.Group();
   node.userData = { ...node.userData, objectId: def.id, kind: def.kind, decor: isDecor(def) };
   if (STANDING.has(def.kind) && !def.parent) addContactShadow(node);
   applyTransform(node, def);

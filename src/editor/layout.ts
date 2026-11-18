@@ -32,6 +32,7 @@ export const FOOTPRINT: Partial<Record<ObjectKind, Footprint>> = {
   key: { size: [0.24, 0.02, 0.08], center: [-0.004, 0, 0] },
   flashlight: { size: [0.21, 0.064, 0.064], center: [0, 0.032, 0] },
   lighter: { size: [0.157, 0.128, 0.028], center: [0.002, 0.064, 0] },  // Poly Haven 的復古打火機模型（蓋子打開）
+  part: { size: [0.093, 0.014, 0.093], center: [0, 0.007, 0] },        // 一片拼圖，見 objects/part.ts
   letter: { size: [0.42, 0.012, 0.28], center: [0, 0.006, 0] },
   note: { size: [0.2, 0.006, 0.2], center: [0, 0.003, 0] },
   table: { size: [0.7, 1.23, 0.5], center: [0, 0.615, 0] },         // 桌面 + 檯燈
@@ -214,10 +215,10 @@ export function freeSpot(scene: SceneDef, def: ObjectDef): Vec3 {
 
 /** 哪些物件裡面可以放哪些東西 */
 const CONTAINS: Partial<Record<ObjectKind, ObjectKind[]>> = {
-  chest: ['key', 'flashlight', 'lighter', 'letter', 'note'],
-  safe: ['key', 'flashlight', 'lighter', 'letter', 'note'],
-  cabinet: ['key', 'flashlight', 'lighter', 'letter', 'note'],
-  desk: ['key', 'letter', 'note'],          // 抽屜的托盤很淺，只放扁平的東西
+  chest: ['key', 'part', 'flashlight', 'lighter', 'letter', 'note'],
+  safe: ['key', 'part', 'flashlight', 'lighter', 'letter', 'note'],
+  cabinet: ['key', 'part', 'flashlight', 'lighter', 'letter', 'note'],
+  desk: ['key', 'part', 'letter', 'note'],          // 抽屜的托盤很淺，只放扁平的東西
 };
 export const canContain = (container: ObjectKind, item: ObjectKind) => CONTAINS[container]?.includes(item) ?? false;
 /** 這種物件能不能被放進別的東西裡 */

@@ -25,6 +25,28 @@
 }
 [hidden] { display: none !important; }
 
+/*
+ * 捲動條：細細的金色圓角條、底是透明的（取代瀏覽器預設的灰色捲動條）。
+ * 寫在全部元素上，編輯器左右兩欄、進階規則 / 道具組合 / 破關步驟視窗、檢查結果、特殊符號、
+ * 遊戲裡的提示清單、文字框，以及之後新增的捲動區域都會是這個樣子。
+ * Chrome / Edge 用 ::-webkit-scrollbar（可以做圓角和滑過變亮）；Firefox 不支援，改用標準的 scrollbar-color。
+ */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-thumb {
+  min-height: 40px;
+  border: 3px solid transparent;      /* 透明的邊 + background-clip：看起來是離邊緣一點點的細條 */
+  border-radius: 10px;
+  background: rgba(217, 174, 95, .32) padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: rgba(243, 210, 141, .6); }
+::-webkit-scrollbar-thumb:active { background-color: var(--gold); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: rgba(217, 174, 95, .4) transparent; }
+  .paper-card { scrollbar-color: rgba(110, 76, 36, .45) transparent; }
+}
+
 html, body {
   margin: 0;
   height: 100%;
@@ -527,6 +549,9 @@ button { font-family: inherit; }
   border-color: transparent transparent #c9a63a transparent;
 }
 #paperView.show .paper-card { transform: rotate(-2deg); }
+/* 黃色的紙上，捲動條改成深咖啡色才看得到 */
+.paper-card::-webkit-scrollbar-thumb { background-color: rgba(110, 76, 36, .35); }
+.paper-card::-webkit-scrollbar-thumb:hover { background-color: rgba(110, 76, 36, .6); }
 .paper-card p { margin: 0 0 14px; font: 26px/40px var(--font-hand); white-space: pre-line; overflow-wrap: anywhere; }
 .paper-card small { color: rgba(60, 40, 10, .55); font-size: 12px; }
 
@@ -590,7 +615,14 @@ button { font-family: inherit; }
 }
 .ending-card h2 { margin: 6px 0 12px; font: 700 28px var(--font-serif); letter-spacing: .08em; }
 .ending-card p { margin: 0 0 24px; font: 500 17px/1.8 var(--font-serif); white-space: pre-line; }
-.ending-hints { display: block; margin: -12px 0 20px; color: #7a6040; font-size: 13px; }
+.ending-hints, .ending-time { display: block; margin: -12px 0 20px; color: #7a6040; font-size: 13px; }
+.ending-time + .ending-hints:not([hidden]) { margin-top: -16px; }
+
+/* ---------- 遊戲裡的詢問（接著玩 / 重新開始）：載入畫面還在時也要看得到 ---------- */
+#askDialog { z-index: 25; }
+.ask-card { max-width: 400px; }
+.ask-card p { margin: 0 0 18px; font-size: 15px; line-height: 1.7; white-space: pre-line; }
+#btnRestart { padding: 6px 14px; font-size: 13px; }
 
 .confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .confetti i {

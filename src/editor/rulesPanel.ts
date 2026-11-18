@@ -1,4 +1,5 @@
 import { ENDING_TITLE } from '../core/compile';
+import { comboTrigger } from '../core/items';
 import { newId } from '../core/ids';
 import { isComplexRule, rulesUsingVariable } from '../core/references';
 import type { Action, CompareOp, Condition, ObjectDef, Project, Rule, Trigger } from '../core/types';
@@ -26,6 +27,7 @@ const TRIGGER_LABEL: Record<Trigger['event'], string> = {
   'item.used': '對物件使用道具',
   'variable.changed': '變數改變了',
   'lock.solved': '解開了物件的密碼鎖',
+  'items.combined': '在背包組合兩個道具',
 };
 const CONDITION_LABEL: Record<Condition['type'], string> = {
   objectState: '物件是某個狀態',
@@ -49,7 +51,7 @@ export function stateOptions(o: ObjectDef | undefined): Opt[] {
   switch (o?.kind) {
     case 'candle': return [['open', '點著'], ['locked', '沒點火']];
     case 'hotspot': return [['open', '打開了'], ['closed', '還沒打開']];
-    case 'key': case 'flashlight': case 'lighter': return [['taken', '被撿走'], ['open', '還在原地']];
+    case 'key': case 'part': case 'flashlight': case 'lighter': return [['taken', '被撿走'], ['open', '還在原地']];
     default: return [['open', '打開'], ['locked', '鎖著']];
   }
 }
@@ -115,6 +117,7 @@ export function renderRules(host: RulesHost, rerender: () => void): HTMLElement 
       case 'lock.solved': return { event, target: firstObject };
       case 'object.state': return { event, target: firstObject, state: stateOptions(objectOf(firstObject))[0][0] };
       case 'variable.changed': return { event, name: firstVar };
+      case 'items.combined': return comboTrigger(firstItem, p.items[1]?.id ?? '');
     }
   };
   const triggerFields = (r: Rule): Node[] => {
@@ -129,6 +132,10 @@ export function renderRules(host: RulesHost, rerender: () => void): HTMLElement 
         return [objectSelect(w.target, v => { w.target = v; w.state = stateOptions(objectOf(v))[0][0]; }), word('變成'), stateSelect(w.target, w.state, v => { w.state = v; })];
       case 'variable.changed':
         return [select(varOpts, w.name, v => change(() => { w.name = v; }))];
+      case 'items.combined':
+        // 兩個道具照 id 排序存（玩家先選哪一個都一樣），改了其中一個就重新排
+        return [select(itemOpts, w.a, v => change(() => { r.when = comboTrigger(v, w.b); })), word('和'),
+          select(itemOpts, w.b, v => change(() => { r.when = comboTrigger(w.a, v); }))];
     }
   };
 

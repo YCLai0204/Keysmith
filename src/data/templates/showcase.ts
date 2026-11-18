@@ -3,9 +3,12 @@ import type { Color, FloorKind, LockDef, ObjectDef, Project, Rule, SceneDef, Wal
 /**
  * 模板「機關展示館」：前 17 個房間每間放一種解謎工具，答案直接寫在牆上，方便測試和觀察每種機關；
  * 第 4 關「物件展示」把每種物件的每個外觀都擺出來（地上標名稱），方便一次比較。
- * 分成 3 個大關；第 3 關的「規則・計數」「規則・燭台」示範進階規則與變數（打開 3 個暗格 → 寶箱打開；點亮 2 個燭台 → 櫃子打開）。
- * 房間用畫面左右的箭頭繞一圈（不用先解開前一間）；通關信在大廳的「通關箱」裡，
- * 要用最後一間（大廳往左轉）暗格裡的鑰匙打開。
+ * 分成 4 個大關；第 2 關的「道具組合」示範零件和組合（鑰匙柄 + 鑰匙齒 = 鑰匙）；
+ * 第 3 關的「規則・計數」「規則・燭台」示範進階規則與變數（打開 3 個暗格 → 寶箱打開；點亮 2 個燭台 → 櫃子打開），
+ * 「規則・跟著打開」示範在謎題流程圖拉線做出來的規則（左邊木箱打開 → 右邊木箱跟著打開）。
+ * 第一個房間是「目錄」：牆上每個房間一個按鈕，按了直接傳送過去；其他每個房間左上角都有「回目錄」按鈕（都是進階規則）。
+ * 房間也可以用畫面左右的箭頭繞一圈（不用先解開前一間）；通關信在大廳的「通關箱」裡，
+ * 要用最後一間「暗格」裡的鑰匙打開。
  */
 
 const WALL_Z = -2.998;   // 後牆表面再往前一點點，線索文字才不會和牆面閃爍
@@ -30,7 +33,7 @@ function lockedChest(room: string, lock: LockDef, extra: Partial<ObjectDef> = {}
   };
 }
 
-interface RoomStyleArgs { wall?: Color; wallKind?: WallKind; floor?: FloorKind; floorColor?: Color }
+interface RoomStyleArgs { wall?: Color; wallKind?: WallKind; wainscot?: Color; floor?: FloorKind; floorColor?: Color }
 
 function room(id: string, name: string, style: RoomStyleArgs, objects: ObjectDef[], extra: Partial<SceneDef> = {}): SceneDef {
   return { id, name, time: 'day', room: { ...style }, objects, ...extra };
@@ -42,7 +45,7 @@ const scenes: SceneDef[] = [
     answer('sc_hall', '2580'),
     {
       id: 'sc_hall_intro', kind: 'note', name: '說明紙條', position: [-2.2, 1.55, -2.996], props: { mount: 'wall' },
-      message: '這是機關展示館：每個房間一種機關，答案都寫在牆上。用畫面左右的箭頭（或鍵盤 ← →）換房間。「規則・計數」「規則・燭台」兩間示範進階規則（在編輯器左邊「⚙ 進階規則」可以看設定）。通關箱要用「暗格」房間裡找到的鑰匙打開（大廳往左轉）。',
+      message: '這是機關展示館：每個房間一種機關，答案都寫在牆上。可以回「目錄」按按鈕直接到想看的房間（每個房間左上角都有「回目錄」按鈕），也可以用畫面左右的箭頭（或鍵盤 ← →）換房間。「道具組合」示範把兩半鑰匙拼起來；「規則・計數」「規則・燭台」「規則・跟著打開」示範進階規則（在編輯器左邊「⚙ 進階規則」「🔗 道具組合」可以看設定）。通關箱要用「暗格」房間裡找到的鑰匙打開（在目錄按「暗格」）。',
     },
     lockedChest('sc_hall', { type: 'number', digits: 4, answer: '2580', wrongMessage: '密碼不對…' }, { position: [-0.9, 0, -1.3] }),
     {
@@ -151,6 +154,24 @@ const scenes: SceneDef[] = [
     { id: 'sc_dark_candle2', kind: 'candle', name: '燭台（右）', position: [1.6, 0, -2.4], props: { arms: '3', lit: '0' }, requires: '*lighter' },
     lockedChest('sc_dark', { type: 'number', digits: 4, answer: '7391', wrongMessage: '密碼不對…' }, { position: [-0.6, 0, -1.2] }),
   ], { time: 'night', dark: true }),
+  room('sc_combo', '道具組合', { wall: [222, 210, 232], floor: 'lightwood' }, [
+    title('sc_combo', '道具組合'),
+    wallText('sc_combo_tip', '撿起鑰匙柄 → 打開牆上的暗格拿鑰匙齒', 0, 1.98, 0.18),
+    wallText('sc_combo_tip2', '背包點一個、再點另一個 → 拼成鑰匙 → 打開木箱', 0, 1.66, 0.16),
+    { id: 'sc_combo_head', kind: 'part', name: '鑰匙柄', position: [-1.1, 0, -0.5], rotationY: 0.4, gives: 'sc_item_head' },
+    {
+      id: 'sc_combo_hs', kind: 'hotspot', name: '牆上的暗格', position: [-2.3, 1.3, WALL_Z], normal: [0, 0, 1], rotationY: 0,
+      gives: 'sc_item_blade', message: '暗格裡藏著另外半把鑰匙。', props: { look: 'panel', size: '0.2' },
+    },
+    {
+      id: 'sc_combo_chest', kind: 'chest', name: '木箱', position: [0.9, 0, -1.3], rotationY: -0.2, inspectable: true,
+      requires: 'sc_item_combokey', openMessage: '✓ 用拼好的鑰匙打開了！',
+    },
+    {
+      id: 'sc_combo_note', kind: 'note', name: '木箱裡的紙條', parent: 'sc_combo_chest', position: [0, 0.36, 0],
+      message: '道具組合在編輯器左邊的「🔗 道具組合」設定：道具 A ＋ 道具 B ＝ 新的道具。零件（鑰匙柄、鑰匙齒、齒輪、寶石）在物件庫的「道具」裡。',
+    },
+  ]),
   room('sc_count', '規則・計數', { wallKind: 'wallpaper', wall: [225, 215, 235], floor: 'lightwood' }, [
     title('sc_count', '進階規則・計數'),
     wallText('sc_count_rule', '打開 3 個暗格 → 寶箱自己打開', 0, 2.05, 0.2),
@@ -175,6 +196,21 @@ const scenes: SceneDef[] = [
     {
       id: 'sc_rulecandle_cabinet', kind: 'cabinet', name: '櫃子', position: [0.6, 0, -2.2], inspectable: true,
       initialState: 'locked',      // 由進階規則打開
+    },
+  ]),
+  room('sc_link', '規則・跟著打開', { wall: [200, 214, 226], floor: 'wood' }, [
+    title('sc_link', '進階規則・跟著打開'),
+    answer('sc_link', '4826', 0, 2.0),
+    wallText('sc_link_tip', '左邊的木箱打開 → 右邊的木箱跟著打開', 0, 1.66, 0.17),
+    wallText('sc_link_tip2', '在謎題流程圖拉線就能做出這種規則', 0, 1.36, 0.15),
+    lockedChest('sc_link', { type: 'number', digits: 4, answer: '4826', wrongMessage: '密碼不對…' }, { name: '左邊的木箱', position: [-1.0, 0, -1.3], rotationY: 0.2 }),
+    {
+      id: 'sc_link_chest2', kind: 'chest', name: '右邊的木箱', position: [1.0, 0, -1.3], rotationY: -0.2, inspectable: true,
+      initialState: 'locked',      // 由進階規則打開
+    },
+    {
+      id: 'sc_link_note', kind: 'note', name: '右邊木箱裡的紙條', parent: 'sc_link_chest2', position: [0, 0.36, 0],
+      message: '這個木箱沒有密碼：左邊的木箱打開時，進階規則把它也打開。在編輯器的「🧩 謎題流程」裡，按住一格右邊的圓點拉到另一格，就能做出這種規則；點線可以拿掉。',
     },
   ]),
   room('sc_hotspot', '暗格', { wall: [218, 208, 190], floor: 'wood' }, [
@@ -251,7 +287,7 @@ const GALLERY_WALL = { wall: [236, 234, 228] as Color, floor: 'lightwood' as Flo
 const WOOD_A = WOOD8.slice(0, 4), WOOD_B = WOOD8.slice(4);
 const SAFES: [string, string][] = [['green', '墨綠'], ['black', '黑'], ['gray', '鐵灰'], ['red', '紅'], ['gold', '金']];
 
-// 插在「暗格」房間前面：暗格要留在大廳的左邊（大廳的說明寫「大廳往左轉」）
+// 插在「暗格」房間前面：暗格留在最後一間
 scenes.splice(scenes.findIndex(sc => sc.id === 'sc_hotspot'), 0,
   room('sc_gal_chest', '展示・木箱', GALLERY_WALL, [
     title('sc_gal_chest', '木箱的外觀'),
@@ -323,15 +359,71 @@ scenes.splice(scenes.findIndex(sc => sc.id === 'sc_hotspot'), 0,
       ];
     }),
   ]),
+  // 背包道具的樣子：鑰匙、零件、手電筒、打火機（只是擺出來看，點了不會撿起來，會拿起來 360° 查看）
+  room('sc_gal_items', '展示・道具', GALLERY_WALL, [
+    title('sc_gal_items', '道具的樣子'),
+    wallText('sc_gal_items_tip', '零件長得都一樣，名稱自己取，可以在背包組合', 0, 1.9, 0.16),
+    wallText('sc_gal_items_tip2', '東西很小：點一下可以拿起來 360° 轉著看', 0, 1.6, 0.15),
+    ...([['key', '鑰匙'], ['part', '零件'], ['flashlight', '手電筒'], ['lighter', '打火機']] as [ObjectDef['kind'], string][])
+      .flatMap(([kind, label], i): ObjectDef[] => {
+        const [x, z] = row(4, 0.9, -1.1)[i];
+        return [
+          { id: `sc_gal_items_${kind}`, kind, name: label, position: [x, kind === 'key' ? 0.01 : 0, z], rotationY: 0.3, inspectable: true },
+          floorLabel(`sc_gal_items_${kind}_label`, label, x, z + 0.3),
+        ];
+      }),
+  ]),
 );
 
-// 分成 4 個大關（只是整理用）
+// 分成 4 個大關（只是整理用；最前面再加一個「目錄」大關，見下面）
 const CHAPTERS: { id: string; name: string; rooms: string[] }[] = [
   { id: 'sc_ch1', name: '密碼鎖', rooms: ['sc_hall', 'sc_date', 'sc_letters', 'sc_text', 'sc_colors', 'sc_symbols', 'sc_dirs', 'sc_pattern', 'sc_dial'] },
-  { id: 'sc_ch2', name: '道具與機關', rooms: ['sc_buttons', 'sc_key', 'sc_desk', 'sc_flash', 'sc_dark'] },
-  { id: 'sc_ch3', name: '暗格與規則', rooms: ['sc_count', 'sc_rulecandle', 'sc_hotspot'] },
-  { id: 'sc_ch4', name: '物件展示', rooms: ['sc_gal_chest', 'sc_gal_cabinet', 'sc_gal_desk', 'sc_gal_desk2', 'sc_gal_safe', 'sc_gal_shelf', 'sc_gal_shelf2', 'sc_gal_table', 'sc_gal_decor'] },
+  { id: 'sc_ch2', name: '道具與機關', rooms: ['sc_buttons', 'sc_key', 'sc_desk', 'sc_flash', 'sc_dark', 'sc_combo'] },
+  { id: 'sc_ch3', name: '暗格與規則', rooms: ['sc_count', 'sc_rulecandle', 'sc_link', 'sc_hotspot'] },
+  { id: 'sc_ch4', name: '物件展示', rooms: ['sc_gal_chest', 'sc_gal_cabinet', 'sc_gal_desk', 'sc_gal_desk2', 'sc_gal_safe', 'sc_gal_shelf', 'sc_gal_shelf2', 'sc_gal_table', 'sc_gal_decor', 'sc_gal_items'] },
 ];
+
+/**
+ * 目錄：放在最前面的房間。後牆上一個大關一排（左邊寫大關名稱），每個房間一個按鈕，下面寫房間名稱，按了就傳送過去；
+ * 其他每個房間後牆左上角放「回目錄」按鈕。全部用進階規則（按鈕被點 → 前往房間）。
+ */
+const INDEX = 'sc_index';
+const INDEX_COLORS = ['red', 'blue', 'green', 'yellow'];
+/** 按鈕下面的名稱：拿掉「展示・」「規則・」，大廳只寫「大廳」，比較短 */
+const shortName = (name: string) => name.replace(/^(展示|規則)・/, '').replace(/^大廳・.*/, '大廳');
+const goto = (id: string, target: string, scene: string): Rule =>
+  ({ id, when: { event: 'object.clicked', target }, then: [{ action: 'scene.goto', scene }] });
+const navRules: Rule[] = [];
+const indexObjects: ObjectDef[] = [
+  wallText(`${INDEX}_title`, '目錄：按按鈕直接到那個房間', 0, 2.76, 0.2, 'gold'),
+];
+CHAPTERS.forEach((c, row) => {
+  // 牆裙（下半部的木板）大約到 0.95 公尺高，最下面一排的名稱要在它上面
+  const y = +(2.36 - row * 0.38).toFixed(2);
+  indexObjects.push(wallText(`${INDEX}_ch${row + 1}`, c.name, -3.45, y, 0.13));
+  c.rooms.forEach((id, k) => {
+    const name = scenes.find(s => s.id === id)!.name;
+    const x = +(-2.75 + k * 0.63).toFixed(2);
+    const btn = `${INDEX}_go_${id}`;
+    indexObjects.push(
+      { id: btn, kind: 'button', name: `前往「${name}」`, position: [x, y, -2.996], props: { color: INDEX_COLORS[row] } },
+      wallText(`${btn}_label`, shortName(name), x, +(y - 0.2).toFixed(2), 0.1),
+    );
+    navRules.push(goto(`${btn}_rule`, btn, id));
+  });
+});
+for (const s of scenes) {
+  const btn = `${s.id}_home`;
+  s.objects.push(
+    { id: btn, kind: 'button', name: '回目錄', position: [-3.3, 2.45, -2.996], props: { color: 'white' } },
+    wallText(`${btn}_label`, '回目錄', -3.3, 2.18, 0.15),
+  );
+  navRules.push(goto(`${btn}_rule`, btn, INDEX));
+}
+// 目錄的牆裙也用淺色，最下面一排的名稱才看得清楚
+scenes.unshift(room(INDEX, '目錄', { wall: [236, 230, 214], wainscot: [214, 204, 184], floor: 'lightwood' }, indexObjects));
+CHAPTERS.unshift({ id: 'sc_ch0', name: '目錄', rooms: [INDEX] });
+
 for (const c of CHAPTERS) for (const id of c.rooms) scenes.find(s => s.id === id)!.chapter = c.id;
 
 // 左右轉向繞一圈：往右是下一間，往左是上一間
@@ -356,11 +448,17 @@ const rules: Rule[] = [
     id: 'sc_rule_cabinet', when: { event: 'variable.changed', name: '燭光' }, if: [{ type: 'variable', name: '燭光', op: '>=', value: 2 }],
     then: [{ action: 'object.setState', target: 'sc_rulecandle_cabinet', state: 'open' }, { action: 'ui.message', text: '兩個燭台都亮了，櫃子打開了！' }],
   },
+  // 和謎題流程圖拉線做出來的規則一樣：左邊的木箱打開 → 右邊的木箱跟著打開
+  {
+    id: 'sc_rule_link', when: { event: 'object.state', target: 'sc_link_chest', state: 'open' },
+    then: [{ action: 'object.setState', target: 'sc_link_chest2', state: 'open' }, { action: 'ui.message', text: '「右邊的木箱」打開了！' }],
+  },
   ...galleryRules,
+  ...navRules,
 ];
 
 export const showcaseTemplate: Project = {
-  meta: { title: '機關展示館', startScene: 'sc_hall', version: 2 },
+  meta: { title: '機關展示館', startScene: INDEX, version: 3 },
   items: [
     { id: 'sc_item_key', name: '銅鑰匙', description: '一把黃銅鑰匙。', icon: 'key' },
     { id: 'sc_item_deskkey', name: '抽屜裡的鑰匙', description: '從書桌抽屜裡找到的鑰匙。', icon: 'key' },
@@ -368,7 +466,11 @@ export const showcaseTemplate: Project = {
     { id: 'sc_item_lighter', name: '打火機', description: '可以點亮燭台。', icon: 'lighter' },
     { id: 'sc_item_galkey', name: '展示用鑰匙', description: '「展示・保險箱與門」房間的門用這把打開。', icon: 'key' },
     { id: 'sc_item_hskey', name: '暗格鑰匙', description: '從暗格裡找到的鑰匙，可以打開大廳的通關箱。', icon: 'key' },
+    { id: 'sc_item_head', name: '鑰匙柄', description: '斷掉的鑰匙，只剩下握的地方。', icon: 'part' },
+    { id: 'sc_item_blade', name: '鑰匙齒', description: '斷掉的鑰匙，只剩下前面有齒的部分。', icon: 'part' },
+    { id: 'sc_item_combokey', name: '拼好的鑰匙', description: '鑰匙柄和鑰匙齒拼起來的鑰匙。', icon: 'key' },
   ],
+  combos: [{ id: 'sc_combo', a: 'sc_item_head', b: 'sc_item_blade', result: 'sc_item_combokey', message: '✓ 兩半拼在一起，變成一把完整的鑰匙！' }],
   scenes,
   rules,
   variables: [{ name: '暗格', initial: 0 }, { name: '燭光', initial: 0 }],

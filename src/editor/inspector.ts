@@ -1,6 +1,7 @@
 import { chapterLabel, moveSceneToChapter, sceneLabel, shiftScene } from '../core/chapters';
 import { ANY_LIGHTER } from '../core/compile';
 import { newId } from '../core/ids';
+import { PART_DEFAULT } from '../core/items';
 import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, extendPattern, formatAnswer, normalizeAnswer } from '../core/locks';
 import type { Ambience, Color, FloorKind, ItemDef, LockDef, LockType, ObjectDef, Project, SceneDef, TimeKey, WallKind } from '../core/types';
 import { h } from '../ui/dom';
@@ -47,6 +48,8 @@ export interface EditorContext {
   startPlacing(onObject?: string, kind?: SurfaceKind): void;
   /** 打開「進階規則」視窗 */
   openRules(): void;
+  /** 打開「道具組合」視窗 */
+  openCombos(): void;
 }
 
 /** 可以進入特寫（翻轉查看、貼線索）的物件 */
@@ -283,7 +286,7 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
       h('span', { className: 'ed-kind' }, KIND_ICON[o.kind]),
       h('div', {}, h('small', {}, KIND_LABEL[o.kind]), title)),
     section('基本',
-      field('名稱', text(o.name, rename), o.kind === 'key' || o.kind === 'flashlight' || o.kind === 'lighter' ? '玩家撿起來後，背包裡顯示的就是這個名稱' : undefined),
+      field('名稱', text(o.name, rename), isPickup(o) ? '玩家撿起來後，背包裡顯示的就是這個名稱' : undefined),
       o.kind !== 'door' && o.kind !== 'window' && field(o.kind === 'clue' ? '文字方向' : '方向', rotation(ctx, o)),
       o.kind === 'hotspot' && h('small', { className: 'help' }, '玩家要找到它、點一下才會打開；貼在箱底、書櫃側面、畫框旁邊這種要轉過去或仔細看才發現的地方最好玩'),
       isContainer(o.kind) && check('點一下可以拿起來 360° 查看', !!o.inspectable,
@@ -303,7 +306,9 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
     o.kind === 'candle' && candleSection(ctx, o),
     o.kind === 'button' && buttonSection(ctx, o),
     o.kind === 'painting' && paintingSection(ctx, o),
-    (o.kind === 'key' || o.kind === 'flashlight' || o.kind === 'lighter' || o.kind === 'letter' || o.kind === 'note') && placeSection(ctx, o, parent),
+    (isPickup(o) || o.kind === 'letter' || o.kind === 'note') && placeSection(ctx, o, parent),
+    o.kind === 'part' && partSection(ctx, o),
+    isPickup(o) && o.kind !== 'part' && o.gives && comboSection(ctx, o.gives, false),
     o.kind === 'lighter' && section('打火機',
       h('small', { className: 'help' }, '玩家撿起來後，在背包選取打火機再點燭台，就能把蠟燭點著（用了不會不見，可以點很多個）。要讓燭台等玩家來點：選燭台，把「火」設成「玩家點火」。')),
     o.kind === 'flashlight' && section('手電筒',
@@ -315,6 +320,33 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
       h('button', { className: 'ghost small', textContent: '複製', title: 'Ctrl+D', onclick: () => ctx.duplicateObject(o.id) }),
       h('button', { className: 'danger', textContent: '刪除', title: 'Delete', onclick: () => ctx.deleteObject(o.id) })),
   );
+}
+
+/** 撿起來會放進背包的東西 */
+const isPickup = (o: ObjectDef) => o.kind === 'key' || o.kind === 'part' || o.kind === 'flashlight' || o.kind === 'lighter';
+
+/** 零件：說明文字、用在哪些組合（名稱在上面的「基本」改；樣子都一樣，是一片拼圖） */
+function partSection(ctx: EditorContext, o: ObjectDef) {
+  const item = o.gives ? ctx.project.items.find(i => i.id === o.gives) : undefined;
+  return h('div', {},
+    section('零件',
+      item && field('說明', text(item.description, v => ctx.edit(() => { item.description = v; }, { merge: `desc-${o.id}` }),
+        { placeholder: PART_DEFAULT.description }), '玩家把滑鼠移到背包裡的零件上時看得到'),
+      h('small', { className: 'help' }, '所有零件長得都一樣（一片拼圖），用名稱分辨，例如取名「鑰匙柄」「鑰匙齒」「齒輪」。設定了道具組合的話，拼圖中間的圓窗會畫著組合後變成的東西（鑰匙、手電筒或打火機）。玩家撿起來後，可以在背包和別的道具組合；也可以直接當成鑰匙（選箱子或門的「使用鑰匙」，再選這個零件）。')),
+    o.gives && comboSection(ctx, o.gives, true));
+}
+
+/** 這個道具用在哪些組合：一行一個「A ＋ B ＝ C」，加上打開「道具組合」視窗的按鈕 */
+function comboSection(ctx: EditorContext, itemId: string, always: boolean) {
+  const p = ctx.project;
+  const name = (id: string) => p.items.find(i => i.id === id)?.name || '（已刪除）';
+  const combos = (p.combos ?? []).filter(c => c.a === itemId || c.b === itemId || c.result === itemId);
+  if (!combos.length && !always) return null;
+  return section('道具組合',
+    combos.length
+      ? h('ul', { className: 'ed-combo-list' }, ...combos.map(c => h('li', {}, `${name(c.a)} ＋ ${name(c.b)} ＝ ${name(c.result)}`)))
+      : h('small', { className: 'help' }, '還沒有和別的道具組合。'),
+    h('button', { className: 'ghost small wide', textContent: '🔗 打開道具組合', onclick: () => ctx.openCombos() }));
 }
 
 const DECOR_HELP: Partial<Record<string, string>> = {
@@ -385,12 +417,13 @@ function skinSection(ctx: EditorContext, o: ObjectDef) {
     })));
 }
 
-/** 暗格裡可以藏的東西：沒有、鑰匙、手電筒、打火機 */
+/** 暗格裡可以藏的東西：沒有、鑰匙、手電筒、打火機、零件 */
 type Hidden = 'none' | ItemDef['icon'];
 const HIDDEN_ITEM: Record<ItemDef['icon'], { name: string; description: string }> = {
   key: { name: '小鑰匙', description: '從暗格裡找到的鑰匙。' },
   flashlight: { name: '手電筒', description: '打開後可以照出隱藏的字。' },
   lighter: { name: '打火機', description: '可以點亮燭台。' },
+  part: PART_DEFAULT,
 };
 const HOTSPOT_SIZES: [string, string][] = [['0.1', '小'], ['0.14', '中'], ['0.2', '大']];
 
@@ -406,6 +439,7 @@ function hotspotSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | un
       const items = ctx.project.items;
       items.splice(items.findIndex(i => i.id === old), 1);
       for (const s of ctx.project.scenes) for (const x of s.objects) if (x.requires === old) x.requires = '';
+      // 用到它的道具組合改成「已刪除」，讓使用者自己重新選（不直接刪掉組合）
       delete o.gives;
     }
     if (v === 'none') return;
@@ -419,9 +453,10 @@ function hotspotSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | un
       props.look === 'hidden' ? '玩家完全看不出來，只有滑鼠移過去時游標會變成手指（編輯器裡顯示成綠色半透明的框）' : undefined),
     field('大小', seg(HOTSPOT_SIZES, HOTSPOT_SIZES.find(([v]) => Number(v) === (Number(props.size) || DEFAULT_HOTSPOT_SIZE))?.[0] ?? '0.14',
       v => setProp('size', v))),
-    field('裡面藏的東西', seg<Hidden>([['none', '沒有'], ['key', '🔑 鑰匙'], ['flashlight', '🔦 手電筒'], ['lighter', '🔥 打火機']], hidden, setHidden)),
+    field('裡面藏的東西', seg<Hidden>([['none', '沒有'], ['key', '🔑 鑰匙'], ['part', '🧩 零件'], ['flashlight', '🔦 手電筒'], ['lighter', '🔥 打火機']], hidden, setHidden)),
     item && field('東西的名稱', text(item.name, v => ctx.edit(() => { item.name = v; }, { merge: `hidden-${o.id}` })),
-      hidden === 'key' ? '玩家拿到後背包裡顯示的名稱；門或箱子的「需要哪一把鑰匙」可以選它' : '玩家拿到後背包裡顯示的名稱'),
+      hidden === 'key' ? '玩家拿到後背包裡顯示的名稱；門或箱子的「需要哪一把鑰匙」可以選它' : hidden === 'part' ? '零件長得都一樣，用名稱分辨（例如「鑰匙齒」「齒輪」）' : '玩家拿到後背包裡顯示的名稱'),
+    item && comboSection(ctx, item.id, hidden === 'part'),
     field('打開時顯示', text(o.message ?? '', v => ctx.edit(() => { o.message = v || undefined; }, { merge: `msg-${o.id}` }),
       { placeholder: item ? `（沒寫就只顯示「獲得：${item.name}」）` : '例如：裡面刻著 0315' })),
     h('p', { className: 'ed-badge' }, `📍 ${where}`),
@@ -844,7 +879,7 @@ function placeSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | unde
   const help = parent && isLocked(parent)
     ? `「${parent.name}」打開後才拿得到`
     : onWall ? '在畫面上按住紙條，可以沿著牆左右、上下移動'
-      : o.kind === 'key' || o.kind === 'flashlight' || o.kind === 'lighter' ? '玩家點一下就會放進背包' : '也可以在左邊清單把它拖進箱子裡';
+      : isPickup(o) ? '玩家點一下就會放進背包' : '也可以在左邊清單把它拖進箱子裡';
   const options: [string, string][] = [['', '地上'], ...(o.kind === 'note' ? [[WALL, '牆上'] as [string, string]] : []),
     ...boxes.map(c => [c.id, `${c.name}裡面`] as [string, string])];
   return section('位置',

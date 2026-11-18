@@ -66,8 +66,18 @@ export function showRotateHint() {
 
 const CONFETTI_COLORS = ['#f3d28d', '#d9ae5f', '#c74040', '#f7efdf', '#9fd99a', '#8fb8e8'];
 
-/** 通關畫面：第一行當標題，其餘當內文，並灑下彩帶；hintsUsed = 用了幾個提示（謎題沒有寫提示就不顯示） */
-export function showEnding(text: string, hintsUsed?: number) {
+/** 「12 分 5 秒」這種寫法（通關畫面、接著玩的提示） */
+export function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  return h ? `${h} 小時 ${m} 分 ${s} 秒` : m ? `${m} 分 ${s} 秒` : `${s} 秒`;
+}
+
+/**
+ * 通關畫面：第一行當標題，其餘當內文，並灑下彩帶；
+ * hintsUsed = 用了幾個提示（謎題沒有寫提示就不顯示），elapsed = 玩了多久（毫秒）
+ */
+export function showEnding(text: string, hintsUsed?: number, elapsed?: number) {
   const el = $('ending');
   const [title, ...body] = text.split('\n');
   el.querySelector('h2')!.textContent = title;
@@ -75,6 +85,9 @@ export function showEnding(text: string, hintsUsed?: number) {
   const hints = el.querySelector<HTMLElement>('.ending-hints')!;
   hints.hidden = hintsUsed === undefined;
   hints.textContent = hintsUsed ? `這次用了 ${hintsUsed} 個提示` : '一個提示都沒用，太厲害了！';
+  const time = el.querySelector<HTMLElement>('.ending-time')!;
+  time.hidden = elapsed === undefined;
+  time.textContent = elapsed === undefined ? '' : `⏱ 花了 ${formatDuration(elapsed)}`;
   el.querySelector('button')!.onclick = () => location.reload();
 
   const confetti = el.querySelector('.confetti')!;

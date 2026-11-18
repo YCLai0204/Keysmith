@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { DEFAULT_BRIGHTNESS, LOW } from '../config';
 import { initialStateOf } from '../core/compile';
-import type { ObjectDef, SceneDef, Vec3 } from '../core/types';
+import type { ObjectDef, Project, SceneDef, Vec3 } from '../core/types';
+import { partEmblem } from '../core/items';
 import { InspectView } from '../inspect3d/inspectView';
 import { CONTAINERS, isContainer } from '../objects/containers';
 import { CLUE_LIFT, REVEAL, baseUp } from '../objects/clue';
@@ -106,10 +107,14 @@ export class Stage {
     this.renderer.setAnimationLoop(time => this.frame(time));
   }
 
+  /** 目前的專案（show 時給的） */
+  private project?: Project;
+
   get focused() { return this.focusId; }
 
-  /** 把資料套到畫面上：房間外觀改了才重建房間，物件只重建有變的 */
-  show(scene: SceneDef, selected: string | null) {
+  /** 把資料套到畫面上：房間外觀改了才重建房間，物件只重建有變的（project：零件要知道組合後變成什麼；沒給就用上次的） */
+  show(scene: SceneDef, selected: string | null, project = this.project) {
+    this.project = project;
     const roomKey = scene.id + JSON.stringify(scene.room);
     if (roomKey !== this.roomKey) this.rebuildRoom(scene, roomKey);
     this.scene = scene;
@@ -124,11 +129,11 @@ export class Stage {
       this.nodeKeys.delete(id);
     }
     for (const def of scene.objects) {
-      const key = visualKey(def);
+      const key = visualKey(def, project);
       let node = this.nodes.get(def.id);
       if (!node || this.nodeKeys.get(def.id) !== key) {
         if (node) disposeTree(node);
-        node = buildObject(def);
+        node = buildObject(def, { project });
         applyMetalEnvironment(node, this.env);
         this.nodes.set(def.id, node);
         this.nodeKeys.set(def.id, key);
@@ -577,7 +582,7 @@ export class Stage {
       if (!mesh.isMesh || !h.face || !isVisible(mesh) || mesh.userData.noPlace) continue;
       const ownerId = findObjectId(mesh);
       const owner = ownerId ? this.defs.get(ownerId) : undefined;
-      if (owner && (isOnSurface(owner) || owner.kind === 'key' || owner.kind === 'flashlight' || owner.kind === 'lighter')) continue;
+      if (owner && (isOnSurface(owner) || owner.kind === 'key' || owner.kind === 'part' || owner.kind === 'flashlight' || owner.kind === 'lighter')) continue;
 
       const normal = h.face.normal.clone().transformDirection(mesh.matrixWorld);
       if (normal.dot(this.raycaster.ray.direction) > 0) normal.negate();   // 雙面材質（燈罩）的背面
@@ -605,8 +610,9 @@ const round = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z].map(n => Math.round(n 
 
 /** 會影響 3D 外觀的設定（位置、名稱這些改了不用重建模型） */
 /** 物件的外觀有沒有變（變了才重建模型）：props，加上手寫紙條寫在紙上的字 */
-function visualKey(def: ObjectDef): string {
-  return def.kind + JSON.stringify(def.props ?? {}) + (def.kind === 'note' ? def.message ?? '' : '');
+function visualKey(def: ObjectDef, project: Project | undefined): string {
+  return def.kind + JSON.stringify(def.props ?? {}) + (def.kind === 'note' ? def.message ?? '' : '')
+    + (def.kind === 'part' && project ? partEmblem(project, def.gives) ?? '' : '');
 }
 
 function isDescendant(node: THREE.Object3D, ancestor: THREE.Object3D): boolean {

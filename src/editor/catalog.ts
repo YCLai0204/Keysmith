@@ -1,6 +1,7 @@
 import { newId } from '../core/ids';
 import { BUTTON_COLORS } from '../objects/button';
 import { defaultDecor } from '../core/migrate';
+import { PART_DEFAULT } from '../core/items';
 import type { Color, ItemDef, ObjectDef, ObjectKind, SceneDef, Vec3 } from '../core/types';
 import { freeSpot } from './layout';
 
@@ -26,6 +27,7 @@ export const PALETTE: { id: string; icon: string; group: string; items: { kind: 
     id: 'item', icon: '🎒', group: '道具（撿起來放進背包）',
     items: [
       { kind: 'key', icon: '🔑', label: '鑰匙', desc: '打開上鎖的門、箱子' },
+      { kind: 'part', icon: '🧩', label: '零件', desc: '一片拼圖，名稱自己取，可以在背包組合' },
       { kind: 'flashlight', icon: '🔦', label: '手電筒', desc: '照出隱藏的字' },
       { kind: 'lighter', icon: '🔥', label: '打火機', desc: '點亮燭台' },
     ],
@@ -68,11 +70,11 @@ export const PALETTE: { id: string; icon: string; group: string; items: { kind: 
 ];
 
 export const KIND_LABEL: Record<ObjectKind, string> = {
-  chest: '木箱', safe: '保險箱', cabinet: '櫃子', desk: '書桌', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', hotspot: '暗格', door: '門', stairs: '樓梯', letter: '信封', note: '手寫紙條',
+  chest: '木箱', safe: '保險箱', cabinet: '櫃子', desk: '書桌', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', part: '零件', hotspot: '暗格', door: '門', stairs: '樓梯', letter: '信封', note: '手寫紙條',
   window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字', bookshelf: '書櫃', painting: '畫框', clock: '時鐘', plant: '盆栽', button: '按鈕', candle: '燭台',
 };
 export const KIND_ICON: Record<ObjectKind, string> = {
-  chest: '📦', safe: '🔐', cabinet: '🗄️', desk: '🗃️', key: '🔑', flashlight: '🔦', lighter: '🔥', hotspot: '🔳', door: '🚪', stairs: '🪜', letter: '✉️', note: '📝',
+  chest: '📦', safe: '🔐', cabinet: '🗄️', desk: '🗃️', key: '🔑', flashlight: '🔦', lighter: '🔥', part: '🧩', hotspot: '🔳', door: '🚪', stairs: '🪜', letter: '✉️', note: '📝',
   window: '🪟', table: '🛋️', rug: '🟥', clue: '🔢', bookshelf: '📚', painting: '🖼️', clock: '🕰️', plant: '🪴', button: '🔴', candle: '🕯️',
 };
 
@@ -151,6 +153,12 @@ export function createObject(kind: Exclude<ObjectKind, SurfaceKind>, scene: Scen
       break;
     case 'lighter':
       item = { id: newId('item'), name: object.name, description: '可以點亮燭台。', icon: 'lighter' };
+      object.gives = item.id;
+      break;
+    case 'part':
+      // 名稱先用「零件 1」「零件 2」…（同一個房間不重複），建造者再自己改
+      object.name = `${PART_DEFAULT.name} ${scene.objects.filter(o => o.kind === 'part').length + 1}`;
+      item = { id: newId('item'), name: object.name, description: PART_DEFAULT.description, icon: 'part' };
       object.gives = item.id;
       break;
     case 'door':

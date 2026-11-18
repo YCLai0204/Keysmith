@@ -1,3 +1,4 @@
+import { comboTrigger } from './items';
 import type { Action, Condition, ItemDef, ObjectDef, Project, Rule } from './types';
 
 /**
@@ -140,6 +141,22 @@ export function compileRules(project: Project): Rule[] {
           : { action: 'ui.message', text: o.message! }],
       });
     }
+  }
+
+  // 道具組合：兩個道具都在背包裡 → 兩個都拿走，換成組合出來的道具
+  for (const c of project.combos ?? []) {
+    if (!c.a || !c.b || c.a === c.b || !c.result) continue;
+    rules.push({
+      id: `auto_combo_${c.id}`,
+      when: comboTrigger(c.a, c.b),
+      if: [{ type: 'hasItem', item: c.a }, { type: 'hasItem', item: c.b }],
+      then: [
+        { action: 'inventory.remove', item: c.a },
+        { action: 'inventory.remove', item: c.b },
+        { action: 'inventory.add', item: c.result },
+        { action: 'ui.message', text: c.message?.trim() || `組合成功！獲得：${itemName(c.result)}` },
+      ],
+    });
   }
   return rules;
 }

@@ -553,7 +553,6 @@ body.mode-edit #playUI { display: none; }
 
 .ed-room-actions { margin-top: 6px; }
 .ed-room-actions button { flex: 1; }
-.ed-map-card { width: min(900px, 100%); }
 .ed-rules-card { width: min(820px, 100%); }
 .ed-rules-scroll { max-height: 62vh; margin: 10px 0; padding-right: 6px; overflow: auto; }
 .ed-rules section { margin-bottom: 16px; }
@@ -580,8 +579,6 @@ body.mode-edit #playUI { display: none; }
 .ed-rule-line .ed-rule-text { width: 230px; }
 .ed-rule-word { color: var(--muted); font-size: 13px; }
 .ed-rule-x { padding: 4px 8px; }
-.ed-map-scroll { max-height: 60vh; margin: 12px 0; overflow: auto; border-radius: 10px; background: rgba(0, 0, 0, .3); }
-.ed-map { display: block; }
 /* 謎題流程圖 */
 .ed-flow-card { width: min(1500px, calc(100vw - 48px)); }
 .ed-room-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -617,18 +614,26 @@ body.mode-edit #playUI { display: none; }
 .ed-flow-node.fast rect { stroke: #ff3d9a; stroke-width: 2.5; }
 .ed-flow-step { fill: #ff3d9a; stroke: #1a1410; stroke-width: 2; }
 .ed-flow-step-num { fill: #fff; font: 700 12px sans-serif; text-anchor: middle; }
-.ed-map-node { cursor: pointer; }
-.ed-map-node rect { fill: #2a2119; stroke: var(--glass-border); stroke-width: 1.5; }
-.ed-map-node:hover rect { stroke: var(--gold); }
-.ed-map-node.on rect { fill: #3b2e1d; stroke: var(--gold); stroke-width: 2; }
-.ed-map-node.lost rect { stroke: var(--danger); stroke-dasharray: 4 3; }
-.ed-map-name { fill: var(--gold-light); font: 700 14px var(--font-serif); text-anchor: middle; }
-.ed-map-sub { fill: var(--muted); font-size: 11px; text-anchor: middle; }
-.ed-map-node.lost .ed-map-sub { fill: var(--danger); }
-.ed-map-link { stroke: var(--gold); stroke-width: 2; }
-.ed-map-link.turn { stroke: #8fb8e8; stroke-dasharray: 6 4; }
-.ed-map-head { fill: var(--gold); }
-.ed-map-label { fill: var(--text); font-size: 12px; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #17120c; stroke-width: 5px; stroke-linejoin: round; }
+/* 組合：紫色虛線 */
+.ed-flow-link.combines { stroke: #c49cf0; stroke-width: 2; stroke-dasharray: 3 3; }
+/* 可以點的線：上面疊一條看不見的粗線，滑過去時原本的線變粗 */
+.ed-flow-hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; pointer-events: stroke; }
+.ed-flow-link.hover { stroke-width: 4; opacity: 1 !important; filter: drop-shadow(0 0 4px rgba(255, 255, 255, .5)); }
+/* 拉線用的圓點：滑過格子時才明顯 */
+.ed-flow-port { fill: #1a1410; stroke: var(--gold); stroke-width: 2; opacity: .55; cursor: crosshair; transition: opacity .15s; }
+.ed-flow-node:hover .ed-flow-port, .ed-flow-port:hover { opacity: 1; fill: var(--gold); }
+.ed-flow.linking, .ed-flow.linking .ed-flow-node { cursor: crosshair; }
+.ed-flow-drag { fill: none; stroke: var(--gold-light); stroke-width: 2.5; stroke-dasharray: 6 4; pointer-events: none; }
+.ed-flow-node.link-target rect { stroke: var(--gold-light); stroke-width: 3; fill: #3a2e1e; }
+/* 物件設定裡的組合清單 */
+.ed-combo-list { margin: 0 0 8px; padding-left: 18px; font-size: 13px; line-height: 1.8; }
+/* 房間地圖：格子和線沿用謎題流程圖的樣子（.ed-flow-node、.ed-flow-link），這裡只放不一樣的地方 */
+.ed-flow-node.on rect { fill: #3b2e1d; stroke: var(--gold); stroke-width: 2.5; }
+.ed-map-link.door, .ed-map-link.stairs { stroke: var(--gold); stroke-width: 2.2; }
+.ed-map-link.turn, .ed-map-link.start { stroke: #8fb8e8; stroke-dasharray: 6 4; }
+.ed-map-head.door { fill: var(--gold); }
+.ed-map-head.turn { fill: #8fb8e8; }
+.ed-map-label { fill: var(--text); font-size: 12px; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: #17120c; stroke-width: 5px; stroke-linejoin: round; pointer-events: none; }
 
 /* 螢幕較窄時把側欄縮窄 */
 @media (max-width: 1100px) {
