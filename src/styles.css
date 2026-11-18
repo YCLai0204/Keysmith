@@ -302,6 +302,107 @@ button { font-family: inherit; }
 }
 .inv-fly { position: fixed; z-index: 7; box-sizing: border-box; pointer-events: none; filter: drop-shadow(0 0 10px rgba(255, 226, 160, .9)); }
 .inv-fly svg { width: 100%; height: 100%; }
+/* 包包：道具欄右邊的按鈕，6 格放滿後新拿到的東西放進來（跳一下），右上角是裡面有幾樣 */
+#inventory .slot, .bag-slot { touch-action: none; }
+.bag-btn {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  margin-left: 6px;
+  padding: 7px;
+  border: 0;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 40%, #4a3320, #1e150d);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, .7), 0 0 0 2px #6b4c26, 0 0 0 3px #c39a55;
+  cursor: pointer;
+  transition: transform .15s, box-shadow .15s;
+}
+.bag-btn svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .6)); }
+.bag-btn:hover { transform: translateY(-3px); }
+.bag-btn.open, .bag-btn.selected { box-shadow: inset 0 3px 8px rgba(0, 0, 0, .6), 0 0 0 2px #f3d28d, 0 0 14px 3px rgba(243, 210, 141, .45); }
+.bag-count {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: #c0392b;
+  box-shadow: 0 0 0 2px #2c1d12;
+  color: #fff;
+  font: 700 12px/22px var(--font-sans, sans-serif);
+}
+.bag-count:empty { display: none; }
+.bag-btn.bump { animation: bag-bump .6s ease-out; }
+@keyframes bag-bump {
+  0% { transform: scale(1); }
+  25% { transform: scale(1.25) rotate(-8deg); }
+  50% { transform: scale(.95) rotate(6deg); }
+  75% { transform: scale(1.08) rotate(-3deg); }
+  100% { transform: scale(1); }
+}
+/* 打開的包包：像抽屜一樣貼在道具欄正上方，寬度和道具欄一樣、格子一樣大（上下對齊）；
+   關著時 visibility: hidden（不佔畫面更新） */
+.bag-panel {
+  --cell: 64px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 6;
+  padding: 8px 8px 6px;
+  border: 1px solid rgba(0, 0, 0, .6);
+  border-radius: 16px;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .025) 0 2px, transparent 2px 7px),
+    linear-gradient(180deg, #3e2a1b, #2c1d12);
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .12);
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity .15s, transform .15s, visibility 0s .15s;
+}
+.bag-panel.open { visibility: visible; opacity: 1; transform: none; transition: opacity .15s, transform .15s; }
+.bag-head { display: flex; align-items: center; gap: 10px; margin: 0 4px 4px; }
+.bag-head h4 { margin: 0; color: var(--gold-light); font: 700 14px var(--font-serif); white-space: nowrap; }
+.bag-head small { flex: 1; overflow: hidden; color: #b9a27c; font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.bag-close { flex: none; padding: 2px 8px; border: 0; border-radius: 8px; background: rgba(0, 0, 0, .3); color: #e8dcc6; cursor: pointer; }
+.bag-close:hover { background: rgba(0, 0, 0, .5); }
+/* 格子的金框、選取時的光暈都在格子外面一圈：四周留空間，捲動時才不會被切掉 */
+.bag-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--cell));
+  gap: 8px;
+  max-height: calc(var(--cell) * 2 + 8px + 12px);
+  padding: 6px 4px;
+  overflow-y: auto;
+}
+.bag-slot {
+  width: var(--cell);
+  height: var(--cell);
+  padding: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 40%, #2a2420, #120f0c);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, .8), 0 0 0 2px #6b4c26, 0 0 0 3px #c39a55;
+  cursor: grab;
+  transition: box-shadow .15s, filter .15s;
+}
+.bag-slot svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .6)); }
+.bag-slot:hover { filter: brightness(1.15); }
+.bag-slot.selected { box-shadow: inset 0 3px 8px rgba(0, 0, 0, .6), 0 0 0 2px #f3d28d, 0 0 12px 3px rgba(243, 210, 141, .55); }
+.bag-empty { grid-column: 1 / -1; margin: 4px 2px; color: #c9b896; font-size: 13px; line-height: 1.5; }
+/* 包包打開時，底部的提示和「解鎖」按鈕往上移到包包上面（--bag-lift 是包包的高度，由 inventoryBar.ts 設定） */
+#hint, #btnUnlock { transition: translate .15s; }
+@media (min-height: 501px) {
+  body.bag-open #hint, body.bag-open #btnUnlock { translate: 0 calc(-1 * var(--bag-lift, 0px)); }
+}
+/* 拖曳中：圖示跟著手指 / 滑鼠，放得下的地方亮起來，原本的位置變淡 */
+.inv-drag { position: fixed; z-index: 8; width: 56px; height: 56px; pointer-events: none; transform: translate(-50%, -50%) scale(1.15); filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .6)) drop-shadow(0 0 8px rgba(255, 226, 160, .7)); }
+.inv-drag svg { width: 100%; height: 100%; }
+#inventory .slot.drop-over, .bag-btn.drop-over, .bag-panel.drop-over { box-shadow: inset 0 3px 8px rgba(0, 0, 0, .6), 0 0 0 2px #f3d28d, 0 0 18px 4px rgba(243, 210, 141, .55); }
+.drag-source svg { opacity: .35; }
 
 /* 點到東西時的光環 */
 .tap-ring {
@@ -800,7 +901,12 @@ button { font-family: inherit; }
 
 /* ---------- 手機 ---------- */
 @media (max-width: 600px) {
-  #inventory .slot { width: 50px; height: 50px; padding: 7px; }
+  /* 6 格 + 包包要排得下（最窄 360px 的手機） */
+  #inventory { gap: 6px; padding: 6px; }
+  #inventory .slot, .bag-btn { width: 44px; height: 44px; padding: 6px; }
+  .bag-btn { margin-left: 4px; }
+  .bag-panel { --cell: 44px; padding: 6px 6px 4px; }
+  .bag-slot { padding: 6px; }
   #hint { bottom: 86px; font-size: 12px; }
   #btnUnlock { bottom: 124px; }
   .lock-card { padding: 18px 14px 14px; }
@@ -815,7 +921,12 @@ button { font-family: inherit; }
   /* 左箭頭貼著螢幕邊緣，背包排在它右邊 */
   .nav-arrow { width: 40px; height: 72px; margin-top: -36px; }
   .nav-arrow svg { width: 18px; height: 18px; }
-  #inventory .slot { width: 42px; height: 42px; padding: 6px; }
+  #inventory .slot, .bag-btn { width: 42px; height: 42px; padding: 6px; }
+  /* 包包在直排的最下面，打開的包包放在道具欄右邊、從下往上長 */
+  .bag-btn { margin: 4px 0 0; }
+  /* 道具欄在左邊直排：包包開在它右邊，底部往上抬，不擋到畫面底下的提示 */
+  .bag-panel { --cell: 42px; right: auto; left: calc(100% + 8px); bottom: 40px; width: calc(var(--cell) * 5 + 8px * 4 + 26px); transform: translateX(-10px); }
+  .bag-slot { padding: 6px; }
   #hint { bottom: 8px; padding: 4px 12px; font-size: 12px; }
   #btnUnlock { bottom: 40px; padding: 8px 20px; font-size: 14px; }
   #topbar { top: 10px; left: 108px; }

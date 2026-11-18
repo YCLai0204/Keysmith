@@ -1,3 +1,4 @@
+import type { InventoryLayout } from '../ui/inventoryBar';
 import type { EngineSnapshot } from '../core/engine';
 import { $ } from '../ui/dom';
 
@@ -16,6 +17,8 @@ export interface SaveData {
   /** 已經玩了多久（毫秒，只算畫面開著的時間） */
   elapsed: number;
   savedAt: number;
+  /** 哪些道具放在道具欄的哪一格、哪些在包包（舊的存檔沒有：照拿到的順序放） */
+  inv?: InventoryLayout;
 }
 
 const PREFIX = 'keysmith.save.';

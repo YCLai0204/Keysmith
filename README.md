@@ -118,7 +118,7 @@ src/
 │  └─ inspectView.ts     #   360° 旋轉、自動置中
 └─ ui/
    ├─ panel.ts           # 控制面板、提示文字
-   ├─ inventoryBar.ts    # 背包欄
+   ├─ inventoryBar.ts    # 道具欄（6 格）和包包：放滿後放進包包、包包裡可以選取和組合、拖曳換位置
    ├─ itemIcons.ts       # 道具的圖示（背包和零件的 3D 模型共用；零件的圓窗畫著組合後變成的東西）
    ├─ lockDialog.ts      # 密碼鎖視窗：數字 / 日期 / 字母 / 顏色 / 符號轉盤、文字輸入框、方向鍵
    ├─ hintDialog.ts      # 提示視窗（一次看一個，看過的會留著）

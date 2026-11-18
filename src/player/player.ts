@@ -80,7 +80,6 @@ export class Player {
   /** 光點、火花、晃動等小特效 */
   private readonly fx = new Effects();
   /** 背包裡已經顯示的道具（新拿到的會從點的地方飛進背包） */
-  private shownItems: string[] = [];
 
   private baseExposure = 1;
   private brightness = DEFAULT_BRIGHTNESS;
@@ -145,7 +144,7 @@ export class Player {
       onUnlock: () => this.inspected && this.openLock(this.inspected.id),
       onBack: () => this.exitInspect(),
     }, LOW);
-    this.inventory = new InventoryBar(id => this.selectItem(id), id => partEmblem(this.engine.project, id));
+    this.inventory = new InventoryBar(id => this.selectItem(id), id => partEmblem(this.engine.project, id), () => this.scheduleSave());
 
     this.bindInput();
     $('hintBtn').onclick = () => this.openHints();
@@ -164,8 +163,9 @@ export class Player {
       this.engine.restore(save.engine);
       for (const [k, v] of save.hints ?? []) this.hintsShown.set(k, v);
       this.elapsedBase = save.elapsed || 0;
-      this.shownItems = [...this.engine.inventory];     // 背包裡原本就有的東西不用再飛一次
-      this.renderInventory();
+      // 哪些東西放在道具欄、哪些在包包照上次的排；原本就有的東西不用再飛一次
+      this.inventory.setLayout(save.inv);
+      this.renderInventory(false);
     } else save = null;
     this.enterScene(this.engine.scene);
     this.panel.setStats(`${LOW ? '低畫質' : '原畫質'}｜貼圖 ${TEX}px｜第一個房間生成耗時 ${Math.round(performance.now() - t0)} ms`);
@@ -218,7 +218,10 @@ export class Player {
   private saveNow() {
     if (!this.saving || !this.saveKey) return;
     clearTimeout(this.saveTimer);
-    saveProgress(this.saveKey, { v: 1, engine: this.engine.snapshot(), hints: [...this.hintsShown], elapsed: this.elapsed, savedAt: Date.now() });
+    saveProgress(this.saveKey, {
+      v: 1, engine: this.engine.snapshot(), hints: [...this.hintsShown], elapsed: this.elapsed, savedAt: Date.now(),
+      inv: this.inventory.getLayout(),
+    });
   }
 
   /** 通關、重新開始：清掉存檔，之後也不再存 */
@@ -517,11 +520,10 @@ export class Player {
     this.refreshFlashlight();
   }
 
-  private renderInventory() {
+  /** 更新道具欄；fly = 新拿到的東西從點的地方飛進道具欄（或包包） */
+  private renderInventory(fly = true) {
     const items = this.engine.inventory.map(id => this.engine.item(id)).filter((i): i is ItemDef => !!i);
-    this.inventory.render(items, this.selectedItem);
-    items.forEach((item, i) => { if (!this.shownItems.includes(item.id)) this.inventory.flyIn(i, this.pointer); });
-    this.shownItems = items.map(i => i.id);
+    this.inventory.render(items, this.selectedItem, fly ? this.pointer : null);
   }
 
   // ---------- 操作 ----------

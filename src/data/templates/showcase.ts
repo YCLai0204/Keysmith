@@ -1,9 +1,9 @@
-import type { Color, FloorKind, LockDef, ObjectDef, Project, Rule, SceneDef, WallKind } from '../../core/types';
+import type { Color, FloorKind, ItemDef, LockDef, ObjectDef, Project, Rule, SceneDef, WallKind } from '../../core/types';
 
 /**
  * 模板「機關展示館」：前 17 個房間每間放一種解謎工具，答案直接寫在牆上，方便測試和觀察每種機關；
  * 第 4 關「物件展示」把每種物件的每個外觀都擺出來（地上標名稱），方便一次比較。
- * 分成 4 個大關；第 2 關的「道具組合」示範零件和組合（鑰匙柄 + 鑰匙齒 = 鑰匙）；
+ * 分成 4 個大關；第 2 關的「道具組合」示範零件和組合（鑰匙柄 + 鑰匙齒 = 鑰匙），「包包」放 12 樣東西讓道具欄塞滿、多的放進包包；
  * 第 3 關的「規則・計數」「規則・燭台」示範進階規則與變數（打開 3 個暗格 → 寶箱打開；點亮 2 個燭台 → 櫃子打開），
  * 「規則・跟著打開」示範在謎題流程圖拉線做出來的規則（左邊木箱打開 → 右邊木箱跟著打開）。
  * 第一個房間是「目錄」：牆上每個房間一個按鈕，按了直接傳送過去；其他每個房間左上角都有「回目錄」按鈕（都是進階規則）。
@@ -38,6 +38,15 @@ interface RoomStyleArgs { wall?: Color; wallKind?: WallKind; wainscot?: Color; f
 function room(id: string, name: string, style: RoomStyleArgs, objects: ObjectDef[], extra: Partial<SceneDef> = {}): SceneDef {
   return { id, name, time: 'day', room: { ...style }, objects, ...extra };
 }
+
+/** 「包包」房間地上的 12 樣東西：[代號, 物件種類, 名稱]（前 6 個排前面一排） */
+const BAG_STUFF: [string, ObjectDef['kind'], string][] = [
+  ['iron', 'key', '鐵鑰匙'], ['silver', 'key', '銀鑰匙'], ['gold', 'key', '金鑰匙'],
+  ['flash', 'flashlight', '手電筒'], ['lighter', 'lighter', '打火機'], ['gear', 'part', '齒輪'],
+  ['head', 'part', '鑰匙柄'], ['blade', 'part', '鑰匙齒'], ['bulb', 'part', '燈泡'],
+  ['battery', 'part', '電池'], ['coin', 'part', '銅幣'], ['gem', 'part', '紅寶石'],
+];
+const BAG_ICON: Record<string, ItemDef['icon']> = { key: 'key', flashlight: 'flashlight', lighter: 'lighter', part: 'part' };
 
 const scenes: SceneDef[] = [
   room('sc_hall', '大廳・數字鎖', { wall: [218, 208, 190] }, [
@@ -169,7 +178,23 @@ const scenes: SceneDef[] = [
     },
     {
       id: 'sc_combo_note', kind: 'note', name: '木箱裡的紙條', parent: 'sc_combo_chest', position: [0, 0.36, 0],
-      message: '道具組合在編輯器左邊的「🔗 道具組合」設定：道具 A ＋ 道具 B ＝ 新的道具。零件（鑰匙柄、鑰匙齒、齒輪、寶石）在物件庫的「道具」裡。',
+      message: '道具組合在編輯器左邊的「🔗 道具組合」設定：道具 A ＋ 道具 B ＝ 新的道具。零件在物件庫的「道具」裡，名稱自己取。',
+    },
+  ]),
+  // 包包：地上 12 樣東西，全部撿起來會塞滿道具欄的 6 格、多的放進包包；兩組組合可以在包包裡試
+  room('sc_bag', '包包', { wall: [214, 200, 180], floor: 'lightwood' }, [
+    title('sc_bag', '包包'),
+    wallText('sc_bag_tip', '把地上的東西全部撿起來：道具欄 6 格放滿後，會放進右邊的包包', 0, 2.05, 0.15),
+    wallText('sc_bag_tip2', '點包包打開 → 拖到格子裡 / 在包包裡組合', 0, 1.78, 0.15),
+    wallText('sc_bag_tip3', '鑰匙柄 + 鑰匙齒 = 寶箱鑰匙（打開寶箱）　燈泡 + 電池 = 小手電筒', 0, 1.5, 0.13),
+    ...BAG_STUFF.map(([key, kind, name], i): ObjectDef => ({
+      id: `sc_bag_${key}`, kind, name,
+      position: [+((i % 6 - 2.5) * 0.75).toFixed(2), kind === 'key' ? 0.01 : 0, i < 6 ? -0.7 : -1.5],
+      rotationY: 0.3 + (i % 3) * 0.4, gives: `sc_item_bag_${key}`,
+    })),
+    {
+      id: 'sc_bag_chest', kind: 'chest', name: '寶箱', position: [0, 0, -2.3], inspectable: true,
+      requires: 'sc_item_bag_chestkey', openMessage: '✓ 用拼好的寶箱鑰匙打開了！',
     },
   ]),
   room('sc_count', '規則・計數', { wallKind: 'wallpaper', wall: [225, 215, 235], floor: 'lightwood' }, [
@@ -378,7 +403,7 @@ scenes.splice(scenes.findIndex(sc => sc.id === 'sc_hotspot'), 0,
 // 分成 4 個大關（只是整理用；最前面再加一個「目錄」大關，見下面）
 const CHAPTERS: { id: string; name: string; rooms: string[] }[] = [
   { id: 'sc_ch1', name: '密碼鎖', rooms: ['sc_hall', 'sc_date', 'sc_letters', 'sc_text', 'sc_colors', 'sc_symbols', 'sc_dirs', 'sc_pattern', 'sc_dial'] },
-  { id: 'sc_ch2', name: '道具與機關', rooms: ['sc_buttons', 'sc_key', 'sc_desk', 'sc_flash', 'sc_dark', 'sc_combo'] },
+  { id: 'sc_ch2', name: '道具與機關', rooms: ['sc_buttons', 'sc_key', 'sc_desk', 'sc_flash', 'sc_dark', 'sc_combo', 'sc_bag'] },
   { id: 'sc_ch3', name: '暗格與規則', rooms: ['sc_count', 'sc_rulecandle', 'sc_link', 'sc_hotspot'] },
   { id: 'sc_ch4', name: '物件展示', rooms: ['sc_gal_chest', 'sc_gal_cabinet', 'sc_gal_desk', 'sc_gal_desk2', 'sc_gal_safe', 'sc_gal_shelf', 'sc_gal_shelf2', 'sc_gal_table', 'sc_gal_decor', 'sc_gal_items'] },
 ];
@@ -469,8 +494,15 @@ export const showcaseTemplate: Project = {
     { id: 'sc_item_head', name: '鑰匙柄', description: '斷掉的鑰匙，只剩下握的地方。', icon: 'part' },
     { id: 'sc_item_blade', name: '鑰匙齒', description: '斷掉的鑰匙，只剩下前面有齒的部分。', icon: 'part' },
     { id: 'sc_item_combokey', name: '拼好的鑰匙', description: '鑰匙柄和鑰匙齒拼起來的鑰匙。', icon: 'key' },
+    ...BAG_STUFF.map(([key, kind, name]): ItemDef => ({ id: `sc_item_bag_${key}`, name, description: '「包包」房間撿到的東西。', icon: BAG_ICON[kind] })),
+    { id: 'sc_item_bag_chestkey', name: '寶箱鑰匙', description: '鑰匙柄和鑰匙齒拼起來的鑰匙，可以打開「包包」房間的寶箱。', icon: 'key' },
+    { id: 'sc_item_bag_torch', name: '小手電筒', description: '燈泡裝上電池做成的手電筒。', icon: 'flashlight' },
   ],
-  combos: [{ id: 'sc_combo', a: 'sc_item_head', b: 'sc_item_blade', result: 'sc_item_combokey', message: '✓ 兩半拼在一起，變成一把完整的鑰匙！' }],
+  combos: [
+    { id: 'sc_combo', a: 'sc_item_head', b: 'sc_item_blade', result: 'sc_item_combokey', message: '✓ 兩半拼在一起，變成一把完整的鑰匙！' },
+    { id: 'sc_bag_combo1', a: 'sc_item_bag_head', b: 'sc_item_bag_blade', result: 'sc_item_bag_chestkey', message: '✓ 拼成寶箱鑰匙了！' },
+    { id: 'sc_bag_combo2', a: 'sc_item_bag_bulb', b: 'sc_item_bag_battery', result: 'sc_item_bag_torch', message: '✓ 燈泡裝上電池，做成小手電筒了！' },
+  ],
   scenes,
   rules,
   variables: [{ name: '暗格', initial: 0 }, { name: '燭光', initial: 0 }],

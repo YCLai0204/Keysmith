@@ -2,62 +2,305 @@ import type { ItemDef } from '../core/types';
 import { $ } from './dom';
 import { itemIcon } from './itemIcons';
 
-const SLOTS = 6;
+/** 道具欄有幾格；放滿後新拿到的東西放進包包 */
+export const SLOTS = 6;
 
-/** 畫面底部的背包欄：點一下選取道具，再點物件即可使用 */
+/** 道具怎麼放：6 格各放哪個道具（空格 = null），其他的在包包裡（照放進去的順序） */
+export interface InventoryLayout {
+  slots: (string | null)[];
+  bag: string[];
+}
+
+/** 拖曳的來源 / 放下的地方：第幾格，或包包 */
+type Spot = number | 'bag';
+
+/** 包包的圖示：皮革背包、黃銅扣環 */
+const BAG_ICON = `<svg viewBox="0 0 64 64" aria-hidden="true">
+  <path d="M23 21 C23 9 41 9 41 21" fill="none" stroke="#3a2412" stroke-width="4" stroke-linecap="round"/>
+  <rect x="10" y="20" width="44" height="34" rx="8" fill="#8a5a2b" stroke="#3a2412" stroke-width="2"/>
+  <path d="M14 47 H50" stroke="#b07c46" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <path d="M10 29 Q32 41 54 29 V25 Q54 20 49 20 H15 Q10 20 10 25 Z" fill="#6e4520" stroke="#3a2412" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="28" y="30" width="8" height="9" rx="1.5" fill="#d4a857" stroke="#7a5418" stroke-width="1.5"/>
+</svg>`;
+
+/**
+ * 畫面底部的道具欄：6 格 + 包包。點一下選取道具，再點物件即可使用；選了一個再點另一個 = 組合。
+ * 6 格放滿後新拿到的東西放進包包（包包跳一下）；包包打開後裡面的東西一樣可以點選、組合，
+ * 也可以拖到 6 格裡（格子裡原本的東西換進包包）；格子之間可以拖曳換位置，也可以拖回包包。
+ * 東西放在哪一格只是畫面上的排列，遊戲進度（背包裡有什麼）在規則引擎裡。
+ */
 export class InventoryBar {
   private readonly el = $('inventory');
+  private layout: InventoryLayout = { slots: Array<string | null>(SLOTS).fill(null), bag: [] };
+  private items = new Map<string, ItemDef>();
+  private selected: string | null = null;
+  private readonly slotEls: HTMLButtonElement[] = [];
+  private readonly bagBtn: HTMLButtonElement;
+  private readonly bagCount: HTMLElement;
+  private readonly bagPanel: HTMLElement;
+  private readonly bagTitle: HTMLElement;
+  private readonly bagGrid: HTMLElement;
+  /** 剛拖曳完：這次放開不算「點一下」 */
+  private dragged = false;
 
   /**
-   * onSelect：點了某個道具；emblemOf：零件組合後會變成什麼（畫在拼圖中間的圓窗裡，見 core/items.ts 的 partEmblem）
+   * onSelect：點了某個道具；emblemOf：零件組合後會變成什麼（畫在拼圖中間的圓窗裡，見 core/items.ts 的 partEmblem）；
+   * onLayout：玩家拖曳換了位置（存進度用）
    */
   constructor(
     private readonly onSelect: (itemId: string) => void,
     private readonly emblemOf: (itemId: string) => ItemDef['icon'] | undefined = () => undefined,
+    private readonly onLayout: () => void = () => {},
   ) {
-    this.render([], null);
-  }
-
-  render(items: ItemDef[], selected: string | null) {
-    const slots: HTMLElement[] = [];
     for (let i = 0; i < SLOTS; i++) {
-      const item = items[i];
       const slot = document.createElement('button');
       slot.className = 'slot';
-      if (item) {
-        slot.innerHTML = itemIcon(item.icon, item.icon === 'part' ? this.emblemOf(item.id) : undefined);
-        slot.title = `${item.name}：${item.description}`;
-        slot.classList.toggle('selected', item.id === selected);
-        slot.onclick = () => this.onSelect(item.id);
-      } else {
-        slot.disabled = true;
-      }
-      slots.push(slot);
+      slot.dataset.slot = String(i);
+      slot.onclick = () => {
+        const id = this.layout.slots[i];
+        if (id && !this.dragged) this.onSelect(id);
+      };
+      this.bindDrag(slot, () => {
+        const id = this.layout.slots[i];
+        return id ? { id, from: i } : null;
+      });
+      // 格子一直是同一個元素：「剛拿到亮一下」播完要拿掉，下次才會再播
+      slot.addEventListener('animationend', () => slot.classList.remove('got'));
+      this.slotEls.push(slot);
     }
-    this.el.replaceChildren(...slots);
+
+    this.bagBtn = document.createElement('button');
+    this.bagBtn.className = 'bag-btn';
+    this.bagBtn.title = '包包：道具欄放滿後，新拿到的東西會放在這裡';
+    this.bagBtn.innerHTML = BAG_ICON;
+    this.bagCount = document.createElement('span');
+    this.bagCount.className = 'bag-count';
+    this.bagBtn.append(this.bagCount);
+    this.bagBtn.onclick = () => { if (!this.dragged) this.toggleBag(); };
+    this.bagBtn.addEventListener('animationend', () => this.bagBtn.classList.remove('bump'));
+
+    this.bagPanel = document.createElement('div');
+    this.bagPanel.className = 'bag-panel';
+    this.bagTitle = document.createElement('h4');
+    const close = document.createElement('button');
+    close.className = 'bag-close';
+    close.textContent = '✕';
+    close.title = '關上包包';
+    close.onclick = () => this.toggleBag(false);
+    const tip = document.createElement('small');
+    tip.textContent = '點選・組合・拖到道具欄';
+    const head = document.createElement('div');
+    head.className = 'bag-head';
+    head.append(this.bagTitle, tip, close);
+    this.bagGrid = document.createElement('div');
+    this.bagGrid.className = 'bag-grid';
+    this.bagPanel.append(head, this.bagGrid);
+
+    this.el.replaceChildren(...this.slotEls, this.bagBtn, this.bagPanel);
+    this.draw();
   }
 
-  /** 新拿到的道具：圖示從 from（點的地方）劃一道弧線飛進第 index 格，格子亮一下 */
-  flyIn(index: number, from: { x: number; y: number }) {
-    const slot = this.el.children[index] as HTMLElement | undefined;
-    if (!slot) return;
-    const r = slot.getBoundingClientRect();
+  /** 打開 / 關上包包（不給就是切換） */
+  toggleBag(open = !this.bagPanel.classList.contains('open')) {
+    this.bagPanel.classList.toggle('open', open);
+    this.bagBtn.classList.toggle('open', open);
+    this.liftOthers();
+  }
+
+  /** 包包打開時，底部的提示文字往上移到包包上面（不然會被蓋住），移多少照包包的高度 */
+  private liftOthers() {
+    const open = this.bagPanel.classList.contains('open');
+    document.body.classList.toggle('bag-open', open);
+    document.documentElement.style.setProperty('--bag-lift', `${open ? this.bagPanel.offsetHeight + 8 : 0}px`);
+  }
+
+  /** 現在的排列（存進度用） */
+  getLayout(): InventoryLayout {
+    return { slots: [...this.layout.slots], bag: [...this.layout.bag] };
+  }
+
+  /** 接著上次的進度玩：照存的排列放（之後 render 時，已經不在背包裡的會清掉、多出來的照常放） */
+  setLayout(layout: InventoryLayout | undefined) {
+    if (!layout || !Array.isArray(layout.slots) || !Array.isArray(layout.bag)) return;
+    const slots = Array.from({ length: SLOTS }, (_, i) => (typeof layout.slots[i] === 'string' ? layout.slots[i] : null));
+    this.layout = { slots, bag: layout.bag.filter(id => typeof id === 'string' && !slots.includes(id)) };
+  }
+
+  /**
+   * 照背包裡的道具更新畫面：用掉的拿掉（格子空出來），新拿到的放進第一個空格，沒有空格就放進包包。
+   * from = 新拿到的東西從畫面哪裡飛過來（點的地方）；null = 不播動畫（例如接著上次的進度玩）
+   */
+  render(items: ItemDef[], selected: string | null, from: { x: number; y: number } | null = null) {
+    this.items = new Map(items.map(i => [i.id, i]));
+    this.selected = selected;
+    const L = this.layout;
+    L.slots = L.slots.map(id => (id && this.items.has(id) ? id : null));
+    L.bag = L.bag.filter(id => this.items.has(id));
+    const landed: { id: string; at: Spot }[] = [];
+    for (const { id } of items) {
+      if (L.slots.includes(id) || L.bag.includes(id)) continue;
+      const free = L.slots.indexOf(null);
+      if (free >= 0) L.slots[free] = id;
+      else L.bag.push(id);
+      landed.push({ id, at: free >= 0 ? free : 'bag' });
+    }
+    this.draw();
+    if (!from) return;
+    for (const { id, at } of landed) this.flyIn(id, at, from);
+  }
+
+  private icon(id: string): string {
+    const item = this.items.get(id);
+    return item ? itemIcon(item.icon, item.icon === 'part' ? this.emblemOf(id) : undefined) : '';
+  }
+
+  private draw() {
+    const L = this.layout;
+    this.slotEls.forEach((slot, i) => {
+      const id = L.slots[i];
+      const item = id ? this.items.get(id) : undefined;
+      slot.innerHTML = item ? this.icon(item.id) : '';
+      slot.title = item ? `${item.name}：${item.description}` : '';
+      slot.disabled = !item;
+      slot.classList.toggle('selected', !!item && item.id === this.selected);
+    });
+    this.bagCount.textContent = L.bag.length ? String(L.bag.length) : '';
+    // 選了包包裡的東西、包包又關著：包包亮著，看得出選了什麼
+    this.bagBtn.classList.toggle('selected', !!this.selected && L.bag.includes(this.selected));
+    this.bagTitle.textContent = `包包（${L.bag.length}）`;
+    const cells = L.bag.map(id => {
+      const item = this.items.get(id)!;
+      const cell = document.createElement('button');
+      cell.className = 'bag-slot';
+      cell.innerHTML = this.icon(id);
+      cell.title = `${item.name}：${item.description}`;
+      cell.classList.toggle('selected', id === this.selected);
+      cell.onclick = () => { if (!this.dragged) this.onSelect(id); };
+      this.bindDrag(cell, () => ({ id, from: 'bag' }));
+      return cell;
+    });
+    if (!cells.length) {
+      const empty = document.createElement('p');
+      empty.className = 'bag-empty';
+      empty.textContent = '包包是空的。道具欄 6 格放滿後，新拿到的東西會放進來；也可以把格子裡的東西拖進來。';
+      cells.push(empty as unknown as HTMLButtonElement);
+    }
+    this.bagGrid.replaceChildren(...cells);
+    this.liftOthers();      // 東西多了一排、少了一排，包包的高度會變
+  }
+
+  /** 包包跳一下（有東西放進去時） */
+  private bump() {
+    this.bagBtn.classList.remove('bump');
+    void this.bagBtn.offsetWidth;      // 重新開始動畫
+    this.bagBtn.classList.add('bump');
+  }
+
+  // ---------- 拖曳 ----------
+
+  /** 按住拖曳：移動超過一點點才算拖曳（不然就是點一下）；放開時看放在哪一格或包包上 */
+  private bindDrag(el: HTMLElement, source: () => { id: string; from: Spot } | null) {
+    el.addEventListener('pointerdown', down => {
+      if (down.button !== 0) return;
+      const src = source();
+      if (!src) return;
+      let ghost: HTMLElement | null = null;
+      let over: HTMLElement | null = null;
+      const highlight = (target: HTMLElement | null) => {
+        if (target === over) return;
+        over?.classList.remove('drop-over');
+        over = target;
+        over?.classList.add('drop-over');
+      };
+      const move = (e: PointerEvent) => {
+        if (!ghost) {
+          if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 6) return;
+          ghost = document.createElement('div');
+          ghost.className = 'inv-drag';
+          ghost.innerHTML = this.icon(src.id);
+          document.body.append(ghost);
+          el.classList.add('drag-source');
+        }
+        ghost.style.left = `${e.clientX}px`;
+        ghost.style.top = `${e.clientY}px`;
+        highlight(this.dropElement(e.clientX, e.clientY));
+      };
+      const end = (e: PointerEvent) => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', end);
+        window.removeEventListener('pointercancel', end);
+        if (!ghost) return;
+        ghost.remove();
+        highlight(null);
+        el.classList.remove('drag-source');
+        this.dragged = true;
+        setTimeout(() => { this.dragged = false; });
+        if (e.type === 'pointerup') this.drop(src, this.dropSpot(e.clientX, e.clientY));
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+    });
+  }
+
+  /** 滑鼠下面可以放東西的地方：某一格、包包按鈕或打開的包包 */
+  private dropElement(x: number, y: number): HTMLElement | null {
+    const at = document.elementFromPoint(x, y);
+    return (at?.closest('#inventory .slot, #inventory .bag-btn, #inventory .bag-panel.open') as HTMLElement | null) ?? null;
+  }
+
+  private dropSpot(x: number, y: number): Spot | null {
+    const el = this.dropElement(x, y);
+    if (!el) return null;
+    return el.dataset.slot !== undefined ? Number(el.dataset.slot) : 'bag';
+  }
+
+  /** 放下：放進某一格（原本在那裡的東西換到拖過來的地方），或放回包包 */
+  private drop(src: { id: string; from: Spot }, to: Spot | null) {
+    const L = this.layout;
+    if (to === null || to === src.from) return;
+    if (to === 'bag') {
+      L.slots[src.from as number] = null;
+      L.bag.push(src.id);
+      this.bump();
+    } else {
+      const there = L.slots[to];
+      L.slots[to] = src.id;
+      if (src.from === 'bag') {
+        const i = L.bag.indexOf(src.id);
+        if (there) L.bag.splice(i, 1, there);
+        else L.bag.splice(i, 1);
+      } else {
+        L.slots[src.from] = there;
+      }
+    }
+    this.draw();
+    this.onLayout();
+  }
+
+  // ---------- 動畫 ----------
+
+  /** 新拿到的道具：圖示從 from（點的地方）劃一道弧線飛進那一格（或包包），到了之後亮一下（包包跳一下） */
+  private flyIn(id: string, at: Spot, from: { x: number; y: number }) {
+    const target = at === 'bag' ? this.bagBtn : this.slotEls[at];
+    const r = target.getBoundingClientRect();
     const ghost = document.createElement('div');
     ghost.className = 'inv-fly';
-    ghost.innerHTML = slot.innerHTML;
-    Object.assign(ghost.style, { left: `${from.x - r.width / 2}px`, top: `${from.y - r.height / 2}px`, width: `${r.width}px`, height: `${r.height}px`, padding: getComputedStyle(slot).padding });
+    ghost.innerHTML = this.icon(id);
+    Object.assign(ghost.style, { left: `${from.x - r.width / 2}px`, top: `${from.y - r.height / 2}px`, width: `${r.width}px`, height: `${r.height}px`, padding: getComputedStyle(target).padding });
     document.body.append(ghost);
-    slot.classList.add('incoming');
+    if (at !== 'bag') target.classList.add('incoming');
     const dx = r.left - (from.x - r.width / 2), dy = r.top - (from.y - r.height / 2);
     const land = () => {
       ghost.remove();
-      slot.classList.remove('incoming');
-      slot.classList.add('got');
+      if (at === 'bag') { this.bump(); return; }
+      target.classList.remove('incoming');
+      target.classList.add('got');
     };
     const anim = ghost.animate([
       { transform: 'translate(0, 0) scale(1.4)', opacity: 0 },
       { transform: `translate(${dx * 0.35}px, ${dy * 0.35 - 90}px) scale(1.25)`, opacity: 1, offset: 0.35 },
-      { transform: `translate(${dx}px, ${dy}px) scale(1)`, opacity: 1 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${at === 'bag' ? 0.5 : 1})`, opacity: 1 },
     ], { duration: 650, easing: 'ease-in-out' });
     anim.onfinish = land;
     anim.oncancel = land;
