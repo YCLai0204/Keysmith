@@ -38,6 +38,27 @@ function hiddenInk(mat: THREE.MeshStandardMaterial) {
   mat.customProgramCacheKey = () => 'keysmith-hidden-ink';
 }
 
+/**
+ * 把畫好的字轉成貼圖的像素（上下翻轉，貼圖的第一列在下面）。
+ * 透明的地方填上字的顏色：瀏覽器的畫布在透明處存的是黑色，貼圖縮小時字的邊緣會混到黑色，
+ * 淺色字（粉筆、金漆）會有一圈暗邊。表情符號（例如 ♈）畫出來本身有顏色，照原樣保留。
+ */
+function clueTexels(g2: CanvasRenderingContext2D, w: number, h: number, css: string): Uint8Array {
+  const src = g2.getImageData(0, 0, w, h).data;
+  const hex = parseInt(css.slice(1), 16);
+  const r = hex >> 16 & 255, g = hex >> 8 & 255, b = hex & 255;
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const from = y * w * 4, to = (h - 1 - y) * w * 4;
+    for (let i = 0; i < w * 4; i += 4) {
+      const a = src[from + i + 3];
+      if (a === 0) { out[to + i] = r; out[to + i + 1] = g; out[to + i + 2] = b; continue; }
+      out[to + i] = src[from + i]; out[to + i + 1] = src[from + i + 1]; out[to + i + 2] = src[from + i + 2]; out[to + i + 3] = a;
+    }
+  }
+  return out;
+}
+
 /** 從貼上去的表面浮起一點點，避免和表面閃爍重疊 */
 export const CLUE_LIFT = 0.002;
 
@@ -47,24 +68,37 @@ export function buildClue(def: ObjectDef): THREE.Group {
   const color = CLUE_COLORS[def.props?.color ?? 'ink']?.css ?? CLUE_COLORS.ink.css;
   const size = Number(def.props?.size) || DEFAULT_CLUE_SIZE;
 
-  const fontPx = 120, pad = 24;
+  // 字很長時縮小字級，讓圖片寬度不超過 4096（有些手機的顯示卡放不下更寬的圖）；
+  // 長到字級縮到 16 還放不下時（幾百個字），把字左右壓扁塞進去
+  const FONT = (px: number) => `bold ${px}px Georgia, "Noto Serif TC", "Microsoft JhengHei", serif`;
+  const MAX_TEXT_W = 3900;
   const canvas = document.createElement('canvas');
   const g2 = canvas.getContext('2d')!;
-  const font = `bold ${fontPx}px Georgia, "Noto Serif TC", "Microsoft JhengHei", serif`;
-  g2.font = font;
-  canvas.width = Math.ceil(g2.measureText(text).width) + pad * 2;
+  g2.font = FONT(120);
+  const fontPx = Math.max(16, Math.floor(120 * Math.min(1, MAX_TEXT_W / Math.max(1, g2.measureText(text).width))));
+  const pad = Math.round(fontPx * 0.2);
+  g2.font = FONT(fontPx);
+  const textW = Math.min(MAX_TEXT_W, Math.ceil(g2.measureText(text).width));
+  canvas.width = textW + pad * 2;
   canvas.height = fontPx + pad * 2;
-  g2.font = font;
+  g2.font = FONT(fontPx);
   g2.textAlign = 'center';
   g2.textBaseline = 'middle';
   g2.fillStyle = color;
-  g2.fillText(text, canvas.width / 2, canvas.height / 2 + fontPx * 0.04);
+  g2.fillText(text, canvas.width / 2, canvas.height / 2 + fontPx * 0.04, textW);
 
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = new THREE.DataTexture(clueTexels(g2, canvas.width, canvas.height, color), canvas.width, canvas.height);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
   tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  // 不丟掉任何半透明的地方（不用 alphaTest）。字在畫面上很小時（例如目錄的房間名稱，約 10 像素高），
+  // 細的筆畫縮小後只剩半透明；以前門檻 0.35 會把它們整段丟掉，字看起來缺一角（「日」的左邊不見）。
+  // 不寫入深度：字周圍透明的部分不會擋住後面的東西
   const mat = new THREE.MeshStandardMaterial({
-    map: tex, transparent: true, alphaTest: 0.35, roughness: 0.85,
+    map: tex, transparent: true, depthWrite: false, roughness: 0.85,
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   });
   if (def.props?.hidden === 'light') hiddenInk(mat);

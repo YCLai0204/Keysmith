@@ -33,7 +33,7 @@ function lockedChest(room: string, lock: LockDef, extra: Partial<ObjectDef> = {}
   };
 }
 
-interface RoomStyleArgs { wall?: Color; wallKind?: WallKind; wainscot?: Color; floor?: FloorKind; floorColor?: Color }
+interface RoomStyleArgs { wall?: Color; wallKind?: WallKind; wainscot?: Color | null; floor?: FloorKind; floorColor?: Color }
 
 function room(id: string, name: string, style: RoomStyleArgs, objects: ObjectDef[], extra: Partial<SceneDef> = {}): SceneDef {
   return { id, name, time: 'day', room: { ...style }, objects, ...extra };
@@ -420,19 +420,21 @@ const goto = (id: string, target: string, scene: string): Rule =>
   ({ id, when: { event: 'object.clicked', target }, then: [{ action: 'scene.goto', scene }] });
 const navRules: Rule[] = [];
 const indexObjects: ObjectDef[] = [
-  wallText(`${INDEX}_title`, '目錄：按按鈕直接到那個房間', 0, 2.76, 0.2, 'gold'),
+  // 目錄的牆是淺色的，金色的字看不清楚，用墨水色
+  wallText(`${INDEX}_title`, '目錄：按按鈕直接到那個房間', 0, 2.76, 0.2, 'ink'),
 ];
 CHAPTERS.forEach((c, row) => {
-  // 牆裙（下半部的木板）大約到 0.95 公尺高，最下面一排的名稱要在它上面
-  const y = +(2.36 - row * 0.38).toFixed(2);
-  indexObjects.push(wallText(`${INDEX}_ch${row + 1}`, c.name, -3.45, y, 0.13));
+  // 按鈕的底板高 0.28 公尺；一排佔 0.46 公尺，按鈕下面才放得下夠大的名稱（以前 0.38，名稱只能 0.1，畫面上糊成一團）。
+  // 最下面一排會低於牆裙的高度（0.9 公尺），所以目錄不放牆裙（見下面）
+  const y = +(2.4 - row * 0.46).toFixed(2);
+  indexObjects.push(wallText(`${INDEX}_ch${row + 1}`, c.name, -3.4, y, 0.15));
   c.rooms.forEach((id, k) => {
     const name = scenes.find(s => s.id === id)!.name;
     const x = +(-2.75 + k * 0.63).toFixed(2);
     const btn = `${INDEX}_go_${id}`;
     indexObjects.push(
       { id: btn, kind: 'button', name: `前往「${name}」`, position: [x, y, -2.996], props: { color: INDEX_COLORS[row] } },
-      wallText(`${btn}_label`, shortName(name), x, +(y - 0.2).toFixed(2), 0.1),
+      wallText(`${btn}_label`, shortName(name), x, +(y - 0.215).toFixed(3), 0.15),
     );
     navRules.push(goto(`${btn}_rule`, btn, id));
   });
@@ -445,8 +447,8 @@ for (const s of scenes) {
   );
   navRules.push(goto(`${btn}_rule`, btn, INDEX));
 }
-// 目錄的牆裙也用淺色，最下面一排的名稱才看得清楚
-scenes.unshift(room(INDEX, '目錄', { wall: [236, 230, 214], wainscot: [214, 204, 184], floor: 'lightwood' }, indexObjects));
+// 目錄不放牆裙（只剩踢腳板），整面淺色牆都可以排按鈕，最下面一排也看得清楚
+scenes.unshift(room(INDEX, '目錄', { wall: [236, 230, 214], wainscot: null, floor: 'lightwood' }, indexObjects));
 CHAPTERS.unshift({ id: 'sc_ch0', name: '目錄', rooms: [INDEX] });
 
 for (const c of CHAPTERS) for (const id of c.rooms) scenes.find(s => s.id === id)!.chapter = c.id;
