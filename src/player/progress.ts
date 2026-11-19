@@ -85,7 +85,8 @@ export function askPlayer(o: { title: string; message: string; yes: string; no: 
       resolve(v);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done(true); }
+      // Enter = 按下目前框起來的按鈕（用 Tab 換到「從頭開始」再按 Enter 就是從頭開始）
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done(document.activeElement !== no); }
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
     };
     addEventListener('keydown', onKey, true);

@@ -42,15 +42,18 @@ export class InventoryBar {
   private readonly bagGrid: HTMLElement;
   /** 剛拖曳完：這次放開不算「點一下」 */
   private dragged = false;
+  /** 上次「可以組合的道具跳一下」是為了選哪個道具跳的（換選別的才再跳，重畫時不會一直跳） */
+  private hoppedFor: string | null = null;
 
   /**
    * onSelect：點了某個道具；emblemOf：零件組合後會變成什麼（畫在拼圖中間的圓窗裡，見 core/items.ts 的 partEmblem）；
-   * onLayout：玩家拖曳換了位置（存進度用）
+   * onLayout：玩家拖曳換了位置（存進度用）；canCombine：這兩個道具現在組合得起來嗎（選了道具時，組得起來的跳一下、亮起來）
    */
   constructor(
     private readonly onSelect: (itemId: string) => void,
     private readonly emblemOf: (itemId: string) => ItemDef['icon'] | undefined = () => undefined,
     private readonly onLayout: () => void = () => {},
+    private readonly canCombine: (a: string, b: string) => boolean = () => false,
   ) {
     for (let i = 0; i < SLOTS; i++) {
       const slot = document.createElement('button');
@@ -64,8 +67,8 @@ export class InventoryBar {
         const id = this.layout.slots[i];
         return id ? { id, from: i } : null;
       });
-      // 格子一直是同一個元素：「剛拿到亮一下」播完要拿掉，下次才會再播
-      slot.addEventListener('animationend', () => slot.classList.remove('got'));
+      // 格子一直是同一個元素：「剛拿到亮一下」「可以組合跳一下」播完要拿掉，下次才會再播
+      slot.addEventListener('animationend', () => slot.classList.remove('got', 'hop'));
       this.slotEls.push(slot);
     }
 
@@ -104,7 +107,7 @@ export class InventoryBar {
   toggleBag(open = !this.bagPanel.classList.contains('open')) {
     this.bagPanel.classList.toggle('open', open);
     this.bagBtn.classList.toggle('open', open);
-    this.liftOthers();
+    this.draw();      // 包包按鈕「裡面有組得起來的東西」的光只在關著時亮；draw 最後也會調整提示文字的位置
   }
 
   /** 包包打開時，底部的提示文字往上移到包包上面（不然會被蓋住），移多少照包包的高度 */
@@ -154,8 +157,27 @@ export class InventoryBar {
     return item ? itemIcon(item.icon, item.icon === 'part' ? this.emblemOf(id) : undefined) : '';
   }
 
+  /** 選了道具時，可以和它組合的道具（沒選就是空的） */
+  combinable(): Set<string> {
+    const sel = this.selected;
+    return new Set(sel ? [...this.items.keys()].filter(id => this.canCombine(sel, id)) : []);
+  }
+
   private draw() {
     const L = this.layout;
+    const combo = this.combinable();
+    // 剛換選了一個道具：組得起來的跳一下（之後只亮著，不一直跳）
+    const hop = this.selected !== this.hoppedFor && combo.size > 0;
+    this.hoppedFor = this.selected;
+    const mark = (el: HTMLElement, id: string | null | undefined) => {
+      const can = !!id && combo.has(id);
+      el.classList.toggle('combinable', can);
+      if (can && hop) {
+        el.classList.remove('hop');
+        void el.offsetWidth;      // 重新開始動畫
+        el.classList.add('hop');
+      }
+    };
     this.slotEls.forEach((slot, i) => {
       const id = L.slots[i];
       const item = id ? this.items.get(id) : undefined;
@@ -163,10 +185,15 @@ export class InventoryBar {
       slot.title = item ? `${item.name}：${item.description}` : '';
       slot.disabled = !item;
       slot.classList.toggle('selected', !!item && item.id === this.selected);
+      mark(slot, item?.id);
     });
     this.bagCount.textContent = L.bag.length ? String(L.bag.length) : '';
     // 選了包包裡的東西、包包又關著：包包亮著，看得出選了什麼
     this.bagBtn.classList.toggle('selected', !!this.selected && L.bag.includes(this.selected));
+    // 包包關著、裡面有組得起來的東西：包包亮起來（剛選時跳一下），提醒玩家打開來找
+    const inBag = !this.bagPanel.classList.contains('open') && L.bag.some(id => combo.has(id));
+    this.bagBtn.classList.toggle('combinable', inBag);
+    if (inBag && hop) this.bump();
     this.bagTitle.textContent = `包包（${L.bag.length}）`;
     const cells = L.bag.map(id => {
       const item = this.items.get(id)!;
@@ -175,6 +202,7 @@ export class InventoryBar {
       cell.innerHTML = this.icon(id);
       cell.title = `${item.name}：${item.description}`;
       cell.classList.toggle('selected', id === this.selected);
+      mark(cell, id);
       cell.onclick = () => { if (!this.dragged) this.onSelect(id); };
       this.bindDrag(cell, () => ({ id, from: 'bag' }));
       return cell;

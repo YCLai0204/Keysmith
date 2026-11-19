@@ -128,6 +128,13 @@ export class GameEngine {
     return matched.length > 0;
   }
 
+  /** 這兩個道具現在組合得起來嗎（組合了會有規則被執行）；選了道具時用來讓組得起來的道具亮起來 */
+  canCombine(x: string, y: string): boolean {
+    if (x === y || !this.inventory.includes(x) || !this.inventory.includes(y)) return false;
+    const t = comboTrigger(x, y);
+    return this.rules.some(r => matches(r.when, t) && (r.if ?? []).every(c => this.check(c)));
+  }
+
   /** 玩家在背包裡把兩個道具組合在一起；回傳有沒有組合成功（有規則被執行） */
   combine(x: string, y: string): boolean {
     if (x === y || !this.inventory.includes(x) || !this.inventory.includes(y)) return false;

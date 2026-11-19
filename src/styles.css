@@ -401,6 +401,28 @@ button { font-family: inherit; }
 /* 拖曳中：圖示跟著手指 / 滑鼠，放得下的地方亮起來，原本的位置變淡 */
 .inv-drag { position: fixed; z-index: 8; width: 56px; height: 56px; pointer-events: none; transform: translate(-50%, -50%) scale(1.15); filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .6)) drop-shadow(0 0 8px rgba(255, 226, 160, .7)); }
 .inv-drag svg { width: 100%; height: 100%; }
+/* 選了一個道具時，可以和它組合的道具：亮一圈青綠色的光（和選取的金色分得出來），剛選時跳一下；
+   光是固定的、不一直閃（一直動的動畫會讓畫面不停更新） */
+#inventory .slot.combinable, .bag-slot.combinable, .bag-btn.combinable {
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, .6), 0 0 0 2px #8ff0c8, 0 0 16px 4px rgba(120, 235, 190, .6);
+}
+.bag-slot.combinable { box-shadow: inset 0 3px 8px rgba(0, 0, 0, .6), 0 0 0 2px #8ff0c8, 0 0 12px 3px rgba(120, 235, 190, .6); }
+#inventory .slot.hop { animation: combo-hop .7s ease-out; }
+/* 包包裡的格子在捲動區裡，往上跳會被切掉：改成原地彈一下 */
+.bag-slot.hop { animation: combo-pop .6s ease-out; }
+@keyframes combo-pop {
+  0%, 100% { transform: scale(1); }
+  30% { transform: scale(1.12); }
+  55% { transform: scale(.96); }
+  80% { transform: scale(1.03); }
+}
+@keyframes combo-hop {
+  0%, 100% { transform: translateY(0) scale(1); }
+  20% { transform: translateY(-12px) scale(1.08); }
+  40% { transform: translateY(0) scale(.97); }
+  60% { transform: translateY(-5px) scale(1.03); }
+  80% { transform: translateY(0) scale(1); }
+}
 #inventory .slot.drop-over, .bag-btn.drop-over, .bag-panel.drop-over { box-shadow: inset 0 3px 8px rgba(0, 0, 0, .6), 0 0 0 2px #f3d28d, 0 0 18px 4px rgba(243, 210, 141, .55); }
 .drag-source svg { opacity: .35; }
 

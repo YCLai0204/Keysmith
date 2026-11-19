@@ -144,7 +144,8 @@ export class Player {
       onUnlock: () => this.inspected && this.openLock(this.inspected.id),
       onBack: () => this.exitInspect(),
     }, LOW);
-    this.inventory = new InventoryBar(id => this.selectItem(id), id => partEmblem(this.engine.project, id), () => this.scheduleSave());
+    this.inventory = new InventoryBar(id => this.selectItem(id), id => partEmblem(this.engine.project, id), () => this.scheduleSave(),
+      (a, b) => this.engine.canCombine(a, b));
 
     this.bindInput();
     $('hintBtn').onclick = () => this.openHints();
@@ -730,7 +731,10 @@ export class Player {
   private refreshHint() {
     const item = this.selectedItem && this.engine.item(this.selectedItem);
     if (item && item.icon === 'flashlight') this.panel.setHint(`🔦 手電筒打開了：${matchMedia('(pointer: coarse)').matches ? '手指按住拖曳' : '移動滑鼠'}照照看，有些字只有照到才看得到｜再點一次背包裡的手電筒關掉`);
-    else if (item) this.panel.setHint(`已選取「${item.name}」— 點擊要使用的物件${this.engine.project.combos?.length ? '，或點背包裡另一個道具試著組合' : ''}`);
+    else if (item) {
+      const canCombine = this.inventory.combinable().size > 0;
+      this.panel.setHint(`已選取「${item.name}」— 點擊要使用的物件${canCombine ? '，或點亮起來的道具把兩個組合起來' : ''}`);
+    }
     else if (this.inspected) this.panel.setHint(matchMedia('(pointer: coarse)').matches ? '拖曳旋轉、兩指縮放｜點一下互動' : '拖曳旋轉、滾輪縮放｜點擊物件互動');
     else this.panel.setHint(matchMedia('(pointer: coarse)').matches ? '點一下物件互動' : '點擊物件互動｜移動滑鼠感受景深');
   }

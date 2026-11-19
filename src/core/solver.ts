@@ -14,6 +14,8 @@ import type { ObjectDef, Project, Trigger } from './types';
  * 傳送按鈕（點了只會前往另一個房間的東西，例如機關展示館的目錄）會讓每個房間都只差一兩步，
  * 要試的走法暴增；所以先不按傳送按鈕、只走門和左右轉向試一次，找到通關就用這個（走得通就是真的走得通）；
  * 找不到才連傳送按鈕一起試。
+ * 不按傳送按鈕試完之後，找「會卡死的走法」時再把傳送按鈕算進去（在每個進度按一下傳送按鈕，看會到哪個進度），
+ * 不然按傳送按鈕就能離開的地方會被誤認成卡死。
  */
 
 /** 玩家的一個動作 */
@@ -53,8 +55,7 @@ export function solveProject(project: Project): SolveResult {
   const engine = new GameEngine(project);
   const teleports = teleportObjects(engine);
   if (teleports.size) {
-    // 少了傳送按鈕，有些「卡死」其實按傳送按鈕就能離開，所以不找卡死的走法，找到通關就停
-    const fast = search(project, teleports, true);
+    const fast = search(project, teleports, TELEPORT_FULL_STATES);
     if (fast.status === 'solvable') return fast;
   }
   return search(project, new Set());
@@ -75,10 +76,16 @@ function teleportObjects(engine: GameEngine): Set<string> {
 }
 
 /**
- * 從開始的狀態一步一步試；skip = 這次不點的物件（傳送按鈕）；
- * quick = 找到通關就停（不找「會卡死的走法」，那要把所有進度都試完）
+ * 有傳送按鈕的謎題：找到通關後，最多試到這麼多種進度；試得完才找會卡死的走法，
+ * 試不完（例如機關展示館，31 個房間）就只回報通關的走法，不然編輯器每改一次規則都要卡一下
  */
-function search(project: Project, skip: Set<string>, quick = false): SolveResult {
+const TELEPORT_FULL_STATES = 250;
+
+/**
+ * 從開始的狀態一步一步試；skip = 這次不點的物件（傳送按鈕），找卡死的走法時再算進去；
+ * fullLimit = 已經找到通關時，最多試到幾種進度（超過就不找會卡死的走法）
+ */
+function search(project: Project, skip: Set<string>, fullLimit = MAX_STATES): SolveResult {
   const engine = new GameEngine(project);
   let ended = false;
   engine.on(e => { if (e.type === 'end') ended = true; });
@@ -162,7 +169,7 @@ function search(project: Project, skip: Set<string>, quick = false): SolveResult
   };
 
   for (let i = 0; i < nodes.length; i++) {
-    if (nodes.length > MAX_STATES) { tooBig = true; break; }
+    if (nodes.length > (winNode >= 0 ? fullLimit : MAX_STATES)) { tooBig = true; break; }
     engine.restore(nodes[i].snap);
     for (const m of moves()) {
       engine.restore(nodes[i].snap);
@@ -171,7 +178,6 @@ function search(project: Project, skip: Set<string>, quick = false): SolveResult
       if (ended) {
         nodes[i].wins = true;
         if (winNode < 0) { winNode = i; winStep = m.step; }
-        if (quick) return { status: 'solvable', steps: [...pathTo(i), m.step], reasons: [], explored: nodes.length };
         continue;
       }
       const snap = engine.snapshot();
@@ -202,6 +208,21 @@ function search(project: Project, skip: Set<string>, quick = false): SolveResult
   const prev = new Map<number, number[]>();
   nodes.forEach((n, i) => { for (const j of n.next) prev.set(j, [...(prev.get(j) ?? []), i]); });
   const queue = nodes.flatMap((n, i) => (n.wins ? [i] : []));
+  // 傳送按鈕：按了會到哪個進度。到的是沒試過的進度（不按傳送按鈕走不到）就不確定會不會卡死，當作走得通，不亂提醒
+  if (skip.size) {
+    nodes.forEach((n, i) => {
+      engine.restore(n.snap);
+      const scene = project.scenes.find(s => s.id === engine.scene);
+      const buttons = scene?.objects.filter(o => skip.has(o.id) && reachable(o)) ?? [];
+      for (const o of buttons) {
+        engine.restore(n.snap);
+        engine.trigger({ event: 'object.clicked', target: o.id });
+        const j = seen.get(keyOf(engine.snapshot()));
+        if (j === undefined) { queue.push(i); break; }
+        if (j !== i) prev.set(j, [...(prev.get(j) ?? []), i]);
+      }
+    });
+  }
   for (const i of queue) canWin.add(i);
   while (queue.length) {
     for (const p of prev.get(queue.pop()!) ?? []) if (!canWin.has(p)) { canWin.add(p); queue.push(p); }

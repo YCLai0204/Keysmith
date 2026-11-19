@@ -71,6 +71,7 @@ export function validateProject(p: Project): Issue[] {
     if ('target' in when && !objectIds.has(when.target)) bad('用到的物件已經被刪除');
     if ('item' in when && !itemIds.has(when.item)) bad('用到的道具已經被刪除');
     if (when.event === 'items.combined' && (!itemIds.has(when.a) || !itemIds.has(when.b))) bad('用到的道具已經被刪除');
+    else if (when.event === 'items.combined' && when.a === when.b) bad('組合的兩個道具是同一個，要選兩個不同的道具');
     if (when.event === 'variable.changed' && !varNames.has(when.name)) bad(`用到的變數「${when.name}」已經被刪除`);
     for (const c of r.if ?? []) {
       if (c.type === 'objectState' && !objectIds.has(c.target)) bad('的條件用到的物件已經被刪除');
