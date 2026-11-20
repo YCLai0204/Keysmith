@@ -67,15 +67,30 @@ export const PALETTE: { id: string; icon: string; group: string; items: { kind: 
       { kind: 'plant', icon: '🪴', label: '盆栽', desc: '擺飾' },
     ],
   },
+  {
+    id: 'living', icon: '🛋️', group: '客廳與臥室',
+    items: [
+      { kind: 'sofa', icon: '🛋️', label: '沙發', desc: '雙人沙發，可以換布的顏色' },
+      { kind: 'armchair', icon: '💺', label: '扶手椅', desc: '單人沙發椅，可以換布的顏色' },
+      { kind: 'chair', icon: '🪑', label: '高背木椅', desc: '雕花的高背椅' },
+      { kind: 'coffeetable', icon: '☕', label: '圓咖啡桌', desc: '桌面可以放鑰匙、紙條、花瓶' },
+      { kind: 'nightstand', icon: '🛏️', label: '床頭櫃', desc: '桌面可以放鑰匙、紙條、座鐘' },
+      { kind: 'vase', icon: '🏺', label: '花瓶', desc: '擺飾，可以放在桌上' },
+      { kind: 'mantelclock', icon: '⏰', label: '座鐘', desc: '擺飾，可以放在桌上' },
+      { kind: 'bust', icon: '🗿', label: '半身像', desc: '大理石雕像，可以放在桌上' },
+    ],
+  },
 ];
 
 export const KIND_LABEL: Record<ObjectKind, string> = {
   chest: '木箱', safe: '保險箱', cabinet: '櫃子', desk: '書桌', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', part: '零件', hotspot: '暗格', door: '門', stairs: '樓梯', letter: '信封', note: '手寫紙條',
   window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字', bookshelf: '書櫃', painting: '畫框', clock: '時鐘', plant: '盆栽', button: '按鈕', candle: '燭台',
+  armchair: '扶手椅', sofa: '沙發', coffeetable: '圓咖啡桌', vase: '花瓶', nightstand: '床頭櫃', chair: '高背木椅', mantelclock: '座鐘', bust: '半身像',
 };
 export const KIND_ICON: Record<ObjectKind, string> = {
   chest: '📦', safe: '🔐', cabinet: '🗄️', desk: '🗃️', key: '🔑', flashlight: '🔦', lighter: '🔥', part: '🧩', hotspot: '🔳', door: '🚪', stairs: '🪜', letter: '✉️', note: '📝',
   window: '🪟', table: '🛋️', rug: '🟥', clue: '🔢', bookshelf: '📚', painting: '🖼️', clock: '🕰️', plant: '🪴', button: '🔴', candle: '🕯️',
+  armchair: '💺', sofa: '🛋️', coffeetable: '☕', vase: '🏺', nightstand: '🛏️', chair: '🪑', mantelclock: '⏰', bust: '🗿',
 };
 
 /** 牆面顏色預設（null = 預設的米白灰泥） */
@@ -130,6 +145,7 @@ export function createObject(kind: Exclude<ObjectKind, SurfaceKind>, scene: Scen
       Object.assign(object, { inspectable: true, openMessage: '抽屜拉開了。' });
       break;
     case 'clock':
+    case 'mantelclock':
       object.props = { time: '10:10' };
       break;
     case 'candle':

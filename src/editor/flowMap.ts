@@ -77,7 +77,10 @@ function findClues(project: Project, lock: LockDef): ObjectDef[] {
 
 /** 鎖的說明：第一行是怎麼開，第二行是線索在哪裡 */
 function lockSub(project: Project, o: ObjectDef): { sub: string; note?: string; warn?: boolean } {
-  if (isRuleLocked(o)) return { sub: '由進階規則打開' };
+  if (isRuleLocked(o)) {
+    const clock = project.scenes.flatMap(s => s.objects).find(x => x.opens === o.id && x.lock);
+    return { sub: clock ? `由「${clock.name}」打開` : '由進階規則打開' };
+  }
   if (o.requires != null) {
     if (o.requires === ANY_LIGHTER) return { sub: '需要任何一個打火機', warn: !requiredItems(project, o).length };
     const item = project.items.find(i => i.id === o.requires);
@@ -130,7 +133,7 @@ export function buildFlow(project: Project): { nodes: FlowNode[]; edges: FlowEdg
       // 放在有鎖的箱子裡 → 從箱子連過來；否則從房間連過來
       // 暗格貼在箱子外面，不用等箱子打開：從箱子所在的地方開始找
       let holder: string | null = null;
-      let first = o.parent ? objects.get(o.parent) : undefined;
+      let first = o.parent && !o.onTop ? objects.get(o.parent) : undefined;
       if (first && isOnSurface(o)) first = first.parent ? objects.get(first.parent) : undefined;
       for (let p = first; p && !holder; p = p.parent ? objects.get(p.parent) : undefined) {
         if (isLockable(p)) holder = nodeOf(p);
@@ -172,6 +175,12 @@ export function buildFlow(project: Project): { nodes: FlowNode[]; edges: FlowEdg
       if (!to) continue;
       for (const f of from) if (f.node !== to) edges.push({ from: f.node, to, kind: 'opens', rules: f.rules });
     }
+  }
+  // 時鐘轉到正確時間 → 打開的東西
+  for (const o of objects.values()) {
+    const from = o.opens && o.lock ? nodeOf(o) : null, target = o.opens ? objects.get(o.opens) : undefined;
+    const to = target ? nodeOf(target) : null;
+    if (from && to) edges.push({ from, to, kind: 'opens' });
   }
   // 同一條線只畫一次（一把鑰匙同時在清單裡兩次、兩條規則都從燭台連到門之類）；規則合在一起，刪線時才知道全部是哪些
   const merged = new Map<string, FlowEdge>();

@@ -1,5 +1,6 @@
 import { COLORS, DIRECTIONS, drumLayout } from '../core/locks';
 import type { LockDef } from '../core/types';
+import { ClockPad } from './clockPad';
 import { DialPad } from './dialPad';
 import { $ } from './dom';
 import { PatternPad } from './patternPad';
@@ -18,6 +19,7 @@ const TIPS: Record<LockDef['type'], string> = {
   pattern: '按住一個點，拖過其他點連成圖案，放開就會檢查',
   sequence: '',   // 按鈕順序鎖不開視窗，玩家直接按房間裡的按鈕
   dial: '像真的保險箱：轉到第一個數字後倒轉方向，數字就會記下來；依序轉完，最後一個數字對準後按確定',
+  clock: '拖曳指針轉到正確的時間（轉分針時時針也會跟著走），也可以按下面的按鈕或鍵盤 ← → ↑ ↓，對好後按確定',
 };
 
 const DIR_KEYS: Record<string, string> = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' };
@@ -50,6 +52,9 @@ export class LockDialog {
   private seqLength = 0;
   private readonly pattern = new PatternPad(() => this.confirm());
   private readonly dial = new DialPad(() => { if (!this.solving) this.msgEl.textContent = ''; });
+  private readonly clock = new ClockPad(() => { if (!this.solving) this.msgEl.textContent = ''; }, () => { if (this.adjusting) this.confirm(); });
+  /** 正在轉房間裡的時鐘：指針停好就檢查，轉錯不說錯、不用按確定 */
+  private adjusting = false;
   private lock: LockDef | null = null;
   private submit: ((input: string) => boolean) | null = null;
   private drums: Drum[] = [];
@@ -79,7 +84,7 @@ export class LockDialog {
     }
     this.seqEl.append(this.seqSlots, pad);
     this.textInput.after(this.seqEl);
-    this.seqEl.after(this.pattern.el, this.dial.el);
+    this.seqEl.after(this.pattern.el, this.dial.el, this.clock.el);
 
     this.el.querySelector<HTMLButtonElement>('.ok')!.onclick = () => this.confirm();
     this.el.querySelector<HTMLButtonElement>('.cancel')!.onclick = () => this.close();
@@ -98,6 +103,9 @@ export class LockDialog {
     this.cursor = 0;
     this.solving = false;
     this.titleEl.textContent = title;
+    this.adjusting = false;
+    this.el.classList.remove('adjust-mode');
+    this.el.querySelector<HTMLButtonElement>('.cancel')!.textContent = '取消';
     this.msgEl.textContent = '';
     this.tipEl.textContent = TIPS[lock.type];
     this.el.classList.remove('unlocked', 'shake');
@@ -107,10 +115,12 @@ export class LockDialog {
     this.el.classList.toggle('color-mode', lock.type === 'colors');
     this.el.classList.toggle('pattern-mode', lock.type === 'pattern');
     this.el.classList.toggle('dial-mode', lock.type === 'dial');
-    if (lock.type === 'pattern' || lock.type === 'dial') {
+    this.el.classList.toggle('clock-mode', lock.type === 'clock');
+    if (lock.type === 'pattern' || lock.type === 'dial' || lock.type === 'clock') {
       this.drums = [];
       this.drumsEl.replaceChildren();
       if (lock.type === 'pattern') this.pattern.reset();
+      else if (lock.type === 'clock') this.clock.reset();
       else this.dial.setup(lock.ticks, lock.count);
     } else if (layout) this.build(layout);
     else if (lock.type === 'directions') {
@@ -127,6 +137,19 @@ export class LockDialog {
     }
     this.el.classList.add('show');
     if (lock.type === 'text') setTimeout(() => this.textInput.focus(), 50);
+  }
+
+  /**
+   * 房間裡的時鐘（不是鎖）：玩家直接轉指針，從 start 開始；每次指針停好就呼叫 onChange（記下時間、更新房間裡的時鐘），
+   * 回傳 true（轉到正確時間）就關掉視窗。轉錯不會說錯，也不用按確定。
+   */
+  openClock(title: string, start: string, onChange: (time: string) => boolean) {
+    this.open({ type: 'clock', answer: '' }, title, onChange);
+    this.adjusting = true;
+    this.el.classList.add('adjust-mode');
+    this.el.querySelector<HTMLButtonElement>('.cancel')!.textContent = '關閉';
+    this.tipEl.textContent = '拖曳指針調整時間（轉分針時時針也會跟著走），也可以用下面的按鈕或鍵盤 ← → ↑ ↓';
+    this.clock.reset(start);
   }
 
   close() {
@@ -317,16 +340,18 @@ export class LockDialog {
     const input = this.lock.type === 'directions' ? this.seq.join('')
       : this.lock.type === 'pattern' ? this.pattern.value
       : this.lock.type === 'dial' ? this.dial.value()
+      : this.lock.type === 'clock' ? this.clock.value()
       : this.drums.length ? this.drums.map(d => this.value(d)).join('') : this.textInput.value;
     if (this.submit(input)) {
       this.solving = true;
-      this.msgEl.textContent = '喀噠——解開了！';
+      this.msgEl.textContent = this.adjusting ? '時間對了！' : '喀噠——解開了！';
       this.el.classList.add('unlocked');
       if (this.lock.type === 'pattern') this.pattern.show(true);
       if (this.lock.type === 'dial') this.dial.show(true);
+      if (this.lock.type === 'clock') this.clock.show(true);
       sound.unlock();
       setTimeout(() => this.close(), 1100);
-    } else {
+    } else if (!this.adjusting) {
       this.msgEl.textContent = this.lock.wrongMessage ?? '密碼錯誤';
       this.el.classList.remove('shake');
       void this.el.offsetWidth;          // 重新觸發搖晃動畫
@@ -347,10 +372,10 @@ export class LockDialog {
       this.close();
       return;
     }
-    if (this.lock.type === 'dial') {
+    if (this.lock.type === 'dial' || this.lock.type === 'clock') {
       if (e.key === 'Enter') this.confirm();
       else if (e.key === 'Escape') this.close();
-      else if (!this.dial.onKey(e)) return;
+      else if (!(this.lock.type === 'dial' ? this.dial.onKey(e) : this.clock.onKey(e))) return;
       e.preventDefault();
       return;
     }

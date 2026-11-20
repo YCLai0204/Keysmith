@@ -11,6 +11,14 @@
 | `models/fancy_picture_frame_01.glb` | 畫框 | [Poly Haven — Fancy Picture Frame 01](https://polyhaven.com/a/fancy_picture_frame_01) | CC0 |
 | `models/side_table_01.glb` | 邊桌（檯燈是程式畫的） | [Poly Haven — Side Table 01](https://polyhaven.com/a/side_table_01) | CC0 |
 | `models/vintage_lighter.glb` | 打火機 | [Poly Haven — Vintage Lighter](https://polyhaven.com/a/vintage_lighter) | CC0 |
+| `models/sofa_01.glb` | 沙發 | [Poly Haven — Sofa 01](https://polyhaven.com/a/Sofa_01) | CC0 |
+| `models/armchair_01.glb` | 扶手椅 | [Poly Haven — Arm Chair 01](https://polyhaven.com/a/ArmChair_01) | CC0 |
+| `models/woodenchair_01.glb` | 高背木椅（縮成 1.6 公尺高；三角形 2 萬 → 8 千） | [Poly Haven — Wooden Chair 01](https://polyhaven.com/a/WoodenChair_01) | CC0 |
+| `models/coffee_table_round_01.glb` | 圓咖啡桌 | [Poly Haven — Coffee Table Round 01](https://polyhaven.com/a/coffee_table_round_01) | CC0 |
+| `models/classicnightstand_01.glb` | 床頭櫃 | [Poly Haven — Classic Nightstand 01](https://polyhaven.com/a/ClassicNightstand_01) | CC0 |
+| `models/ceramic_vase_01.glb` | 花瓶（三角形 1 萬 → 4 千） | [Poly Haven — Ceramic Vase 01](https://polyhaven.com/a/ceramic_vase_01) | CC0 |
+| `models/mantel_clock_01.glb` | 座鐘（分針、時針拆成兩個零件才能照時間轉；本體三角形 2.2 萬 → 7 千） | [Poly Haven — Mantel Clock 01](https://polyhaven.com/a/mantel_clock_01) | CC0 |
+| `models/marble_bust_01.glb` | 半身像（三角形 1.7 萬 → 8 千） | [Poly Haven — Marble Bust 01](https://polyhaven.com/a/marble_bust_01) | CC0 |
 | `textures/oak_veneer_01/` | 木頭家具（原木、淺木等淺色木頭） | [Poly Haven — Oak Veneer 01](https://polyhaven.com/a/oak_veneer_01) | CC0 |
 | `textures/american_walnut_veneer/` | 木頭家具（深胡桃等深色木頭） | [Poly Haven — American Walnut Veneer](https://polyhaven.com/a/american_walnut_veneer) | CC0 |
 | `textures/blue_metal_plate/` | 保險箱的烤漆鋼板（顏色照外觀換） | [Poly Haven — Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) | CC0 |

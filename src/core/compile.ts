@@ -80,14 +80,21 @@ export function compileRules(project: Project): Rule[] {
 
     // 放在有鎖的箱子裡時，要等箱子打開才能互動
     const parent = o.parent ? objects.get(o.parent) : undefined;
-    const parentOpen: Condition[] = parent && isLockable(parent) ? [{ type: 'objectState', target: parent.id, state: 'open' }] : [];
+    // 放在箱子「上面」的東西（onTop）不用等箱子打開
+    const parentOpen: Condition[] = parent && isLockable(parent) && !o.onTop ? [{ type: 'objectState', target: parent.id, state: 'open' }] : [];
     const opened: Condition[] = [...parentOpen, ...(isLockable(o) ? [{ type: 'objectState', target: o.id, state: 'open' } as const] : [])];
 
     if (o.lock) {
+      // 時鐘轉到正確時間：打開設定的東西（opens）
+      const target = o.opens ? objects.get(o.opens) : undefined;
       rules.push({
         id: `auto_${o.id}_solved`,
         when: { event: 'lock.solved', target: o.id },
-        then: [{ action: 'object.setState', target: o.id, state: 'open' }, ...say(o.openMessage ?? '喀噠！打開了。')],
+        then: [
+          { action: 'object.setState', target: o.id, state: 'open' },
+          ...(target ? [{ action: 'object.setState', target: target.id, state: 'open' } as const] : []),
+          ...say(o.openMessage ?? (target ? `「${target.name}」打開了！` : '喀噠！打開了。')),
+        ],
       });
     }
 

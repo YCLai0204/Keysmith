@@ -10,7 +10,7 @@ import { BUTTON_COLORS } from '../objects/button';
 import { CLUE_COLORS, DEFAULT_CLUE_SIZE } from '../objects/clue';
 import { DEFAULT_HOTSPOT_SIZE, HOTSPOT_LOOKS } from '../objects/hotspot';
 import { SKINS, setSkin, skinOf } from '../objects/skins';
-import { isContainer } from '../objects/containers';
+import { isContainer, onTopOf } from '../objects/containers';
 import {
   DEFAULT_WAINSCOT, DEFAULT_WALL, KIND_ICON, KIND_LABEL, buttonName, isSurfaceKind, type SurfaceKind, WAINSCOT_PRESETS, WALL_PRESETS, fromHex, toHex,
 } from './catalog';
@@ -18,7 +18,8 @@ import { pickImage } from './imageUpload';
 import { renderObjectRules } from './rulesPanel';
 import { ownRules } from '../core/references';
 import { FLOOR_LABEL, THEMES, WALL_LABEL, matchTheme } from './themes';
-import { canContain, findTraySpot, freeSpot, freeSpotNear, isOnWall } from './layout';
+import { isRuleLocked } from '../core/compile';
+import { canContain, canHoldOnTop, findTraySpot, freeSpot, freeSpotNear, isContainable, isOnWall } from './layout';
 
 export interface EditOptions {
   /** 相同 key 的連續修改合併成一次復原（打字用） */
@@ -304,11 +305,11 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
     !!SKINS[o.kind] && skinSection(ctx, o),
     isContainer(o.kind) && chestSection(ctx, o),
     (isContainer(o.kind) || o.kind === 'door' || o.kind === 'stairs') && lockSection(ctx, o),
-    o.kind === 'clock' && clockSection(ctx, o),
+    (o.kind === 'clock' || o.kind === 'mantelclock') && clockSection(ctx, o),
     o.kind === 'candle' && candleSection(ctx, o),
     o.kind === 'button' && buttonSection(ctx, o),
     o.kind === 'painting' && paintingSection(ctx, o),
-    (isPickup(o) || o.kind === 'letter' || o.kind === 'note') && placeSection(ctx, o, parent),
+    isContainable(o.kind) && placeSection(ctx, o, parent),
     o.kind === 'part' && partSection(ctx, o),
     isPickup(o) && o.kind !== 'part' && o.gives && comboSection(ctx, o.gives, false),
     o.kind === 'lighter' && section('打火機',
@@ -326,7 +327,8 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
 }
 
 /** 擺飾：玩家點了沒有反應，不能有自己的規則（燭台可以：被點著時的規則） */
-const NO_RULES = new Set<ObjectDef['kind']>(['window', 'table', 'rug', 'clue', 'bookshelf', 'painting', 'clock', 'plant']);
+const NO_RULES = new Set<ObjectDef['kind']>(['window', 'table', 'rug', 'clue', 'bookshelf', 'painting', 'clock', 'plant',
+  'armchair', 'sofa', 'coffeetable', 'vase', 'nightstand', 'chair', 'mantelclock', 'bust']);
 
 /** 撿起來會放進背包的東西 */
 const isPickup = (o: ObjectDef) => o.kind === 'key' || o.kind === 'part' || o.kind === 'flashlight' || o.kind === 'lighter';
@@ -481,6 +483,7 @@ const NEW_LOCK: Record<LockType, () => LockDef> = {
   directions: () => ({ type: 'directions', length: 4, answer: 'UDLR', wrongMessage: '方向不對…' }),
   pattern: () => ({ type: 'pattern', answer: '14789', wrongMessage: '圖案不對…' }),
   dial: () => ({ type: 'dial', ticks: 40, count: 3, answer: '30-12-5', wrongMessage: '轉盤沒有反應…' }),
+  clock: () => ({ type: 'clock', answer: '7:45', wrongMessage: '時間不對…' }),
   sequence: () => ({ type: 'sequence', length: 0, answer: '' }),
 };
 
@@ -554,6 +557,19 @@ function patternInput(lock: LockDef & { type: 'pattern' }, save: (fn: () => void
   };
   render();
   return wrap;
+}
+
+/** 時鐘鎖的答案：幾點（1 ~ 12）、幾分（5 分鐘一格） */
+function clockInput(lock: LockDef & { type: 'clock' }, save: (fn: () => void) => void, refresh: () => void) {
+  const [h0, m0] = normalizeAnswer(lock, lock.answer).split(':');
+  const hour = h('select', { className: 'ed-clock-h' }, ...Array.from({ length: 12 }, (_, i) => h('option', { value: String(i + 1), textContent: `${i + 1} 點` })));
+  const minute = h('select', { className: 'ed-clock-m' }, ...Array.from({ length: 12 }, (_, i) => h('option', { value: String(i * 5).padStart(2, '0'), textContent: `${String(i * 5).padStart(2, '0')} 分` })));
+  hour.value = /^\d+$/.test(h0 ?? '') ? String(Number(h0)) : '7';
+  minute.value = String(Math.round(Number(m0 ?? 0) / 5) * 5 % 60).padStart(2, '0');
+  const onChange = () => { save(() => { lock.answer = `${hour.value}:${minute.value}`; }); refresh(); };
+  hour.onchange = onChange;
+  minute.onchange = onChange;
+  return h('div', { className: 'ed-row ed-clock' }, hour, minute);
 }
 
 /** 刻度密碼：每個數字一格 */
@@ -657,11 +673,14 @@ function lockSection(ctx: EditorContext, o: ObjectDef) {
 
   const options: [LockMode, string][] = [
     ['none', '不上鎖'],
-    ...(Object.keys(LOCK_LABEL) as LockType[]).map(t => [t, t === 'sequence' ? '照順序按按鈕' : `輸入${LOCK_LABEL[t]}`] as [LockMode, string]),
+    // 時鐘不是鎖：掛鐘、座鐘自己設定「玩家可以轉」（舊專案用過的照樣顯示）
+    ...(Object.keys(LOCK_LABEL) as LockType[]).filter(t => t !== 'clock' || mode === 'clock')
+      .map(t => [t, t === 'sequence' ? '照順序按按鈕' : t === 'clock' ? '把時鐘轉到正確時間' : `輸入${LOCK_LABEL[t]}`] as [LockMode, string]),
     ['key', '使用鑰匙'],
     ['rule', '由進階規則打開'],
   ];
   const ruleCount = ctx.project.rules.filter(r => r.then.some(a => a.action === 'object.setState' && a.target === o.id)).length;
+  const clock = ctx.project.scenes.flatMap(s => s.objects).find(x => x.opens === o.id && x.lock);
   return section('上鎖',
     field('怎麼打開', choose<LockMode>(options, mode, setMode)),
     o.lock && lockFields(ctx, o, o.lock),
@@ -672,7 +691,9 @@ function lockSection(ctx: EditorContext, o: ObjectDef) {
         : h('p', { className: 'help warn' }, '專案裡還沒有鑰匙，先從左邊物件庫加一把鑰匙'),
       '玩家要先在背包選取這把鑰匙，再點這個物件'),
     mode === 'rule' && h('div', {},
-      h('small', { className: 'help' }, ruleCount
+      h('small', { className: 'help' }, clock
+        ? `玩家把「${clock.name}」轉到正確時間時打開（在時鐘的設定裡改）。`
+        : ruleCount
         ? `有 ${ruleCount} 條進階規則會改變它。`
         : '一開始鎖著，達成你在「進階規則」設定的條件才會打開（例如兩個燭台都點亮）。'),
       h('button', { className: 'ghost small wide', textContent: '⚙ 打開進階規則', onclick: () => ctx.openRules() })),
@@ -782,6 +803,11 @@ function lockFields(ctx: EditorContext, o: ObjectDef, lock: LockDef) {
         field('正確答案（依序）', dialInput(lock, fn => save(fn), refresh), '和真的保險箱一樣：玩家轉到第一個數字後倒轉方向，數字就會記下來，再轉到下一個……最後一個數字對準後按確定。'));
       break;
     }
+    case 'clock': {
+      answerField = field('正確時間', clockInput(lock, fn => save(fn), refresh),
+        '玩家要把時鐘的指針轉到這個時間（一次轉 5 分鐘）。可以在房間裡放一個指著同樣時間的掛鐘或座鐘當線索。');
+      break;
+    }
     case 'directions': {
       answerField = field('正確答案（依序按）', directionInput(lock, fn => save(fn), refresh), '3~10 下。玩家會看到要按幾下，可以用畫面上的按鈕或鍵盤方向鍵輸入。');
       break;
@@ -850,16 +876,45 @@ function candleSection(ctx: EditorContext, o: ObjectDef) {
       { placeholder: '蠟燭點著了。' })));
 }
 
+/**
+ * 掛鐘、座鐘：指針時間（線索）；也可以設成「玩家可以轉」：轉到正確時間就打開選的東西（opens），
+ * 選的東西一開始鎖著（initialState = locked），直到時鐘轉對。
+ */
 function clockSection(ctx: EditorContext, o: ObjectDef) {
+  const turnable = o.lock?.type === 'clock';
   const input = h('input', { type: 'time', value: o.props?.time ?? '10:10', className: 'ed-date' });
   input.onchange = () => ctx.edit(() => { o.props = { ...o.props, time: input.value || '10:10' }; });
-  return section('時鐘', field('指針時間', input, '例如 7:45，玩家可以把它當成密碼 0745'));
+  const objects = ctx.project.scenes.flatMap(s => s.objects);
+  const target = o.opens ? objects.find(x => x.id === o.opens) : undefined;
+  const openables = ctx.scene.objects.filter(x => x.id !== o.id && (isContainer(x.kind) || x.kind === 'door' || x.kind === 'stairs'));
+  /** 換要打開的東西：原本的那個如果是因為時鐘才鎖著，解開；新的那個沒有其他鎖的話，一開始鎖著 */
+  const release = () => { if (target && isRuleLocked(target)) delete target.initialState; };
+  const setTarget = (id: string) => ctx.edit(() => {
+    release();
+    o.opens = id || undefined;
+    const t = id ? objects.find(x => x.id === id) : undefined;
+    if (t && !t.lock && t.requires == null) t.initialState = 'locked';
+  }, { rebuildInspector: true });
+  return section(KIND_LABEL[o.kind],
+    field(turnable ? '一開始指著' : '指針時間', input, turnable ? '玩家點時鐘就可以轉指針，從這個時間開始' : '例如 7:45，玩家可以把它當成密碼 0745'),
+    check('玩家可以轉這個時鐘：轉到正確時間就打開東西', turnable, on => ctx.edit(() => {
+      if (on) o.lock = { type: 'clock', answer: '7:45' };
+      else { release(); delete o.lock; delete o.opens; delete o.openMessage; }
+    }, { rebuildInspector: true })),
+    turnable && field('正確時間', clockInput(o.lock as LockDef & { type: 'clock' }, fn => ctx.edit(fn, { merge: `clock-${o.id}` }), () => {}), '玩家一次轉 5 分鐘；可以在房間裡放一個指著這個時間的時鐘當線索'),
+    turnable && field('轉到時打開', openables.length || target
+      ? choose<string>([['', '（請選擇）'], ...openables.map(x => [x.id, x.name] as [string, string])], o.opens ?? '', setTarget)
+      : h('p', { className: 'help warn' }, '這個房間還沒有箱子、櫃子或門'),
+      '選的東西會一直鎖著，直到玩家把時鐘轉到正確時間'),
+    turnable && field('打開時顯示', text(o.openMessage ?? '', v => ctx.edit(() => { o.openMessage = v || undefined; }, { merge: `open-${o.id}` }),
+      { placeholder: `「${target?.name ?? '木箱'}」打開了！` })),
+  );
 }
 
 /** 容器（木箱、保險箱、櫃子）裡的東西與貼在上面的線索 */
 function chestSection(ctx: EditorContext, o: ObjectDef) {
   const children = ctx.scene.objects.filter(x => x.parent === o.id);
-  const chip = (c: ObjectDef) => h('button', { className: 'chip-btn', textContent: `${KIND_ICON[c.kind]} ${c.name}`, onclick: () => ctx.select(c.id) });
+  const chip = (c: ObjectDef) => h('button', { className: 'chip-btn', textContent: `${KIND_ICON[c.kind]} ${c.name}${c.onTop ? '（放在上面）' : ''}`, onclick: () => ctx.select(c.id) });
   return section(KIND_LABEL[o.kind],
     field('裡面的東西', h('div', { className: 'ed-contents' },
       ...children.filter(c => !isSurfaceKind(c.kind)).map(chip),
@@ -879,17 +934,24 @@ function chestSection(ctx: EditorContext, o: ObjectDef) {
 }
 
 function placeSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | undefined) {
-  // 只列出真的放得進去（有空位）的箱子
-  const boxes = ctx.scene.objects.filter(x => canContain(x.kind, o.kind) && (x.id === o.parent || findTraySpot(ctx.scene, o, x.id)));
+  // 只列出真的放得進去（有空位）的箱子、放得上去的家具；書桌、櫃子、保險箱裡面和上面都可以
+  const onTop = !!parent && onTopOf(o, parent.kind);
+  const slots: [string, string][] = [];
+  for (const x of ctx.scene.objects) {
+    if (x.id === o.id) continue;
+    const here = x.id === o.parent;
+    if (canContain(x.kind, o.kind) && ((here && !onTop) || findTraySpot(ctx.scene, o, x.id, false))) slots.push([x.id, `${x.name}裡面`]);
+    if (canHoldOnTop(x.kind, o.kind) && ((here && onTop) || findTraySpot(ctx.scene, o, x.id, true))) slots.push([x.id + ON_TOP, `${x.name}上面`]);
+  }
   const onWall = o.kind === 'note' && isOnWall(o);
-  const help = parent && isLocked(parent)
+  const help = parent && isLocked(parent) && !onTop
     ? `「${parent.name}」打開後才拿得到`
     : onWall ? '在畫面上按住紙條，可以沿著牆左右、上下移動'
       : isPickup(o) ? '玩家點一下就會放進背包' : '也可以在左邊清單把它拖進箱子裡';
   const options: [string, string][] = [['', '地上'], ...(o.kind === 'note' ? [[WALL, '牆上'] as [string, string]] : []),
-    ...boxes.map(c => [c.id, `${c.name}裡面`] as [string, string])];
+    ...slots];
   return section('位置',
-    field('放在哪裡', choose<string>(options, parent?.id ?? (onWall ? WALL : ''),
+    field('放在哪裡', choose<string>(options, parent ? parent.id + (onTop ? ON_TOP : '') : onWall ? WALL : '',
       v => ctx.edit(() => placeAt(ctx.scene, o, v), { rebuildInspector: true })),
     help),
   );
@@ -897,8 +959,9 @@ function placeSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | unde
 
 const isLocked = (o: ObjectDef) => !!o.lock || o.requires != null || o.initialState === 'locked';
 
-/** 「放在哪裡」選單裡代表「牆上」的值 */
+/** 「放在哪裡」選單裡代表「牆上」的值；「上面」是家具的 id 後面加 ON_TOP */
 const WALL = '__wall';
+const ON_TOP = '@top';
 
 /** 依選單的選擇移動物件：地上、牆上（只有手寫紙條）、或某個箱子裡 */
 function placeAt(scene: SceneDef, o: ObjectDef, where: string) {
@@ -912,23 +975,28 @@ function placeAt(scene: SceneDef, o: ObjectDef, where: string) {
     delete o.props!.mount;
     o.rotationY = 0;
     o.position = freeSpot(scene, o);
+  } else if (where.endsWith(ON_TOP)) {
+    moveInto(scene, o, where.slice(0, -ON_TOP.length), true);
   } else {
-    moveInto(scene, o, where || undefined);
+    moveInto(scene, o, where || undefined, false);
   }
 }
 
-/** 把物件放進箱子（托盤上找空位）或拿出來放在箱子旁邊的地上 */
-export function moveInto(scene: SceneDef, item: ObjectDef, containerId: string | undefined) {
+/** 把物件放進箱子（托盤上找空位）、放到家具上面（top），或拿出來放在箱子旁邊的地上；top 沒寫：能裝東西的放裡面、桌子放上面 */
+export function moveInto(scene: SceneDef, item: ObjectDef, containerId: string | undefined, top?: boolean) {
   const from = item.parent ? scene.objects.find(x => x.id === item.parent) : undefined;
   if (containerId) {
-    const spot = findTraySpot(scene, item, containerId);
+    const spot = findTraySpot(scene, item, containerId, top);
     if (!spot) return;
     if (item.props?.mount) delete item.props.mount;     // 從牆上拿下來放進箱子
+    const kind = scene.objects.find(x => x.id === containerId)?.kind;
+    if ((top ?? !isContainer(kind)) && isContainer(kind)) item.onTop = true; else delete item.onTop;
     item.parent = containerId;
     item.rotationY = 0;
     item.position = spot;
   } else if (from) {
     delete item.parent;
+    delete item.onTop;
     item.position = freeSpotNear(scene, item, [from.position[0], 0, from.position[2]]);
   }
 }

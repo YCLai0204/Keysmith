@@ -31,6 +31,7 @@ export const LOCK_LABEL: Record<LockType, string> = {
   directions: '方向密碼',
   pattern: '手勢密碼',
   dial: '刻度密碼',
+  clock: '時鐘時間',
   sequence: '按鈕順序',
 };
 
@@ -79,6 +80,7 @@ export function drumLayout(lock: LockDef): { faces: string[][]; groups: { size: 
     case 'directions':
     case 'pattern':
     case 'dial':
+    case 'clock':
     case 'sequence':
       return null;
   }
@@ -97,6 +99,13 @@ export function answerLength(lock: LockDef): number | null {
 export function normalizeAnswer(lock: LockDef, value: string): string {
   const v = value.normalize('NFKC').trim();
   if (lock.type === 'dial') return v.split(/[^0-9]+/).filter(Boolean).map(Number).join('-');
+  if (lock.type === 'clock') {
+    // 時鐘只有 12 小時：15:30 和 3:30 一樣、0:00 是 12:00
+    const m = /^(\d{1,2})\D+(\d{1,2})$/.exec(v);
+    if (!m) return v;
+    const h = Number(m[1]) % 12 || 12;
+    return `${h}:${m[2].padStart(2, '0')}`;
+  }
   if (lock.type === 'text') return v.replace(/\s+/g, '').toLowerCase();
   if (lock.type === 'letters' || lock.type === 'colors' || lock.type === 'directions') return v.toUpperCase();
   return v;
@@ -134,6 +143,11 @@ export function answerProblem(lock: LockDef): string | null {
       if (parts.length !== lock.count) return `要設定 ${lock.count} 個數字`;
       return parts.every(n => n >= 0 && n < lock.ticks) ? null : `數字要在 0 ~ ${lock.ticks - 1} 之間`;
     }
+    case 'clock': {
+      const m = /^(\d{1,2}):(\d{2})$/.exec(normalizeAnswer(lock, a));
+      if (!m || Number(m[1]) > 12 || Number(m[2]) > 59) return '還沒有設定時間';
+      return Number(m[2]) % 5 === 0 ? null : '分鐘要是 5 的倍數（玩家轉指針時一次 5 分鐘）';
+    }
     case 'directions':
       if (a.length < 3) return '方向密碼至少要按 3 下';
       return /^[UDLR]+$/.test(a) && a.length === lock.length ? null : '方向密碼只能有上下左右';
@@ -154,6 +168,7 @@ export function formatAnswer(lock: LockDef, value = lock.answer): string {
   if (lock.type === 'symbols') return [...value].join(' ');
   if (lock.type === 'pattern') return [...value].join('→');
   if (lock.type === 'dial') return normalizeAnswer(lock, value).split('-').join(' → ');
+  if (lock.type === 'clock') return normalizeAnswer(lock, value);
   if (lock.type !== 'date') return value;
   return lock.format === 'ymd' ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}` : `${value.slice(0, 2)}/${value.slice(2, 4)}`;
 }

@@ -7,6 +7,7 @@ import { addBox, addPanel, boxGeometry } from '../scene/helpers';
 import { loadImageTexture } from '../scene/imageTexture';
 import { bakeMesh, bakeModel, modelTemplate } from '../scene/models';
 import { tintedMaterial } from '../scene/tint';
+import { setClockHands } from './clockHands';
 import { CABINET, SAFE } from './containers';
 import { boxMaterials, safeMaterial, skinMaterial, skinOf } from './skins';
 
@@ -201,8 +202,6 @@ function paintingTexture(image?: string): THREE.Texture {
 /** 掛鐘：指針時間由 props.time（HH:MM）決定，可以當成密碼線索 */
 /** 掛鐘模型放大到 0.45 公尺（和程式畫的時鐘一樣大） */
 const CLOCK_D = 0.45;
-/** 模型原本的指針指著 10:10（時針、分針從 12 點順時針轉了幾度）；外框是鍍鉻金屬，外觀風格換金屬的顏色 */
-const CLOCK_BASE = { hour: (10 + 10 / 60) / 12 * 360, minute: 60 };
 let modelClock: THREE.Group | null | undefined;
 function clockModel(): THREE.Group | null {
   if (modelClock === undefined) modelClock = bakeModel('wall_clock', size => new THREE.Vector3().setScalar(CLOCK_D / size.x));
@@ -217,17 +216,13 @@ export function buildClock(def: ObjectDef): THREE.Group {
   const tpl = clockModel();
   if (!tpl) return buildProceduralClock(def);
   const g = tpl.clone(true);
-  const [hh, mm] = (def.props?.time ?? '10:10').split(':').map(Number);
-  const deg = THREE.MathUtils.degToRad;
+  setClockHands(g, def.props?.time ?? '10:10');
   const skin = skinOf(def);
   g.traverse(n => {
     const mesh = n as THREE.Mesh;
     if (!mesh.isMesh) return;
-    // 指針繞鐘面中心（z 軸）轉：順時針 = 負的角度
-    if (mesh.name === 'wall_clock_hours_hand') mesh.rotation.z = -deg(((hh % 12) + mm / 60) / 12 * 360 - CLOCK_BASE.hour);
-    else if (mesh.name === 'wall_clock_minute_hand') mesh.rotation.z = -deg(mm / 60 * 360 - CLOCK_BASE.minute);
-    // 外框（零件名稱 frame…，玻璃是另一個沒有貼圖的材質）換金屬的顏色
-    else if (mesh.name.startsWith('frame') && skin?.flat && skin.id !== 'chrome' && (mesh.material as THREE.MeshStandardMaterial).map) {
+    // 外框（零件名稱 frame…，玻璃是另一個沒有貼圖的材質）換金屬的顏色；外框是鍍鉻金屬，外觀風格換金屬的顏色
+    if (mesh.name.startsWith('frame') && skin?.flat && skin.id !== 'chrome' && (mesh.material as THREE.MeshStandardMaterial).map) {
       mesh.material = tintedMaterial(mesh.material as THREE.Material, hexRgb(skin.flat.color), skin.id, 'metal');
     }
   });
@@ -238,7 +233,6 @@ export function buildClock(def: ObjectDef): THREE.Group {
 function buildProceduralClock(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
   const R = 0.2;
-  const [hh, mm] = (def.props?.time ?? '10:10').split(':').map(Number);
   const wood = skinMaterial(def, 61);
   const rim = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.025, R + 0.025, 0.05, 48), wood);
   rim.rotation.x = Math.PI / 2;
@@ -246,15 +240,17 @@ function buildProceduralClock(def: ObjectDef): THREE.Group {
   const face = new THREE.Mesh(new THREE.CircleGeometry(R, 48), new THREE.MeshStandardMaterial({ map: clockFace(), roughness: 0.7 }));
   face.position.z = 0.051;
   g.add(rim, face);
-  const hand = (len: number, w: number, angle: number, z: number) => {
+  // 指針畫成指著 12 點，再由 setClockHands 轉到設定的時間
+  const hand = (name: string, len: number, w: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, len, 0.005), new THREE.MeshStandardMaterial({ color: 0x1a1410 }));
     m.geometry.translate(0, len / 2 - 0.02, 0);
-    m.rotation.z = -angle;
+    m.name = name;
     m.position.z = z;
     g.add(m);
   };
-  hand(R * 0.55, 0.018, ((hh % 12) + mm / 60) / 12 * Math.PI * 2, 0.056);
-  hand(R * 0.82, 0.011, mm / 60 * Math.PI * 2, 0.06);
+  hand('clock_hour_hand', R * 0.55, 0.018, 0.056);
+  hand('clock_minute_hand', R * 0.82, 0.011, 0.06);
+  setClockHands(g, def.props?.time ?? '10:10');
   const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.012, 16), brass);
   pin.rotation.x = Math.PI / 2;
   pin.position.z = 0.064;

@@ -3,7 +3,7 @@ import type { Color, FloorKind, ItemDef, LockDef, ObjectDef, Project, Rule, Scen
 /**
  * 模板「機關展示館」：前 17 個房間每間放一種解謎工具，答案直接寫在牆上，方便測試和觀察每種機關；
  * 第 4 關「物件展示」把每種物件的每個外觀都擺出來（地上標名稱），方便一次比較。
- * 分成 4 個大關；第 2 關的「道具組合」示範零件和組合（鑰匙柄 + 鑰匙齒 = 鑰匙），「包包」放 12 樣東西讓道具欄塞滿、多的放進包包；
+ * 分成 5 個大關（第 5 關是現成模型的家具）；第 2 關的「道具組合」示範零件和組合（鑰匙柄 + 鑰匙齒 = 鑰匙），「包包」放 12 樣東西讓道具欄塞滿、多的放進包包；
  * 第 3 關的「規則・計數」「規則・燭台」示範進階規則與變數（打開 3 個暗格 → 寶箱打開；點亮 2 個燭台 → 櫃子打開），
  * 「規則・跟著打開」示範在謎題流程圖拉線做出來的規則（左邊木箱打開 → 右邊木箱跟著打開）。
  * 第一個房間是「目錄」：牆上每個房間一個按鈕，按了直接傳送過去；其他每個房間左上角都有「回目錄」按鈕（都是進階規則）。
@@ -108,6 +108,16 @@ const scenes: SceneDef[] = [
       id: 'sc_dial_safe', kind: 'safe', name: '保險箱', position: [0, 0, -1.6], inspectable: true,
       lock: { type: 'dial', ticks: 40, count: 3, answer: '30-12-5', wrongMessage: '轉盤沒有反應…' }, openMessage: '✓ 解開了！',
     },
+  ]),
+  // 轉時鐘：點掛鐘轉指針，轉到 7:45（床頭櫃上的座鐘是線索）木箱就打開
+  room('sc_clock', '轉時鐘', { wall: [226, 214, 186], wainscot: [150, 110, 70], floor: 'lightwood' }, [
+    title('sc_clock', '轉時鐘'),
+    answer('sc_clock', '把掛鐘轉到 7:45'),
+    wallText('sc_clock_tip', '點掛鐘轉指針（線索：床頭櫃上的座鐘），轉對了木箱就會打開', 0, 1.42, 0.15),
+    { id: 'sc_clock_wall', kind: 'clock', name: '掛鐘', position: [-2.4, 1.85, -2.996], props: { time: '12:00' }, lock: { type: 'clock', answer: '7:45' }, opens: 'sc_clock_chest' },
+    { id: 'sc_clock_stand', kind: 'nightstand', name: '床頭櫃', position: [2.3, 0, -2.2] },
+    { id: 'sc_clock_mantel', kind: 'mantelclock', name: '座鐘', parent: 'sc_clock_stand', position: [0, 0.7, 0], props: { time: '07:45' } },
+    { id: 'sc_clock_chest', kind: 'chest', name: '木箱', position: [0, 0, -1.3], inspectable: true, initialState: 'locked' },
   ]),
   room('sc_buttons', '按鈕順序', { wall: [218, 208, 190], floor: 'checker' }, [
     title('sc_buttons', '按鈕順序'),
@@ -311,6 +321,28 @@ const idsOf = (room: string, skins: [string, string][]) => skins.map(([skin]) =>
 const GALLERY_WALL = { wall: [236, 234, 228] as Color, floor: 'lightwood' as FloorKind };
 const WOOD_A = WOOD8.slice(0, 4), WOOD_B = WOOD8.slice(4);
 const SAFES: [string, string][] = [['green', '墨綠'], ['black', '黑'], ['gray', '鐵灰'], ['red', '紅'], ['gold', '金']];
+const FABRICS: [string, string][] = [['blue', '霧藍'], ['green', '墨綠'], ['red', '酒紅'], ['mustard', '芥末黃'], ['gray', '深灰']];
+const FABRIC6: [string, string][] = [['linen', '米色'], ...FABRICS];
+const ARMCHAIR6: [string, string][] = [['linen', '白色'], ...FABRICS];
+const CHAIR6: [string, string][] = [['oak', '原木'], ['walnut', '深胡桃'], ['light', '淺木'], ['white', '白漆'], ['black', '黑漆'], ['red', '紅漆']];
+const NIGHTSTANDS: [string, string][] = [['oak', '深木'], ['light', '淺木'], ['white', '白漆'], ['red', '紅漆'], ['blue', '藍漆']];
+const VASES: [string, string][] = [['white', '白瓷'], ['green', '青瓷'], ['blue', '藍瓷'], ['black', '黑瓷'], ['terracotta', '陶土']];
+
+/**
+ * 大型家具排前後兩排：後排靠牆（名稱寫在後牆上，高度 labelY），前排的名稱寫在地上。
+ * 鏡頭比家具高，後排從前排上面看得到（只有最下面一點點被擋住）
+ */
+function furnitureRows(room: string, kind: ObjectDef['kind'], skins: [string, string][], backX: number[], backZ: number, frontX: number[], frontZ: number, labelY: number): ObjectDef[] {
+  return skins.flatMap(([skin, label], i): ObjectDef[] => {
+    const back = i < backX.length;
+    const x = back ? backX[i] : frontX[i - backX.length];
+    const z = back ? backZ : frontZ;
+    return [
+      { id: `${room}_${skin}`, kind, name: label, position: [x, 0, z], ...(i ? { props: { skin } } : {}) },
+      back ? wallLabel(`${room}_${skin}_label`, label, x, labelY) : floorLabel(`${room}_${skin}_label`, label, x, z + 0.5),
+    ];
+  });
+}
 
 // 插在「暗格」房間前面：暗格留在最後一間
 scenes.splice(scenes.findIndex(sc => sc.id === 'sc_hotspot'), 0,
@@ -398,14 +430,46 @@ scenes.splice(scenes.findIndex(sc => sc.id === 'sc_hotspot'), 0,
         ];
       }),
   ]),
+  // 第 5 關：現成模型的家具、擺飾（objects/decor.ts）。後排的名稱寫在後牆上（地上的會被前排擋住）
+  room('sc_gal_sofa', '展示・沙發', GALLERY_WALL, [
+    title('sc_gal_sofa', '沙發的外觀'),
+    ...furnitureRows('sc_gal_sofa', 'sofa', FABRIC6, [-2.4, 0, 2.4], -2.3, [-2.4, 0, 2.4], -1.1, 1.15),
+  ]),
+  room('sc_gal_chair', '展示・椅子', GALLERY_WALL, [
+    title('sc_gal_chair', '高背木椅和扶手椅的外觀'),
+    // 高背木椅在後排、扶手椅在前排，左右錯開半格，後排的椅背從兩張扶手椅中間看得到
+    ...furnitureRows('sc_gal_chair', 'chair', CHAIR6, row(6, 1.05, 0).map(([x]) => x + 0.5), -2.45, [], 0, 1.85),
+    // 扶手椅的代號前面加 arm（兩種椅子都有「紅」，代號不能重複）
+    ...gallery('sc_gal_chair_arm', 'armchair', ARMCHAIR6, row(6, 1.05, -1.1), 0.5),
+  ]),
+  room('sc_gal_small', '展示・床頭櫃與小擺飾', GALLERY_WALL, [
+    title('sc_gal_small', '床頭櫃、花瓶、座鐘、半身像'),
+    wallText('sc_gal_small_tip', '桌子、書桌、櫃子、保險箱、書櫃的上面都可以放鑰匙、紙條、花瓶、座鐘、半身像', 0, 2.12, 0.14),
+    // 每個床頭櫃上放一個花瓶：床頭櫃和花瓶的外觀各 5 種，一起展示
+    ...NIGHTSTANDS.flatMap(([skin, label], i): ObjectDef[] => {
+      const [x, z] = row(5, 1.35, -2.3)[i];
+      const [vskin, vlabel] = VASES[i];
+      const id = `sc_gal_small_ns_${skin}`;
+      return [
+        { id, kind: 'nightstand', name: `床頭櫃・${label}`, position: [x, 0, z], ...(i ? { props: { skin } } : {}) },
+        { id: `sc_gal_small_vase_${vskin}`, kind: 'vase', name: `花瓶・${vlabel}`, parent: id, position: [0, 0.7, 0], ...(i ? { props: { skin: vskin } } : {}) },
+        wallLabel(`${id}_label`, `${label}／${vlabel}`, x, 1.4),     // 地上的會被前面的半身像擋住
+      ];
+    }),
+    { id: 'sc_gal_small_table', kind: 'coffeetable', name: '圓咖啡桌', position: [-1.9, 0, -1.0] },
+    { id: 'sc_gal_small_clock', kind: 'mantelclock', name: '座鐘', parent: 'sc_gal_small_table', position: [0, 0.491, 0] },
+    floorLabel('sc_gal_small_table_label', '咖啡桌／座鐘', -1.9, -0.2),
+    ...gallery('sc_gal_small', 'bust', [['marble', '大理石'], ['bronze', '銅色'], ['black', '黑石']], [[0.3, -1.0], [1.2, -1.0], [2.1, -1.0]], 0.4),
+  ]),
 );
 
-// 分成 4 個大關（只是整理用；最前面再加一個「目錄」大關，見下面）
+// 分成 5 個大關（只是整理用；最前面再加一個「目錄」大關，見下面）
 const CHAPTERS: { id: string; name: string; rooms: string[] }[] = [
-  { id: 'sc_ch1', name: '密碼鎖', rooms: ['sc_hall', 'sc_date', 'sc_letters', 'sc_text', 'sc_colors', 'sc_symbols', 'sc_dirs', 'sc_pattern', 'sc_dial'] },
+  { id: 'sc_ch1', name: '密碼鎖', rooms: ['sc_hall', 'sc_date', 'sc_letters', 'sc_text', 'sc_colors', 'sc_symbols', 'sc_dirs', 'sc_pattern', 'sc_dial', 'sc_clock'] },
   { id: 'sc_ch2', name: '道具與機關', rooms: ['sc_buttons', 'sc_key', 'sc_desk', 'sc_flash', 'sc_dark', 'sc_combo', 'sc_bag'] },
   { id: 'sc_ch3', name: '暗格與規則', rooms: ['sc_count', 'sc_rulecandle', 'sc_link', 'sc_hotspot'] },
   { id: 'sc_ch4', name: '物件展示', rooms: ['sc_gal_chest', 'sc_gal_cabinet', 'sc_gal_desk', 'sc_gal_desk2', 'sc_gal_safe', 'sc_gal_shelf', 'sc_gal_shelf2', 'sc_gal_table', 'sc_gal_decor', 'sc_gal_items'] },
+  { id: 'sc_ch5', name: '家具展示', rooms: ['sc_gal_sofa', 'sc_gal_chair', 'sc_gal_small'] },
 ];
 
 /**
@@ -413,7 +477,7 @@ const CHAPTERS: { id: string; name: string; rooms: string[] }[] = [
  * 其他每個房間後牆左上角放「回目錄」按鈕。全部用進階規則（按鈕被點 → 前往房間）。
  */
 const INDEX = 'sc_index';
-const INDEX_COLORS = ['red', 'blue', 'green', 'yellow'];
+const INDEX_COLORS = ['red', 'blue', 'green', 'yellow', 'white'];
 /** 按鈕下面的名稱：拿掉「展示・」「規則・」，大廳只寫「大廳」，比較短 */
 const shortName = (name: string) => name.replace(/^(展示|規則)・/, '').replace(/^大廳・.*/, '大廳');
 const goto = (id: string, target: string, scene: string): Rule =>

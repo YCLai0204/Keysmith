@@ -5,6 +5,7 @@ import { GameEngine, type GameEvent } from '../core/engine';
 import { partEmblem } from '../core/items';
 import type { ItemDef, Project, SceneDef, TimeKey } from '../core/types';
 import { InspectView } from '../inspect3d/inspectView';
+import { setClockHands } from '../objects/clockHands';
 import { animateButtonPress, pressButton } from '../objects/button';
 import { REVEAL } from '../objects/clue';
 import { attachTarget, buildObject, findObjectId, isDecor, isVisible, syncObjects } from '../objects/registry';
@@ -308,6 +309,10 @@ export class Player {
     $('hintBtn').hidden = !this.roomHints().length;
     // 第一次畫這個房間要準備繪圖程式，趁現在（轉場還是黑的）先準備好，不要等到畫面亮了才卡一下
     this.renderer.compile(this.active.view.scene, this.active.view.camera);
+    // 時鐘停在玩家轉到的時間（接著玩、重新開始也對）
+    for (const o of this.active.def.objects) {
+      if (o.kind === 'clock' || o.kind === 'mantelclock') setClockHands(this.active.nodes.get(o.id)!, this.engine.clockTime(o.id) ?? o.props?.time ?? '10:10');
+    }
     if (this.active.def.dark && !this.flashlightOn) {
       const candles = this.active.def.objects.filter(o => o.kind === 'candle');
       const candleLit = candles.some(o => (o.requires != null ? this.engine.stateOf(o.id) === 'open' : o.props?.lit !== '0'));
@@ -494,6 +499,11 @@ export class Player {
 
   private openLock(id: string) {
     const def = this.engine.object(id);
+    // 房間裡可以轉的時鐘：不是鎖，直接轉指針
+    if (def?.lock?.type === 'clock' && (def.kind === 'clock' || def.kind === 'mantelclock')) {
+      this.openClock(id);
+      return;
+    }
     if (def?.lock?.type === 'sequence' && !this.engine.isSolved(id)) {
       toast('鎖住了。好像要照某個順序按下按鈕才會打開…');
       sound.locked();
@@ -503,6 +513,19 @@ export class Player {
     if (def?.lock && !this.engine.isSolved(id)) {
       this.lockDialog.open(def.lock, def.name, input => this.engine.submitLock(id, input));
     }
+  }
+
+  /** 轉房間裡的時鐘：每次指針停好就記下時間（存進度）、轉房間裡的時鐘，轉到正確時間就打開設定的東西 */
+  private openClock(id: string) {
+    const def = this.engine.object(id)!;
+    const start = this.engine.clockTime(id) ?? def.props?.time ?? '10:10';
+    this.lockDialog.openClock(def.name, start, time => {
+      this.engine.setClock(id, time);
+      const node = this.active.nodes.get(id);
+      if (node && setClockHands(node, time)) this.needsRender = true;
+      this.scheduleSave();
+      return this.engine.submitLock(id, time);
+    });
   }
 
   // ---------- 背包 ----------

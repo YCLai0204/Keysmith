@@ -11,6 +11,14 @@ import clockUrl from '../assets/models/wall_clock.glb?url';
 import frameUrl from '../assets/models/fancy_picture_frame_01.glb?url';
 import sideTableUrl from '../assets/models/side_table_01.glb?url';
 import lighterUrl from '../assets/models/vintage_lighter.glb?url';
+import armchairUrl from '../assets/models/armchair_01.glb?url';
+import sofaUrl from '../assets/models/sofa_01.glb?url';
+import coffeeTableUrl from '../assets/models/coffee_table_round_01.glb?url';
+import vaseUrl from '../assets/models/ceramic_vase_01.glb?url';
+import nightstandUrl from '../assets/models/classicnightstand_01.glb?url';
+import chairUrl from '../assets/models/woodenchair_01.glb?url';
+import mantelClockUrl from '../assets/models/mantel_clock_01.glb?url';
+import bustUrl from '../assets/models/marble_bust_01.glb?url';
 import oakDiff from '../assets/textures/oak_veneer_01/diff.ktx2?url';
 import oakNor from '../assets/textures/oak_veneer_01/nor.ktx2?url';
 import oakRough from '../assets/textures/oak_veneer_01/rough.ktx2?url';
@@ -38,6 +46,14 @@ export const MODEL_URLS = {
   fancy_picture_frame_01: frameUrl,
   side_table_01: sideTableUrl,
   vintage_lighter: lighterUrl,
+  armchair_01: armchairUrl,
+  sofa_01: sofaUrl,
+  coffee_table_round_01: coffeeTableUrl,
+  ceramic_vase_01: vaseUrl,
+  classicnightstand_01: nightstandUrl,
+  woodenchair_01: chairUrl,
+  mantel_clock_01: mantelClockUrl,
+  marble_bust_01: bustUrl,
 };
 
 /** 照片材質（Poly Haven，CC0）：顏色、凹凸、粗糙度三張貼圖（製作時已經上下翻好，KTX2 不能在載入時翻） */
@@ -84,6 +100,17 @@ export type ModelName = keyof typeof MODEL_URLS;
 
 const templates = new Map<ModelName, THREE.Group>();
 
+/**
+ * 模型的網址。匯出的遊戲檔裡，模型放在 <script data-keysmith-model="名稱"> 區塊（tools/standalonePlugin.ts），
+ * 這個謎題沒用到的家具模型匯出時會拿掉（src/editor/exportGame.ts），找不到就回傳 null、不載入。
+ */
+function modelUrl(name: ModelName): string | null {
+  const url: string = MODEL_URLS[name];
+  if (!url.startsWith('keysmith-model:')) return url;
+  const b64 = document.querySelector(`script[data-keysmith-model="${url.slice('keysmith-model:'.length)}"]`)?.textContent?.trim();
+  return b64 ? `data:model/gltf-binary;base64,${b64}` : null;
+}
+
 /** 載入所有模型和照片材質（只需要呼叫一次，完成後才開始建立房間） */
 export async function loadModels(): Promise<void> {
   const ktx2 = ktx2Loader();
@@ -105,7 +132,9 @@ export async function loadModels(): Promise<void> {
   });
   const modelJobs = (Object.keys(MODEL_URLS) as ModelName[]).map(async name => {
     try {
-      const gltf = await loader.loadAsync(MODEL_URLS[name]);
+      const url = modelUrl(name);
+      if (!url) return;
+      const gltf = await loader.loadAsync(url);
       gltf.scene.traverse(n => {
         const mesh = n as THREE.Mesh;
         if (!mesh.isMesh) return;

@@ -19,6 +19,7 @@ import { buildNote } from './note';
 import { buildRug } from './rug';
 import { buildTable } from './table';
 import { buildWindow } from './window';
+import { buildModelDecor } from './decor';
 
 /** 建立模型時可以參考的整個專案（例如零件要知道組合後變成什麼）；沒有就當成沒有組合 */
 export interface BuildContext {
@@ -88,17 +89,27 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
   hotspot: { build: buildHotspot, update: (n, s) => animateHotspot(n, s === 'open') },
   button: { build: buildButton },
   candle: { build: buildCandle, update: (n, s) => setCandleLit(n, s === 'open') },
+  armchair: { build: buildModelDecor },
+  sofa: { build: buildModelDecor },
+  coffeetable: { build: buildModelDecor },
+  vase: { build: buildModelDecor },
+  nightstand: { build: buildModelDecor },
+  chair: { build: buildModelDecor },
+  mantelclock: { build: buildModelDecor },
+  bust: { build: buildModelDecor },
 };
 
 /**
  * 擺飾：可以移動，但玩家點了沒有反應，點擊判定也會穿過它們（例如點到箱子上的線索文字＝點箱子）。
  * 燭台設成要用打火機點的話就不算擺飾（玩家要點得到它）。
  */
-const DECOR = new Set<ObjectKind>(['window', 'table', 'rug', 'clue', 'bookshelf', 'painting', 'clock', 'plant', 'candle']);
-export const isDecor = (def: Pick<ObjectDef, 'kind' | 'requires'>) => DECOR.has(def.kind) && def.requires == null;
+const DECOR = new Set<ObjectKind>(['window', 'table', 'rug', 'clue', 'bookshelf', 'painting', 'clock', 'plant', 'candle',
+  'armchair', 'sofa', 'coffeetable', 'vase', 'nightstand', 'chair', 'mantelclock', 'bust']);
+export const isDecor = (def: Pick<ObjectDef, 'kind' | 'requires' | 'lock'>) => DECOR.has(def.kind) && def.requires == null && !def.lock;
 
 /** 站在地上的家具：底下加一圈淡淡的接觸陰影，看起來是放在地上，不是浮著 */
-const STANDING = new Set<ObjectKind>(['chest', 'safe', 'cabinet', 'desk', 'bookshelf', 'table', 'plant', 'candle', 'stairs']);
+const STANDING = new Set<ObjectKind>(['chest', 'safe', 'cabinet', 'desk', 'bookshelf', 'table', 'plant', 'candle', 'stairs',
+  'armchair', 'sofa', 'coffeetable', 'nightstand', 'chair', 'vase', 'bust']);
 
 /** 物件上會動的部分；貼在上面的線索會跟著一起動 */
 export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF, SAFE_DOOR, DESK_DRAWER];
@@ -132,7 +143,7 @@ export const isWallMounted = (def: ObjectDef) => def.kind === 'note' && def.prop
 export function attachTarget(parent: THREE.Object3D, def: ObjectDef): THREE.Object3D {
   const contents = parent.userData.contents as string | undefined;
   return (def.part && parent.getObjectByName(def.part))
-    || (contents && !isOnSurface(def) && parent.getObjectByName(contents))
+    || (contents && !isOnSurface(def) && !def.onTop && parent.getObjectByName(contents))
     || parent;
 }
 

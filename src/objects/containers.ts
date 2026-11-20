@@ -1,6 +1,8 @@
 import type { ObjectKind } from '../core/types';
 import { CHEST_D, CHEST_H, CHEST_W, TRAY_TOP } from './chest';
-import { DRAWER, DRAWER_TRAY, DRAWER_Y0 } from './desk';
+import type { ObjectDef } from '../core/types';
+import { DESK_D, DESK_H, DESK_W, DRAWER, DRAWER_TRAY, DRAWER_Y0 } from './desk';
+import { MODEL_DECOR } from './decor';
 
 /**
  * 可以裝東西的物件（木箱、保險箱、櫃子、書桌的抽屜）：裡面放東西的那一層在哪、開口朝哪裡。
@@ -23,6 +25,8 @@ export interface ContainerSpec {
   /** 開口中心的 z（top 用；抽屜不在物件正中間）；slide = 打開時往前拉出多少（抽屜） */
   cz?: number;
   slide?: number;
+  /** 中間不能放東西的範圍（半寬、半深），例如邊桌的檯燈 */
+  block?: { hx: number; hz: number };
 }
 
 export const SAFE = { W: 0.6, H: 0.7, D: 0.55, T: 0.04 };
@@ -39,3 +43,31 @@ export const CONTAINERS: Partial<Record<ObjectKind, ContainerSpec>> = {
 };
 
 export const isContainer = (kind: ObjectKind | undefined) => !!kind && kind in CONTAINERS;
+
+const COFFEE = MODEL_DECOR.coffeetable.size, NIGHT = MODEL_DECOR.nightstand.size;
+const top = (w: number, h: number, d: number, margin: number, block?: ContainerSpec['block']): ContainerSpec =>
+  ({ shelfY: h, hx: w / 2 - margin, hz: d / 2 - margin, opening: 'top', w, h, d, y0: 0, ...(block ? { block } : {}) });
+/**
+ * 桌面：放在上面的東西一直看得到、拿得到（沒有門或蓋子，不能上鎖），格式和容器一樣（shelfY = 桌面高度）。
+ * 圓咖啡桌的桌面是圓的，可以放東西的範圍取圓裡面的正方形，再往內留一點邊。
+ */
+export const TOPS: Partial<Record<ObjectKind, ContainerSpec>> = {
+  coffeetable: { shelfY: COFFEE[1], hx: 0.42, hz: 0.42, opening: 'top', w: COFFEE[0], h: COFFEE[1], d: COFFEE[2], y0: 0 },
+  nightstand: { shelfY: NIGHT[1], hx: 0.25, hz: 0.18, opening: 'top', w: NIGHT[0], h: NIGHT[1], d: NIGHT[2], y0: 0 },
+  // 邊桌 0.7 × 0.5、桌面高 0.72（table.ts）：中間是檯燈的底座（半徑 0.1），花瓶放得下燈的左右、座鐘放得下燈的前面
+  table: top(0.7, 0.72, 0.5, 0.005, { hx: 0.105, hz: 0.105 }),
+  desk: top(DESK_W, DESK_H, DESK_D, 0.04),
+  cabinet: top(CABINET.W, CABINET.H, CABINET.D, 0.03),
+  safe: top(SAFE.W, SAFE.H, SAFE.D, 0.03),
+  bookshelf: top(1.0, 1.9, 0.32, 0.03),
+};
+
+/**
+ * child 是不是放在 parentKind 的上面：只能放上面的家具（桌子、書櫃…）一定是；
+ * 也能裝東西的（書桌、櫃子、保險箱）看 child.onTop
+ */
+export const onTopOf = (child: Pick<ObjectDef, 'onTop'>, parentKind: ObjectKind | undefined): boolean =>
+  !!parentKind && parentKind in TOPS && (!!child.onTop || !(parentKind in CONTAINERS));
+/** child 放在 parentKind 的哪一層（裡面的托盤或上面的桌面） */
+export const holderFor = (child: Pick<ObjectDef, 'onTop'>, parentKind: ObjectKind | undefined): ContainerSpec | undefined =>
+  (parentKind ? (onTopOf(child, parentKind) ? TOPS[parentKind] : CONTAINERS[parentKind]) : undefined);

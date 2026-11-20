@@ -1,5 +1,6 @@
 import { hideAnswers } from '../core/locks';
 import type { Project } from '../core/types';
+import { MODEL_DECOR, isModelDecor } from '../objects/decor';
 
 /** 遊戲檔範本的位置與佔位文字（和 tools/standalonePlugin.ts 一致） */
 const TEMPLATE_URL = './__keysmith/player.html';
@@ -22,7 +23,13 @@ export async function buildGameHtml(project: Project, quality: ExportQuality): P
   const json = JSON.stringify(data);
   const base64 = toBase64(new TextEncoder().encode(json));
 
-  return template
+  // 現成模型的家具（沙發、花瓶…）只放這個謎題有用到的，遊戲檔小很多；其他模型（木箱、盆栽、背包裡的打火機…）都留著
+  const decorModels = new Set<string>(Object.values(MODEL_DECOR).map(m => m.model));
+  const used = new Set<string>(project.scenes.flatMap(s => s.objects).filter(o => isModelDecor(o.kind)).map(o => MODEL_DECOR[o.kind as keyof typeof MODEL_DECOR].model));
+  const stripped = template.replace(/<script type="application\/octet-stream" data-keysmith-model="([\w-]+)">[^<]*<\/script>\n?/g,
+    (block, name: string) => (decorModels.has(name) && !used.has(name) ? '' : block));
+
+  return stripped
     .replace(PLACEHOLDER.data, () => base64)
     .replace(PLACEHOLDER.quality, quality)
     .replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(project.meta.title || '謎題')}</title>`);

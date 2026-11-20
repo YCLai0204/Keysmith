@@ -104,7 +104,7 @@ function search(project: Project, skip: Set<string>, fullLimit = MAX_STATES): So
     const parent = o.parent ? objects.get(o.parent) : undefined;
     if (!parent) return true;
     if (isOnSurface(o)) return reachable(parent);      // 暗格貼在外面，箱子鎖著也碰得到
-    if (isLockable(parent) && engine.stateOf(parent.id) !== 'open') return false;
+    if (isLockable(parent) && !o.onTop && engine.stateOf(parent.id) !== 'open') return false;   // 放在上面的不用等打開
     return reachable(parent);
   };
 

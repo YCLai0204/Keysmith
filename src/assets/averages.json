@@ -1,4 +1,24 @@
 {
+ "armchair_01/Armchair_01_diff": [
+  0.20419,
+  0.19461,
+  0.18285
+ ],
+ "ceramic_vase_01/ceramic_vase_01_diff": [
+  0.67855,
+  0.65585,
+  0.62483
+ ],
+ "classicnightstand_01/ClassicNightstand_01_diff": [
+  0.01279,
+  0.00526,
+  0.00178
+ ],
+ "coffee_table_round_01/coffee_table_round_01_diff.png": [
+  0.2134,
+  0.22724,
+  0.26796
+ ],
  "fancy_picture_frame_01/fancy_picture_frame_01_diff": [
   0.20052,
   0.11962,
@@ -8,6 +28,16 @@
   0.37534,
   0.33172,
   0.28895
+ ],
+ "mantel_clock_01/mantel_clock_01_diff": [
+  0.07783,
+  0.05222,
+  0.03942
+ ],
+ "marble_bust_01/marble_bust_01_diff": [
+  0.36357,
+  0.32429,
+  0.26363
  ],
  "potted_plant_01/potted_plant_01_pot_diff": [
   0.34457,
@@ -24,6 +54,11 @@
   0.11206,
   0.03818
  ],
+ "sofa_01/Sofa_01_diff": [
+  0.20214,
+  0.16907,
+  0.14148
+ ],
  "treasure_chest/treasure_chest_diff": [
   0.12631,
   0.06483,
@@ -38,6 +73,11 @@
   0.30875,
   0.33841,
   0.37261
+ ],
+ "woodenchair_01/WoodenChair_01_diff": [
+  0.11394,
+  0.05852,
+  0.04991
  ],
  "photo/american_walnut_veneer": [
   0.17213,

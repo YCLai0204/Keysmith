@@ -1,4 +1,5 @@
-import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
 import { build, type Plugin } from 'vite';
 
 /**
@@ -12,6 +13,9 @@ export const TEMPLATE_PATH = '__keysmith/player.html';
 
 /** 範本裡的佔位文字，匯出時由 src/editor/exportGame.ts 換成真正的資料 */
 export const PLACEHOLDER = { data: '__KEYSMITH_DATA__', quality: '__KEYSMITH_QUALITY__' };
+
+/** 模型在範本裡的寫法：程式裡只有 `keysmith-model:<名稱>`，模型本身放在 <script data-keysmith-model="名稱"> 裡（src/scene/models.ts 讀） */
+export const MODEL_EMBED = 'keysmith-model:';
 
 export function keysmithStandalone(): Plugin {
   let root = process.cwd();
@@ -37,12 +41,13 @@ export function keysmithStandalone(): Plugin {
 }
 
 async function buildTemplate(root: string): Promise<string> {
+  const models = new Map<string, string>();
   const result = await build({
     root,
     configFile: false,          // 不讀 vite.config.ts，避免又載入這個外掛造成無限重複
     logLevel: 'silent',
     base: './',
-    plugins: [standaloneEntry()],
+    plugins: [standaloneEntry(), embeddedModels(models)],
     build: {
       write: false,
       modulePreload: false,
@@ -61,7 +66,23 @@ async function buildTemplate(root: string): Promise<string> {
     `<script type="module">${(files.get(file) ?? '').replace(/<\/script/gi, '<\\/script')}</script>`);
   html = html.replace(/<link rel="stylesheet" crossorigin href="\.\/([^"]+)">/g, (_m, file: string) =>
     `<style>${files.get(file) ?? ''}</style>`);
-  return html;
+  // 模型一個一個放在 body 最後面（匯出時 src/editor/exportGame.ts 拿掉這個謎題沒用到的）
+  const blocks = [...models].map(([name, b64]) => `<script type="application/octet-stream" data-keysmith-model="${name}">${b64}</script>`).join('\n');
+  return html.replace('</body>', () => `${blocks}\n</body>`);
+}
+
+/** 讀模型（src/assets/models/*.glb?url）時不要寫進程式，改成記下來、程式裡只放名稱 */
+function embeddedModels(models: Map<string, string>): Plugin {
+  return {
+    name: 'keysmith-embedded-models',
+    enforce: 'pre',
+    load(id) {
+      const m = /[\\/]assets[\\/]models[\\/]([\w-]+)\.glb\?url$/.exec(id);
+      if (!m) return null;
+      models.set(m[1], readFileSync(id.replace(/\?url$/, '')).toString('base64'));
+      return `export default ${JSON.stringify(MODEL_EMBED + basename(m[1]))};`;
+    },
+  };
 }
 
 /** 用 index.html 的遊玩畫面，但進入點換成只有播放器的 standalone.ts，並放入資料的佔位 */

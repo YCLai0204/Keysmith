@@ -1186,7 +1186,7 @@ export class Editor implements EditorContext {
       moveInto(this.scene, item, containerId ?? undefined);
       this.selected = item.id;
     }, { rebuildInspector: true });
-    toast(target ? `已把「${item.name}」放進「${target.name}」` : `已把「${item.name}」拿出來放在地上`);
+    toast(!target ? `已把「${item.name}」拿出來放在地上` : isContainer(target.kind) ? `已把「${item.name}」放進「${target.name}」` : `已把「${item.name}」放到「${target.name}」上面`);
   }
 
   private bindFloorDrop() {

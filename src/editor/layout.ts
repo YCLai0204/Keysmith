@@ -1,6 +1,7 @@
 import { isOnSurface } from '../core/compile';
 import type { ObjectDef, ObjectKind, SceneDef, Vec3 } from '../core/types';
-import { CONTAINERS } from '../objects/containers';
+import { CONTAINERS, holderFor, isContainer, onTopOf, type ContainerSpec } from '../objects/containers';
+import { MODEL_DECOR } from '../objects/decor';
 import { isWallMounted } from '../objects/registry';
 import { BACK_Z, ROOM_D, ROOM_W } from '../scene/room';
 
@@ -39,7 +40,15 @@ export const FOOTPRINT: Partial<Record<ObjectKind, Footprint>> = {
   rug: { size: [3, 0.01, 2], center: [0, 0, 0] },
   door: { size: [1.09, 2.2, 0.1], center: [0, 1.1, 0] },
   window: { size: [1.7, 1.4, 0.25], center: [0, -0.015, 0.065] },    // 含下方窗台
+  // 現成模型的家具、擺飾（objects/decor.ts）：模型縮放成剛好這個大小，底部中心在原點
+  ...Object.fromEntries(Object.entries(MODEL_DECOR).map(([k, m]) => [k, { size: m.size, center: [0, m.size[1] / 2, 0] as Vec3 }])),
 };
+
+/**
+ * 放在桌面上時要往上墊多少：鑰匙的原點在正中間（厚 2 公分），信封、紙條墊一點點才不會和桌面閃爍；
+ * 箱子的托盤高度本來就留了鑰匙的空間（containers.ts），不用墊
+ */
+const TOP_LIFT: Partial<Record<ObjectKind, number>> = { key: 0.01, letter: 0.002, note: 0.002, part: 0.001 };
 
 /** 箱子內部托盤的半寬 / 半深 */
 /** 地板上物件中心最遠可以到哪（太前面會跑出鏡頭） */
@@ -64,7 +73,7 @@ interface Box2 { cx: number; cy: number; hx: number; hy: number; rot: number }
 
 function layerOf(def: ObjectDef): Layer | null {
   if (isOnSurface(def) || def.kind === 'rug') return null;
-  if (def.parent) return `tray:${def.parent}`;
+  if (def.parent) return `tray:${def.parent}${def.onTop ? ':top' : ''}`;    // 書桌裡面和上面是不同的兩層
   return isOnWall(def) ? 'wall' : 'floor';
 }
 
@@ -110,8 +119,10 @@ export function clampPosition(def: ObjectDef, p: Vec3, scene?: SceneDef, rot = d
   if (isOnSurface(def)) return p;
   if (def.parent) {
     const [hx, hz] = halfExtents(def, rot);
-    const tray = CONTAINERS[parentKind(def, scene)] ?? CONTAINERS.chest!;
-    return [clamp(p[0], -tray.hx + hx, tray.hx - hx), tray.shelfY, clamp(p[2], -tray.hz + hz, tray.hz - hz)];
+    const kind = parentKind(def, scene);
+    const tray = holderFor(def, kind) ?? CONTAINERS.chest!;
+    const y = tray.shelfY + (onTopOf(def, kind) ? TOP_LIFT[def.kind] ?? 0 : 0);
+    return [clamp(p[0], -tray.hx + hx, tray.hx - hx), y, clamp(p[2], -tray.hz + hz, tray.hz - hz)];
   }
   if (isOnWall(def)) {
     const hx = footprintOf(def).size[0] / 2;
@@ -140,6 +151,9 @@ export function fits(scene: SceneDef, def: ObjectDef, p: Vec3, rot = def.rotatio
   const layer = layerOf(def);
   if (!layer) return true;
   const me = boxOf(def, p, rot);
+  // 桌面中間不能放的地方（邊桌的檯燈）
+  const block = def.parent ? holderFor(def, parentKind(def, scene))?.block : undefined;
+  if (block && overlaps(me, { cx: 0, cy: 0, hx: block.hx, hy: block.hz, rot: 0 })) return false;
   return scene.objects.every(o => o.id === def.id || layerOf(o) !== layer || !overlaps(me, boxOf(o, o.position)));
 }
 
@@ -220,15 +234,19 @@ const CONTAINS: Partial<Record<ObjectKind, ObjectKind[]>> = {
   cabinet: ['key', 'part', 'flashlight', 'lighter', 'letter', 'note'],
   desk: ['key', 'part', 'letter', 'note'],          // 抽屜的托盤很淺，只放扁平的東西
 };
+/** 放在家具上面（containers.ts 的 TOPS）：道具、紙條，還有小擺飾 */
+const ON_TOP: ObjectKind[] = ['key', 'part', 'flashlight', 'lighter', 'letter', 'note', 'vase', 'mantelclock', 'bust'];
+const TOP_HOLDERS: ObjectKind[] = ['coffeetable', 'nightstand', 'table', 'desk', 'cabinet', 'safe', 'bookshelf'];
 export const canContain = (container: ObjectKind, item: ObjectKind) => CONTAINS[container]?.includes(item) ?? false;
-/** 這種物件能不能被放進別的東西裡 */
-export const isContainable = (item: ObjectKind) => Object.values(CONTAINS).some(list => list.includes(item));
+export const canHoldOnTop = (holder: ObjectKind, item: ObjectKind) => TOP_HOLDERS.includes(holder) && ON_TOP.includes(item);
+/** 這種物件能不能被放進 / 放到別的東西上 */
+export const isContainable = (item: ObjectKind) => ON_TOP.includes(item) || Object.values(CONTAINS).some(list => list.includes(item));
 
-/** 在容器裡找空位時試的位置（依那一層的大小排成格子） */
-function trayGrid(kind: ObjectKind | undefined): Vec3[] {
-  const t = CONTAINERS[kind ?? 'chest'] ?? CONTAINERS.chest!;
+/** 在容器裡找空位時試的位置（依那一層的大小排成格子；最後再試前後的邊，邊桌檯燈的前面） */
+function trayGrid(t: ContainerSpec = CONTAINERS.chest!): Vec3[] {
   const grid: Vec3[] = [];
   for (const fz of [0.1, -0.5, 0.6]) for (const fx of [-0.15, -0.6, 0.38, 0.7, -0.8]) grid.push([fx * t.hx, 0, fz * t.hz]);
+  for (const fz of [0.9, -0.9]) for (const fx of [0, -0.6, 0.6]) grid.push([fx * t.hx, 0, fz * t.hz]);
   return grid;
 }
 
@@ -238,20 +256,25 @@ function parentKind(def: ObjectDef, scene: SceneDef | undefined): ObjectKind {
 }
 
 /**
- * 把 def 放進 containerId 的話，托盤上有沒有空位：有就回傳位置，沒有（或根本不能放）回傳 null。
- * 拖曳預覽用這個判斷，確定真的放得進去才顯示「放進去」。
+ * 把 def 放進 containerId（top = 放在上面）的話，有沒有空位：有就回傳位置，沒有（或根本不能放）回傳 null。
+ * 拖曳預覽用這個判斷，確定真的放得進去才顯示「放進去」。top 沒寫：能裝東西的放裡面、桌子放上面。
  */
-export function findTraySpot(scene: SceneDef, def: ObjectDef, containerId: string): Vec3 | null {
+export function findTraySpot(scene: SceneDef, def: ObjectDef, containerId: string, top?: boolean): Vec3 | null {
   const container = scene.objects.find(o => o.id === containerId);
-  if (!container || container.id === def.id || !canContain(container.kind, def.kind)) return null;
+  if (!container || container.id === def.id) return null;
+  const onTop = top ?? !isContainer(container.kind);
+  if (!(onTop ? canHoldOnTop(container.kind, def.kind) : canContain(container.kind, def.kind))) return null;
   const probe: ObjectDef = { ...def, parent: containerId };
+  // 只能放上面的家具不寫 onTop（一定是上面）；書桌、櫃子、保險箱放上面才寫
+  if (onTop && isContainer(container.kind)) probe.onTop = true; else delete probe.onTop;
   if (probe.props?.mount) { probe.props = { ...probe.props }; delete probe.props.mount; }
-  return trayGrid(container.kind).map(c => clampPosition(probe, c, scene)).find(p => fits(scene, probe, p)) ?? null;
+  return trayGrid(holderFor(probe, container.kind)).map(c => clampPosition(probe, c, scene)).find(p => fits(scene, probe, p)) ?? null;
 }
 
 /** 放進箱子時，在托盤上找空位（找不到就放中間） */
 export function freeTraySpot(scene: SceneDef, def: ObjectDef): Vec3 {
-  return (def.parent && findTraySpot(scene, def, def.parent)) || firstFree(scene, def, trayGrid(parentKind(def, scene)));
+  const kind = parentKind(def, scene);
+  return (def.parent && findTraySpot(scene, def, def.parent, onTopOf(def, kind))) || firstFree(scene, def, trayGrid(holderFor(def, kind)));
 }
 
 /** 從箱子拿出來、複製物件時，在某個位置附近找空位 */

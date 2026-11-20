@@ -13,6 +13,8 @@ export interface EngineSnapshot {
   presses?: [string, string[]][];
   /** 進階規則的變數 */
   vars?: [string, number][];
+  /** 玩家轉過的時鐘指著幾點（HH:MM） */
+  clocks?: [string, string][];
 }
 
 /** 規則觸發規則（例如燭台點著 → 變數 +1 → 門打開）一次最多連鎖幾次，避免規則互相觸發停不下來 */
@@ -39,6 +41,8 @@ export class GameEngine {
   private readonly presses = new Map<string, string[]>();
   /** 進階規則的變數 */
   private readonly vars = new Map<string, number>();
+  /** 玩家轉過的時鐘指著幾點（沒轉過的照物件設定的時間） */
+  private readonly clocks = new Map<string, string>();
   /** 規則造成的變化（物件狀態、變數）引發的下一批觸發，等目前的規則做完才依序處理 */
   private readonly queue: Trigger[] = [];
   private draining = false;
@@ -81,6 +85,15 @@ export class GameEngine {
     return this.vars.get(name) ?? 0;
   }
 
+  /** 玩家把這個時鐘轉到幾點（沒轉過是 undefined） */
+  clockTime(id: string): string | undefined {
+    return this.clocks.get(id);
+  }
+
+  setClock(id: string, time: string) {
+    this.clocks.set(id, time);
+  }
+
   isSolved(lockOwnerId: string): boolean {
     return this.solved.has(lockOwnerId);
   }
@@ -89,7 +102,7 @@ export class GameEngine {
   snapshot(): EngineSnapshot {
     return {
       scene: this.scene, inventory: [...this.inventory], states: [...this.states], solved: [...this.solved],
-      presses: [...this.presses].map(([k, v]) => [k, [...v]]), vars: [...this.vars],
+      presses: [...this.presses].map(([k, v]) => [k, [...v]]), vars: [...this.vars], clocks: [...this.clocks],
     };
   }
 
@@ -104,6 +117,8 @@ export class GameEngine {
     for (const [k, v] of s.presses ?? []) this.presses.set(k, [...v]);
     this.vars.clear();
     for (const [k, v] of s.vars ?? []) this.vars.set(k, v);
+    this.clocks.clear();
+    for (const [k, v] of s.clocks ?? []) this.clocks.set(k, v);
   }
 
   /** 觸發事件；回傳是否有任何規則被執行 */

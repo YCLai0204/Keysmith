@@ -9,6 +9,7 @@ export const PROJECT_VERSION = 3;
 const KNOWN_KINDS: Record<ObjectKind, true> = {
   chest: true, safe: true, cabinet: true, desk: true, key: true, flashlight: true, lighter: true, door: true, stairs: true, letter: true, note: true,
   window: true, table: true, rug: true, clue: true, hotspot: true, bookshelf: true, painting: true, clock: true, plant: true, button: true, candle: true, part: true,
+  armchair: true, sofa: true, coffeetable: true, vase: true, nightstand: true, chair: true, mantelclock: true, bust: true,
 };
 
 /** 新房間預設的擺飾：窗戶、邊桌檯燈、地毯（位置和以前固定在房間裡時相同） */

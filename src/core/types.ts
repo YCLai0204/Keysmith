@@ -21,10 +21,13 @@ export type TimeKey = 'day' | 'dusk' | 'night';
  *          有 requires 時一開始沒點火，玩家用那個打火機點了才亮，點著 = 狀態 open）、
  * part = 零件（一片黃銅拼圖，名稱由建造者自己取；撿起來放進背包，可以和別的道具組合（Project.combos），
  *        也可以當成打開東西要用的道具）。
+ * armchair 扶手椅、sofa 沙發、coffeetable 圓咖啡桌、vase 花瓶、nightstand 床頭櫃、chair 高背木椅、mantelclock 座鐘、bust 半身像：
+ *        現成模型做的擺飾（objects/decor.ts）；咖啡桌、床頭櫃的桌面上可以放小東西（parent = 桌子）。
  */
 export type ObjectKind =
   | 'chest' | 'safe' | 'cabinet' | 'desk' | 'key' | 'flashlight' | 'lighter' | 'door' | 'stairs' | 'letter' | 'note'
-  | 'window' | 'table' | 'rug' | 'clue' | 'hotspot' | 'bookshelf' | 'painting' | 'clock' | 'plant' | 'button' | 'candle' | 'part';
+  | 'window' | 'table' | 'rug' | 'clue' | 'hotspot' | 'bookshelf' | 'painting' | 'clock' | 'plant' | 'button' | 'candle' | 'part'
+  | 'armchair' | 'sofa' | 'coffeetable' | 'vase' | 'nightstand' | 'chair' | 'mantelclock' | 'bust';
 
 /** 所有鎖共用的欄位 */
 interface LockBase {
@@ -55,6 +58,8 @@ export interface DirectionLock extends LockBase { type: 'directions'; length: nu
 export interface PatternLock extends LockBase { type: 'pattern' }
 /** 保險箱的刻度轉盤：依序轉到 count 個數字（0 ~ ticks-1）；answer 用「-」隔開，例如 30-12-5 */
 export interface DialLock extends LockBase { type: 'dial'; count: number; ticks: number }
+/** 時鐘鎖：玩家轉時針、分針，調到正確的時間；answer 是 12 小時制的「H:MM」（例如 7:45），分鐘是 5 的倍數 */
+export interface ClockLock extends LockBase { type: 'clock' }
 
 /**
  * 按鈕順序：依序按下房間裡的按鈕（button 物件）就會打開，不用輸入密碼；
@@ -64,7 +69,7 @@ export interface DialLock extends LockBase { type: 'dial'; count: number; ticks:
  */
 export interface SequenceLock extends LockBase { type: 'sequence'; length: number; buttons?: string[] }
 
-export type LockDef = NumberLock | DateLock | LetterLock | TextLock | ColorLock | SymbolLock | DirectionLock | PatternLock | DialLock | SequenceLock;
+export type LockDef = NumberLock | DateLock | LetterLock | TextLock | ColorLock | SymbolLock | DirectionLock | PatternLock | DialLock | ClockLock | SequenceLock;
 export type LockType = LockDef['type'];
 
 export interface ItemDef {
@@ -96,6 +101,11 @@ export interface ObjectDef {
   rotationY?: number;
   /** 放在另一個物件裡（例如鑰匙在箱子裡），position 會變成相對於該物件 */
   parent?: string;
+  /** 放在 parent 的「上面」（書桌、櫃子、保險箱這些也能裝東西的家具的頂端），不是裡面：箱子鎖著也拿得到。
+   *  只能放上面的家具（桌子、咖啡桌、床頭櫃、書櫃）不用寫 */
+  onTop?: boolean;
+  /** 掛鐘、座鐘設成玩家可以轉（lock.type = 'clock'）時：轉到正確時間會打開這個物件（它的 id） */
+  opens?: string;
   /** 貼在父物件的會動的部分上（例如箱蓋 lidPivot、門板 doorLeaf），跟著一起動 */
   part?: string;
   /** 線索文字貼在表面上時，表面朝外的方向（相對於父物件）；rotationY 則是文字在表面上的旋轉 */

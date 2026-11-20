@@ -4,7 +4,7 @@ import { initialStateOf } from '../core/compile';
 import type { ObjectDef, Project, SceneDef, Vec3 } from '../core/types';
 import { partEmblem } from '../core/items';
 import { InspectView } from '../inspect3d/inspectView';
-import { CONTAINERS, isContainer } from '../objects/containers';
+import { CONTAINERS, holderFor, isContainer, onTopOf } from '../objects/containers';
 import { CLUE_LIFT, REVEAL, baseUp } from '../objects/clue';
 import { setHotspotGhost } from '../objects/hotspot';
 import { isOnSurface } from '../core/compile';
@@ -285,7 +285,7 @@ export class Stage {
     const def = this.defs.get(id);
     if (!def) return '';
     const sel = this.selected ? this.defs.get(this.selected) : undefined;
-    if (isContainer(def.kind) && (this.selected === id || sel?.parent === id)) return 'open';
+    if (isContainer(def.kind) && (this.selected === id || (sel?.parent === id && !sel.onTop))) return 'open';
     return initialStateOf(def);
   };
 
@@ -389,10 +389,11 @@ export class Stage {
     if (def.parent) {
       parent = node.parent;
       const containerKind = this.defs.get(def.parent)?.kind;
-      if (!parent || !isContainer(containerKind)) return null;
-      // 托盤平面：箱子座標的 y = 托盤高度，轉成畫面上的世界座標
+      const spec = holderFor(def, containerKind);
+      if (!parent || !spec) return null;
+      // 托盤平面（桌面也一樣）：箱子座標的 y = 托盤高度，轉成畫面上的世界座標
       parent.updateWorldMatrix(true, false);
-      const origin = parent.localToWorld(new THREE.Vector3(0, CONTAINERS[containerKind!]!.shelfY, 0));
+      const origin = parent.localToWorld(new THREE.Vector3(0, spec.shelfY, 0));
       const up = new THREE.Vector3(0, 1, 0).transformDirection(parent.matrixWorld);
       plane = new THREE.Plane().setFromNormalAndCoplanarPoint(up, origin);
     } else if (this.focusId) {
@@ -466,8 +467,9 @@ export class Stage {
       .map(h => ({ id: findObjectId(h.object), distance: h.distance }))
       // 被擋在後面的箱內物品，只有從箱口看進去時才算點到（最前面直接點到的不受限制）
       .filter((h, i) => {
-        const parent = i > 0 && h.id ? this.defs.get(h.id)?.parent : undefined;
-        return !parent || !isContainer(this.defs.get(parent)?.kind) || this.throughOpening(parent);
+        const d = i > 0 && h.id ? this.defs.get(h.id) : undefined;
+        const parent = d?.parent;
+        return !parent || !!d?.onTop || !isContainer(this.defs.get(parent)?.kind) || this.throughOpening(parent);
       });
     const grabHits = this.grabZoneHits();
     const all = [...meshHits, ...grabHits];
@@ -477,8 +479,8 @@ export class Stage {
     if (first?.id && this.selected && this.defs.get(first.id)?.parent === this.selected) return first.id;
     // 打開的箱子裡、滑鼠附近的小東西（箱子是最前面點到的，或是目前選取的）
     const inner = grabHits.find(h => {
-      const parent = this.defs.get(h.id)?.parent;
-      return parent && (parent === first?.id || parent === this.selected) && this.stateOf(parent) === 'open';
+      const d = this.defs.get(h.id), parent = d?.parent;
+      return parent && (parent === first?.id || parent === this.selected) && (this.stateOf(parent) === 'open' || onTopOf(d!, this.defs.get(parent)?.kind));
     });
     if (inner) return inner.id;
     if (this.selected && all.some(h => h.id === this.selected)) return this.selected;

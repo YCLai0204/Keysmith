@@ -105,7 +105,12 @@ export function validateProject(p: Project): Issue[] {
   // 設成「由進階規則打開」的物件，要有規則會打開它
   for (const s of p.scenes) {
     for (const o of s.objects) {
-      const opened = p.rules.some(r => r.then.some(a => a.action === 'object.setState' && a.target === o.id && a.state === 'open'));
+      const opened = p.rules.some(r => r.then.some(a => a.action === 'object.setState' && a.target === o.id && a.state === 'open'))
+        || allObjects(p).some(x => x.opens === o.id && x.lock);      // 時鐘轉到正確時間時打開
+      if (o.lock?.type === 'clock' && (o.kind === 'clock' || o.kind === 'mantelclock')) {
+        if (!o.opens) issues.push({ level: 'warning', text: `「${o.name}」轉到正確時間後還沒有設定要打開什麼`, scene: s.id, object: o.id });
+        else if (!allObjects(p).some(x => x.id === o.opens)) issues.push({ level: 'error', text: `「${o.name}」轉到正確時間要打開的東西已經被刪除`, scene: s.id, object: o.id });
+      }
       if (isRuleLocked(o) && !opened) issues.push({ level: 'warning', text: `「${o.name}」設成由進階規則打開，但還沒有規則會打開它`, scene: s.id, object: o.id });
     }
   }

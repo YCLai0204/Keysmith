@@ -849,8 +849,8 @@ button { font-family: inherit; }
 .seq-btn.back { grid-area: 3 / 3; font-size: 18px; opacity: .75; }
 
 /* ---------- 九宮格手勢 ---------- */
-.lock-pattern, .lock-dial { display: none; }
-.pattern-mode .drums, .dial-mode .drums { display: none; }
+.lock-pattern, .lock-dial, .lock-clock { display: none; }
+.pattern-mode .drums, .dial-mode .drums, .clock-mode .drums { display: none; }
 .pattern-mode .lock-pattern { display: block; }
 .pattern-mode .actions .ok { display: none; }   /* 放開就檢查，不需要確定鈕 */
 .lock-pattern {
@@ -894,6 +894,35 @@ button { font-family: inherit; }
 .dial-slot.next { box-shadow: 0 0 0 2px var(--gold); }
 .lock-dial.solved .dial-slot { color: var(--success); }
 .dial-actions { display: flex; gap: 8px; }
+
+/* ---------- 時鐘鎖 ---------- */
+.clock-mode .lock-clock { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.lock-clock svg { display: block; width: 220px; height: 220px; touch-action: none; cursor: grab; }
+.lock-clock.dragging svg { cursor: grabbing; }
+/* 和刻度轉盤一樣用黑底的小視窗顯示時間（金色鎖上直接寫金色字看不到） */
+.clock-readout {
+  min-width: 72px;
+  padding: 2px 12px;
+  border-radius: 8px;
+  background: #0b0b0b;
+  color: #f3e6c8;
+  font: 700 22px var(--font-serif);
+  letter-spacing: .05em;
+  text-align: center;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .9);
+}
+.clock-rim { fill: #4a3320; stroke: #b08d57; stroke-width: 6; }
+.clock-face { fill: #f4ecda; }
+.clock-tick { stroke: #6b5a44; stroke-width: 1.2; }
+.clock-tick.long { stroke: #2a2018; stroke-width: 3; }
+.clock-num { fill: #2a2018; font: 700 17px var(--font-serif); text-anchor: middle; dominant-baseline: central; user-select: none; }
+.clock-hand path { fill: #1d1712; }
+.clock-hand.minute path { fill: #3a2c20; }
+.clock-pin { fill: #b08d57; stroke: #1d1712; stroke-width: 2; }
+.lock-clock.solved .clock-readout { color: var(--success); }
+/* 轉房間裡的時鐘：不是鎖，不畫鎖頭、不用確定鈕（轉對了自己會打開） */
+.adjust-mode .shackle, .adjust-mode .actions .ok { display: none; }
+.clock-actions { display: flex; gap: 6px; }
 
 @media (max-width: 600px) {
   .drum-group-row { gap: 3px; }
@@ -961,6 +990,8 @@ button { font-family: inherit; }
   .lock-card .tip { display: none; }
   /* 轉盤和九宮格比較高，橫拿的手機放不下，再縮小一點 */
   .lock-dial svg { width: 150px; height: 156px; }
+  .lock-clock svg { width: 150px; height: 150px; }
+  .lock-clock { gap: 4px; }
   .lock-dial { gap: 4px; }
   .lock-pattern svg { width: 170px; height: 170px; }
   .pattern-mode .shackle, .dial-mode .shackle { display: none; }

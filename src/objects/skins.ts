@@ -25,6 +25,8 @@ export interface SkinDef {
   flat?: { color: number; metalness: number; roughness: number };
   /** 地毯的花色 */
   rug?: RugColors;
+  /** 現成模型的擺飾（沙發的布、花瓶的瓷…）換成的顏色：照原本的明暗上色（objects/decor.ts） */
+  tint?: Rgb;
 }
 
 const hex = (c: Rgb) => `#${c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
@@ -42,6 +44,18 @@ const woods = (original: Rgb): SkinDef[] => [
   { id: 'black', name: '黑漆', swatch: '#26201c', wood: [38, 32, 28], lacquer: true },
   flat('steel', '金屬', 0x8a8f96, 0.8, 0.35),
 ];
+
+/** 現成模型的擺飾換顏色：第一個是模型原本的樣子（不換） */
+const tints = (original: [string, string, string], list: [string, string, Rgb][]): SkinDef[] => [
+  { id: original[0], name: original[1], swatch: original[2] },
+  ...list.map(([id, name, c]) => ({ id, name, swatch: hex(c), tint: c })),
+];
+/** 布沙發、扶手椅的布 */
+const FABRICS: [string, string, Rgb][] = [['blue', '霧藍', [120, 140, 170]], ['green', '墨綠', [62, 96, 72]], ['red', '酒紅', [128, 42, 46]],
+  ['mustard', '芥末黃', [196, 158, 64]], ['gray', '深灰', [82, 82, 88]]];
+/** 木頭擺飾（高背木椅、床頭櫃） */
+const DECOR_WOODS: [string, string, Rgb][] = [['walnut', '深胡桃', [70, 44, 26]], ['light', '淺木', [175, 128, 80]],
+  ['white', '白漆', [225, 220, 210]], ['black', '黑漆', [38, 32, 28]], ['red', '紅漆', [150, 45, 35]]];
 
 export const SKINS: Partial<Record<ObjectKind, SkinDef[]>> = {
   chest: woods([122, 74, 40]),
@@ -106,6 +120,14 @@ export const SKINS: Partial<Record<ObjectKind, SkinDef[]>> = {
     { id: 'beige', name: '米色', swatch: '#c4b08c', rug: { field: [196, 176, 140], border: [90, 60, 40], accent: [140, 60, 50] } },
     { id: 'gray', name: '灰', swatch: '#6e6e73', rug: { field: [110, 110, 115], border: [40, 40, 45], accent: [200, 200, 205] } },
   ],
+  sofa: tints(['linen', '米色', '#c9bba6'], FABRICS),
+  armchair: tints(['linen', '白色', '#d8d4cc'], FABRICS),
+  chair: tints(['oak', '原木', '#6a3a28'], DECOR_WOODS),
+  nightstand: tints(['oak', '深木', '#3a2a20'], [['light', '淺木', [175, 128, 80]], ['white', '白漆', [225, 220, 210]],
+    ['red', '紅漆', [150, 45, 35]], ['blue', '藍漆', [45, 75, 120]]]),
+  vase: tints(['white', '白瓷', '#e8e4dc'], [['green', '青瓷', [127, 160, 138]], ['blue', '藍瓷', [61, 95, 138]],
+    ['black', '黑瓷', [42, 40, 38]], ['terracotta', '陶土', [164, 87, 58]]]),
+  bust: tints(['marble', '大理石', '#e0dcd4'], [['bronze', '銅色', [120, 86, 50]], ['black', '黑石', [52, 52, 55]]]),
 };
 
 /** 這個物件目前的外觀風格（沒設定或找不到就是第一個） */
