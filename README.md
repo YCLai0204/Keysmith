@@ -92,6 +92,7 @@ src/
 │  ├─ effects.ts         #   小特效：打開時的光點、點火的火花、撿東西散開的光、鎖住時晃一下
 │  ├─ models.ts          #   載入現成的 3D 模型和照片材質（src/assets，CC0；KTX2 貼圖用 three.js 附的 Basis 解碼），調整大小後給物件使用
 │  ├─ tint.ts            #   替照片材質的模型換顏色（只換木頭的部分，金屬不變）
+│  ├─ shadowFilter.ts    #   柔和陰影改成查 8 個散開的點（three.js 原本查 17 次），載入時就換掉
 │  └─ helpers.ts         #   建立方塊（邊角削成小斜角）、平面、桌腳、鑲板的小工具
 ├─ objects/              # 可互動物件的 3D 模型與動畫
 │  ├─ registry.ts        #   物件種類 → 建立方式、狀態對應的畫面變化

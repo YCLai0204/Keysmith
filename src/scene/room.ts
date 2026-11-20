@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SHADOW_MAP } from '../config';
+import './shadowFilter';   // 柔和陰影改用比較省的畫法（要在任何材質編譯前載入）
 import type { RoomStyle } from '../core/types';
 import { WINDOW_H, WINDOW_W } from '../objects/window';
 import { floorMaterial, paintedWhite, panelWoodMaterial, plasterMaterial } from '../procedural/materials';
