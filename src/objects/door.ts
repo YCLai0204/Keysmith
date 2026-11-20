@@ -13,8 +13,10 @@ const W = DOOR_W, H = DOOR_H, T = 0.05;
 export function buildDoor(def: ObjectDef): THREE.Group {
   const g = new THREE.Group();
 
+  // 門口的暗色通道要在後牆的護牆板（前緣在門的位置往前約 1 公分的地方）和白色橫條前面，
+  // 不然門打開後護牆板、橫條會從門口橫穿過去；門關著時門板（前緣 +2.5 公分）還是在它前面
   const passage = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: 0x0b0b0d }));
-  passage.position.set(0, H / 2, -0.02);
+  passage.position.set(0, H / 2, 0.015);
   g.add(passage);
 
   addBox(g, paintedWhite, 0.07, H + 0.1, 0.08, -W / 2 - 0.035, (H + 0.1) / 2, 0);
