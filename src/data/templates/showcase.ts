@@ -439,11 +439,15 @@ CHAPTERS.forEach((c, row) => {
     navRules.push(goto(`${btn}_rule`, btn, id));
   });
 });
+/** 「回目錄」放不下左上角預設位置的房間：保險箱與門的後牆排滿了門，預設位置會蓋到第一扇門和它的名稱；
+ *  左上角再往上又會被畫面左上的房間名稱框蓋到，所以改放右上角（最右邊那扇門的外側、門框上面） */
+const HOME_AT: Record<string, [number, number]> = { sc_gal_safe: [3.62, 2.72] };
 for (const s of scenes) {
   const btn = `${s.id}_home`;
+  const [hx, hy] = HOME_AT[s.id] ?? [-3.3, 2.45];
   s.objects.push(
-    { id: btn, kind: 'button', name: '回目錄', position: [-3.3, 2.45, -2.996], props: { color: 'white' } },
-    wallText(`${btn}_label`, '回目錄', -3.3, 2.18, 0.15),
+    { id: btn, kind: 'button', name: '回目錄', position: [hx, hy, -2.996], props: { color: 'white' } },
+    wallText(`${btn}_label`, '回目錄', hx, +(hy - 0.27).toFixed(3), 0.15),
   );
   navRules.push(goto(`${btn}_rule`, btn, INDEX));
 }
