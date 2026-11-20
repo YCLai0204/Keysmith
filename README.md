@@ -84,7 +84,7 @@ src/
 ├─ scene/                # 2.5D 房間場景
 │  ├─ room.ts            #   房間結構：地板、牆（依窗戶位置挖洞）、天空、吸頂燈
 │  ├─ lighting.ts        #   白天 / 黃昏 / 夜晚 設定
-│  ├─ roomView.ts        #   固定鏡頭 + 滑鼠視差
+│  ├─ roomView.ts        #   固定鏡頭 + 滑鼠視差 + 手機直拿左右平移
 │  ├─ environment.ts     #   金屬反光用的環境（避免金屬發黑）
 │  ├─ dispose.ts         #   釋放不用的 3D 模型記憶體
 │  ├─ fov.ts             #   手機直拿時把鏡頭視野拉廣

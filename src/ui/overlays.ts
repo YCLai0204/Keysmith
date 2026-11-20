@@ -56,7 +56,7 @@ export function showRotateHint() {
   const el = document.createElement('div');
   el.className = 'rotate-hint';
   el.innerHTML = '<div class="rotate-card"><div class="rotate-icon">📱↻</div><h3>把手機轉成橫的</h3>'
-    + '<p>橫著玩看得到整個房間，點東西也比較準。</p><button class="ghost">直式繼續玩</button></div>';
+    + '<p>橫著玩看得到整個房間，點東西也比較準。直著玩的話，用手指左右拖曳畫面看房間兩側。</p><button class="ghost">直式繼續玩</button></div>';
   const close = () => { el.remove(); portrait.removeEventListener('change', onChange); };
   const onChange = () => { if (!portrait.matches) close(); };
   el.querySelector('button')!.onclick = close;

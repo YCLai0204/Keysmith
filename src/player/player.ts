@@ -96,6 +96,8 @@ export class Player {
   private parallaxPending = false;
   /** 手電筒開著時滑鼠動了，等下一張畫面再對準（和視差一樣每秒最多 30 次） */
   private aimPending = false;
+  /** 手機直拿時手指左右拖曳、還沒畫上去的平移量（像素）；和手電筒一樣每秒最多畫 30 次 */
+  private panPendingPx = 0;
   /** 畫面的解析度（螢幕的幾倍） */
   private readonly basePixelRatio = LOW ? Math.min(devicePixelRatio, 1) * LOW_PIXEL_RATIO : Math.min(devicePixelRatio, 1.25);
   private lastRender = 0;
@@ -295,6 +297,7 @@ export class Player {
 
   private enterScene(id: string) {
     this.active = this.ensureScene(id);
+    this.active.view.setPan(0);       // 進房間時畫面在正中間
     this.needsRender = this.needsShadow = true;
     this.setTime(this.active.def.time);
     setAmbience(this.active.def.ambience ?? null);
@@ -414,6 +417,10 @@ export class Player {
       if (n.userData.pressedAt === undefined) this.pressing.delete(n);
     }
     // 手電筒跟著滑鼠：每秒最多對準、重畫 30 次（滑鼠每動一下就重畫的話，顯示卡會多做一倍以上）
+    if (this.panPendingPx && time - this.lastRender >= 33) {
+      if (!this.inspected && this.active.view.panBy(this.panPendingPx, innerWidth)) this.needsRender = true;
+      this.panPendingPx = 0;
+    }
     if (this.aimPending && time - this.lastRender >= 33) {
       this.aimPending = false;
       this.aimFlashlight();
@@ -532,6 +539,9 @@ export class Player {
   private bindInput() {
     const canvas = this.renderer.domElement;
     let downX = 0, downY = 0, downId = -1;
+    // 手機直拿看不到整個房間時，手指（或滑鼠）左右拖曳平移畫面；拖超過「點一下」的範圍才開始，點東西時手指抖一下畫面不會跑
+    let panning = false, lastX = 0;
+    const canPan = () => !this.inspected && !this.flashlightOn && !this.transitioning && this.active.view.panRange > 0;
 
     // 滑鼠：視差 + 滑過物件時顯示手指游標（觸控沒有「滑過」，不需要）
     addEventListener('pointermove', e => {
@@ -539,6 +549,10 @@ export class Player {
       this.pointer.x = e.clientX;
       this.pointer.y = e.clientY;
       if (this.flashlightOn) this.aimPending = true;
+      if (e.pointerId === downId && canPan()) {
+        if (!panning && Math.abs(e.clientX - downX) > TAP_TOLERANCE[e.pointerType === 'mouse' ? 'mouse' : 'touch']) { panning = true; lastX = e.clientX; }
+        if (panning) { this.panPendingPx += e.clientX - lastX; lastX = e.clientX; }
+      }
       if (e.pointerType !== 'mouse') return;
       this.parallax.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
       canvas.style.cursor = this.pickAt(e.clientX, e.clientY, false) ? 'pointer' : 'default';
@@ -551,10 +565,12 @@ export class Player {
       downX = this.pointer.x = e.clientX;
       downY = this.pointer.y = e.clientY;
       downId = e.pointerId;
+      panning = false;
       if (this.flashlightOn) this.aimFlashlight();
     });
     canvas.addEventListener('pointerup', e => {
       // 只接受左鍵 / 手指；切換場景的淡入淡出期間不接受點擊
+      if (e.pointerId === downId) panning = false;
       if (e.pointerId !== downId || e.button !== 0 || !this.active || this.lockDialog.isOpen || this.hintDialog.isOpen || isPaperOpen() || this.transitioning) return;
       downId = -1;
       const touch = e.pointerType !== 'mouse';
@@ -576,7 +592,9 @@ export class Player {
       this.inspectView.setAspect(aspect());
       this.renderer.setSize(innerWidth, innerHeight);
       this.needsRender = true;
+      this.refreshHint();     // 轉成直的 / 橫的：要不要提示「左右拖曳」
     });
+    canvas.addEventListener('pointercancel', e => { if (e.pointerId === downId) { downId = -1; panning = false; } });
   }
 
   /** 找出螢幕座標下方的物件 id；generous 時沒點中會在周圍再找一圈 */
@@ -736,7 +754,10 @@ export class Player {
       this.panel.setHint(`已選取「${item.name}」— 點擊要使用的物件${canCombine ? '，或點亮起來的道具把兩個組合起來' : ''}`);
     }
     else if (this.inspected) this.panel.setHint(matchMedia('(pointer: coarse)').matches ? '拖曳旋轉、兩指縮放｜點一下互動' : '拖曳旋轉、滾輪縮放｜點擊物件互動');
-    else this.panel.setHint(matchMedia('(pointer: coarse)').matches ? '點一下物件互動' : '點擊物件互動｜移動滑鼠感受景深');
+    else {
+      const tap = matchMedia('(pointer: coarse)').matches ? '點一下物件互動' : '點擊物件互動｜移動滑鼠感受景深';
+      this.panel.setHint(this.active?.view.panRange > 0 ? `${tap}｜左右拖曳看房間兩側` : tap);
+    }
   }
 }
 

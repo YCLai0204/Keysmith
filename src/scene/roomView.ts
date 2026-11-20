@@ -10,11 +10,20 @@ const CAM = new THREE.Vector3(0, 1.55, 2.8);
  * 0.34 ≈ 以前往下看約 10° 的取景範圍。
  */
 const LENS_SHIFT = 0.34;
+/** 鏡頭原本的上下視角（度） */
+const BASE_FOV = 55;
+/**
+ * 畫面比這個窄（手機直拿）時，可以用手指左右拖曳平移取景框，最遠看到和寬螢幕（16:9）一樣的範圍。
+ * 只是平移取景框、鏡頭不轉，所以牆角的直線還是直的。
+ */
+const PAN_SPAN = 16 / 9;
 
 /** 2.5D 房間視角：固定鏡頭，隨滑鼠微幅平移產生視差景深 */
 export class RoomView {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
+  /** 取景框往右平移多少（以「離鏡頭 1 公尺遠的地方往右幾公尺」計） */
+  private pan = 0;
 
   private readonly parallax = new THREE.Vector2();
 
@@ -36,10 +45,43 @@ export class RoomView {
     return true;
   }
 
-  /** 手機直拿時視野拉廣，房間左右兩側的東西才看得到 */
+  /** 手機直拿時視野拉廣（最多 90 度，再廣會變形），還是看不到的兩側用手指左右拖曳平移過去 */
   setAspect(aspect: number) {
     this.camera.aspect = aspect;
-    this.camera.fov = fovFor(aspect, 55, 1.3, 90);
+    this.camera.fov = fovFor(aspect, BASE_FOV, 1.3, 90);
+    this.applyPan();
+  }
+
+  /** 畫面左右各還能平移多少（0 = 整個房間都看得到，不用平移） */
+  get panRange(): number {
+    const want = Math.tan((BASE_FOV * Math.PI) / 360) * PAN_SPAN;
+    return Math.max(0, want - this.halfWidth);
+  }
+
+  /** 手指往右拖曳 dx 個像素（畫面寬 screenW）：畫面跟著手指走；回傳畫面有沒有動 */
+  panBy(dx: number, screenW: number): boolean {
+    return this.setPan(this.pan - (dx / screenW) * 2 * this.halfWidth);
+  }
+
+  /** 平移回正中間等等；回傳畫面有沒有動 */
+  setPan(v: number): boolean {
+    const r = this.panRange, next = Math.max(-r, Math.min(r, v));
+    if (Math.abs(next - this.pan) < 1e-6) return false;
+    this.pan = next;
+    this.applyPan();
+    return true;
+  }
+
+  /** 畫面左右邊緣離正前方的距離（同樣以離鏡頭 1 公尺計） */
+  private get halfWidth(): number {
+    return Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
+  }
+
+  /** 用 view offset 平移取景框（和往下移的做法一樣）；畫面變寬時平移量跟著縮回範圍內 */
+  private applyPan() {
+    const r = this.panRange;
+    this.pan = Math.max(-r, Math.min(r, this.pan));
+    this.camera.view!.offsetX = this.pan / (2 * this.halfWidth);
     this.camera.updateProjectionMatrix();
   }
 
