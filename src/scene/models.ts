@@ -1,25 +1,31 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import transcoderJs from 'three/examples/jsm/libs/basis/basis_transcoder.js?url';
+import transcoderWasm from 'three/examples/jsm/libs/basis/basis_transcoder.wasm?url';
+import AVERAGES from '../assets/averages.json';
 import chestUrl from '../assets/models/treasure_chest.glb?url';
 import plantUrl from '../assets/models/potted_plant_01.glb?url';
 import clockUrl from '../assets/models/wall_clock.glb?url';
 import frameUrl from '../assets/models/fancy_picture_frame_01.glb?url';
 import sideTableUrl from '../assets/models/side_table_01.glb?url';
 import lighterUrl from '../assets/models/vintage_lighter.glb?url';
-import oakDiff from '../assets/textures/oak_veneer_01/diff.webp?url';
-import oakNor from '../assets/textures/oak_veneer_01/nor.webp?url';
-import oakRough from '../assets/textures/oak_veneer_01/rough.webp?url';
-import walnutDiff from '../assets/textures/american_walnut_veneer/diff.webp?url';
-import walnutNor from '../assets/textures/american_walnut_veneer/nor.webp?url';
-import walnutRough from '../assets/textures/american_walnut_veneer/rough.webp?url';
-import metalDiff from '../assets/textures/blue_metal_plate/diff.webp?url';
-import metalNor from '../assets/textures/blue_metal_plate/nor.webp?url';
-import metalRough from '../assets/textures/blue_metal_plate/rough.webp?url';
+import oakDiff from '../assets/textures/oak_veneer_01/diff.ktx2?url';
+import oakNor from '../assets/textures/oak_veneer_01/nor.ktx2?url';
+import oakRough from '../assets/textures/oak_veneer_01/rough.ktx2?url';
+import walnutDiff from '../assets/textures/american_walnut_veneer/diff.ktx2?url';
+import walnutNor from '../assets/textures/american_walnut_veneer/nor.ktx2?url';
+import walnutRough from '../assets/textures/american_walnut_veneer/rough.ktx2?url';
+import metalDiff from '../assets/textures/blue_metal_plate/diff.ktx2?url';
+import metalNor from '../assets/textures/blue_metal_plate/nor.ktx2?url';
+import metalRough from '../assets/textures/blue_metal_plate/rough.ktx2?url';
 
 /**
  * 現成的 3D 模型和照片材質（Poly Haven，CC0 授權：可以免費商用、不用標示出處），放在 src/assets/models/、src/assets/textures/。
- * 原始檔用 gltf-transform 壓縮過（貼圖轉 WebP、最大 1024px，形狀用 meshopt 壓縮）。
+ * 原始檔用 gltf-transform 壓縮過（形狀用 meshopt 壓縮），貼圖壓成顯示卡專用的 KTX2（.tmp/assets-src/ktx2.mjs）：
+ * 顯示卡直接用壓縮的資料畫，不用先解開成一般圖片，記憶體約省 4～15 倍。顏色 1024px，凹凸、粗糙度 512px。
+ * 載入時用 three.js 附的 Basis 解碼程式（照顯示卡支援的格式轉換，桌機 BC、手機 ETC2 / ASTC，都不支援就轉成一般圖片）。
  * 匯出遊戲時會整個包進遊戲檔裡，沒網路也能玩。
  *
  * 程式一開始先載入全部模型（loadModels），之後建立物件時直接複製（modelOf），不用等。
@@ -34,12 +40,38 @@ export const MODEL_URLS = {
   vintage_lighter: lighterUrl,
 };
 
-/** 照片材質（Poly Haven，CC0）：顏色、凹凸、粗糙度三張貼圖 */
+/** 照片材質（Poly Haven，CC0）：顏色、凹凸、粗糙度三張貼圖（製作時已經上下翻好，KTX2 不能在載入時翻） */
 const PHOTO_URLS = {
   oak: [oakDiff, oakNor, oakRough],
   walnut: [walnutDiff, walnutNor, walnutRough],
   paintedMetal: [metalDiff, metalNor, metalRough],
 };
+/** 照片材質在 averages.json 裡的名稱 */
+const PHOTO_SOURCE: Record<keyof typeof PHOTO_URLS, string> = { oak: 'oak_veneer_01', walnut: 'american_walnut_veneer', paintedMetal: 'blue_metal_plate' };
+
+/**
+ * 顏色貼圖的平均顏色（實際亮度的空間，0~1），換外觀顏色時用（scene/tint.ts、objects/skins.ts）。
+ * 壓縮過的貼圖在瀏覽器裡讀不到像素，所以製作素材時先算好存在 averages.json。
+ */
+export function textureAverage(tex: THREE.Texture | null | undefined): [number, number, number] | null {
+  return (tex?.userData.average as [number, number, number] | undefined) ?? null;
+}
+const averageOf = (key: string) => (AVERAGES as Record<string, number[]>)[key] as [number, number, number] | undefined;
+
+/**
+ * KTX2 的載入器。解碼程式（basis_transcoder）從 three.js 的套件裡打包進來（匯出的遊戲檔也包在裡面，沒網路也能玩）。
+ * 要先知道顯示卡支援哪些壓縮格式；這時候畫面還沒建立，所以借一個暫時的畫布問完就關掉。
+ */
+function ktx2Loader(): KTX2Loader {
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier(url => url.endsWith('basis_transcoder.js') ? transcoderJs : url.endsWith('basis_transcoder.wasm') ? transcoderWasm : url);
+  const loader = new KTX2Loader(manager).setTranscoderPath('basis/');
+  const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'low-power' });
+  const has = (name: string) => !!gl?.getExtension(name) || !!gl?.getExtension('WEBKIT_' + name);
+  loader.detectSupport({ extensions: { has }, capabilities: { isWebGL2: true } } as unknown as THREE.WebGLRenderer);
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return loader;
+}
 export type PhotoName = keyof typeof PHOTO_URLS;
 export interface PhotoTextures { map: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THREE.Texture }
 const photos = new Map<PhotoName, PhotoTextures>();
@@ -54,12 +86,13 @@ const templates = new Map<ModelName, THREE.Group>();
 
 /** 載入所有模型和照片材質（只需要呼叫一次，完成後才開始建立房間） */
 export async function loadModels(): Promise<void> {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const texLoader = new THREE.TextureLoader();
+  const ktx2 = ktx2Loader();
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
   const photoJobs = (Object.keys(PHOTO_URLS) as PhotoName[]).map(async name => {
     try {
-      const [map, normalMap, roughnessMap] = await Promise.all(PHOTO_URLS[name].map(url => texLoader.loadAsync(url)));
+      const [map, normalMap, roughnessMap] = await Promise.all(PHOTO_URLS[name].map(url => ktx2.loadAsync(url)));
       map.colorSpace = THREE.SRGBColorSpace;
+      map.userData.average = averageOf(`photo/${PHOTO_SOURCE[name]}`);
       for (const t of [map, normalMap, roughnessMap]) {
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.anisotropy = 4;
@@ -70,8 +103,7 @@ export async function loadModels(): Promise<void> {
       console.warn(`材質 ${name} 載入失敗，改用程式畫的`, err);
     }
   });
-  await Promise.all(photoJobs);
-  await Promise.all((Object.keys(MODEL_URLS) as ModelName[]).map(async name => {
+  const modelJobs = (Object.keys(MODEL_URLS) as ModelName[]).map(async name => {
     try {
       const gltf = await loader.loadAsync(MODEL_URLS[name]);
       gltf.scene.traverse(n => {
@@ -82,6 +114,8 @@ export async function loadModels(): Promise<void> {
         mesh.geometry.userData.shared = true;
         mesh.material = [mesh.material].flat().map(m => {
           m.userData.shared = true;
+          const map = (m as THREE.MeshStandardMaterial).map;
+          if (map) map.userData.average = averageOf(`${name}/${map.name}`);
           return plainGlass(m);
         }) as unknown as THREE.Material;
         if (Array.isArray(mesh.material) && mesh.material.length === 1) mesh.material = mesh.material[0];
@@ -90,7 +124,10 @@ export async function loadModels(): Promise<void> {
     } catch (err) {
       console.warn(`模型 ${name} 載入失敗，改用程式畫的樣子`, err);
     }
-  }));
+  });
+  // 照片材質和模型同時載入（解碼 KTX2 在背景程式裡做，一起排隊比較快）
+  await Promise.all([...photoJobs, ...modelJobs]);
+  ktx2.dispose();   // 解碼用的背景程式（worker）用完就關掉
 }
 
 /**

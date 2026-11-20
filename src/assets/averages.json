@@ -1,0 +1,57 @@
+{
+ "fancy_picture_frame_01/fancy_picture_frame_01_diff": [
+  0.20052,
+  0.11962,
+  0.04537
+ ],
+ "fancy_picture_frame_01/fancy_picture_frame_01_canvas_diff": [
+  0.37534,
+  0.33172,
+  0.28895
+ ],
+ "potted_plant_01/potted_plant_01_pot_diff": [
+  0.34457,
+  0.16095,
+  0.0729
+ ],
+ "potted_plant_01/potted_plant_01_leaves_diff.png": [
+  0.06724,
+  0.0906,
+  0.02249
+ ],
+ "side_table_01/side_table_01_BaseColor.png": [
+  0.2558,
+  0.11206,
+  0.03818
+ ],
+ "treasure_chest/treasure_chest_diff": [
+  0.12631,
+  0.06483,
+  0.04373
+ ],
+ "vintage_lighter/vintage_lighter_diff": [
+  0.319,
+  0.25838,
+  0.22958
+ ],
+ "wall_clock/wall_clock_diff": [
+  0.30875,
+  0.33841,
+  0.37261
+ ],
+ "photo/american_walnut_veneer": [
+  0.17213,
+  0.15882,
+  0.14369
+ ],
+ "photo/blue_metal_plate": [
+  0.01887,
+  0.04581,
+  0.07129
+ ],
+ "photo/oak_veneer_01": [
+  0.36592,
+  0.21319,
+  0.0956
+ ]
+}

@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { LOW } from '../config';
 import type { ObjectDef, ObjectKind } from '../core/types';
 import { chestWoodMaterial, panelWoodMaterial, rugMaterial, type RugColors } from '../procedural/materials';
-import { photoTextures } from '../scene/models';
-import { tintedMaterial } from '../scene/tint';
+import { photoTextures, textureAverage } from '../scene/models';
+import { isDrawable, tintedMaterial } from '../scene/tint';
 
 /**
  * 物件的外觀風格：箱子、櫃子、書桌、門、家具、擺飾可以一鍵換顏色和材質，存在 props.skin。
@@ -183,10 +183,17 @@ const avgCache = new WeakMap<THREE.Texture, THREE.Color>();
 function averageColor(tex: THREE.Texture): THREE.Color {
   let c = avgCache.get(tex);
   if (c) return c;
+  const pre = textureAverage(tex);   // 現成素材：製作時算好的（壓縮貼圖讀不到像素）
+  if (pre) {
+    c = new THREE.Color(Math.max(0.01, pre[0]), Math.max(0.01, pre[1]), Math.max(0.01, pre[2]));
+    avgCache.set(tex, c);
+    return c;
+  }
+  if (!isDrawable(tex.image)) return new THREE.Color(0.18, 0.18, 0.18);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 16;
   const g = canvas.getContext('2d', { willReadFrequently: true })!;
-  g.drawImage(tex.image as CanvasImageSource, 0, 0, 16, 16);
+  g.drawImage(tex.image, 0, 0, 16, 16);
   const d = g.getImageData(0, 0, 16, 16).data, sum = [0, 0, 0];
   for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += Math.pow(d[i + k] / 255, 2.2);
   const n = d.length / 4;

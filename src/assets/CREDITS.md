@@ -1,7 +1,7 @@
 # 素材來源
 
 這個資料夾裡的現成素材都是 **CC0 授權**（等同公共財：可以免費使用、商用、修改、放進遊戲裡分享，不需要標示出處）。
-模型下載後用 [gltf-transform](https://gltf-transform.dev/) 壓縮過；照片材質（textures/）是 1K 的顏色、凹凸、粗糙度三張圖，轉成 WebP。模型（貼圖轉 WebP、最大 1024px，形狀用 meshopt 壓縮並減少面數：寶箱約 1.8 萬、盆栽約 1.3 萬個三角形，在房間裡看不出差別，顯示卡比較輕鬆）。
+模型下載後用 [gltf-transform](https://gltf-transform.dev/) 壓縮過（形狀用 meshopt 壓縮並減少面數：寶箱約 1.8 萬、盆栽約 1.3 萬個三角形，在房間裡看不出差別，顯示卡比較輕鬆）；照片材質（textures/）是 1K 的顏色、凹凸、粗糙度三張圖。所有貼圖都用 [ktx2-encoder](https://github.com/gz65555/ktx2-encoder)（MIT，只在製作素材時用）壓成顯示卡專用的 KTX2（Basis Universal）：顏色 1024px，凹凸、粗糙度 512px。
 
 | 檔案 | 用在 | 來源 | 授權 |
 |---|---|---|---|

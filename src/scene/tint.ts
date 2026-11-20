@@ -1,4 +1,11 @@
 import * as THREE from 'three';
+import { textureAverage } from './models';
+
+/** 畫得到畫布上的圖（壓縮貼圖的 image 只是 { width, height }，不能畫） */
+export function isDrawable(img: unknown): img is CanvasImageSource {
+  return img instanceof HTMLImageElement || img instanceof HTMLCanvasElement || img instanceof ImageBitmap
+    || (typeof OffscreenCanvas !== 'undefined' && img instanceof OffscreenCanvas);
+}
 
 /**
  * 替照片材質的模型「換顏色」：把木頭的部分（或只換金屬的部分）換成指定的顏色，
@@ -9,10 +16,12 @@ import * as THREE from 'three';
 
 const cache = new Map<string, THREE.Material>();
 
-/** 貼圖的平均亮度（線性空間，0~1）；貼圖還沒準備好就當 0.18 */
+/** 貼圖的平均亮度（線性空間，0~1）；現成素材用製作時算好的平均顏色，讀不到像素（壓縮貼圖、還沒準備好）就當 0.18 */
 function averageLuma(tex: THREE.Texture | null): number {
+  const avg = textureAverage(tex);
+  if (avg) return Math.max(0.02, 0.2126 * avg[0] + 0.7152 * avg[1] + 0.0722 * avg[2]);
   const img = tex?.image as CanvasImageSource | undefined;
-  if (!img) return 0.18;
+  if (!isDrawable(img)) return 0.18;
   const c = document.createElement('canvas');
   c.width = c.height = 16;
   const g = c.getContext('2d', { willReadFrequently: true })!;
