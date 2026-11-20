@@ -12,9 +12,11 @@ const CAM = new THREE.Vector3(0, 1.55, 2.8);
 const LENS_SHIFT = 0.34;
 /** 鏡頭原本的上下視角（度） */
 const BASE_FOV = 55;
+/** 畫面比這個窄時（手機直拿、很窄的視窗）把視野拉廣；還是看不到的兩側可以左右拖曳過去 */
+const NARROW = 1.3;
 /**
- * 畫面比這個窄（手機直拿）時，可以用手指左右拖曳平移取景框，最遠看到和寬螢幕（16:9）一樣的範圍。
- * 只是平移取景框、鏡頭不轉，所以牆角的直線還是直的。
+ * 拖曳平移最遠看到和寬螢幕（16:9）一樣的範圍。只是平移取景框、鏡頭不轉，所以牆角的直線還是直的。
+ * 畫面不窄（電腦視窗、手機橫拿）時不能平移：後牆幾乎整面都看得到，可以平移的距離很小，提示反而多餘。
  */
 const PAN_SPAN = 16 / 9;
 
@@ -48,12 +50,13 @@ export class RoomView {
   /** 手機直拿時視野拉廣（最多 90 度，再廣會變形），還是看不到的兩側用手指左右拖曳平移過去 */
   setAspect(aspect: number) {
     this.camera.aspect = aspect;
-    this.camera.fov = fovFor(aspect, BASE_FOV, 1.3, 90);
+    this.camera.fov = fovFor(aspect, BASE_FOV, NARROW, 90);
     this.applyPan();
   }
 
   /** 畫面左右各還能平移多少（0 = 整個房間都看得到，不用平移） */
   get panRange(): number {
+    if (this.camera.aspect >= NARROW) return 0;
     const want = Math.tan((BASE_FOV * Math.PI) / 360) * PAN_SPAN;
     return Math.max(0, want - this.halfWidth);
   }
