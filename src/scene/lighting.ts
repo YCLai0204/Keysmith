@@ -72,7 +72,8 @@ export function applyTime(room: Room, key: TimeKey, dark = false): number {
     }
   });
   room.ceilLight.intensity = t.ceil;
-  room.ceilFixture.emissiveIntensity = t.ceil ? 1.2 : 0;
+  // 天花板的燈：晚上、黃昏亮著；日光燈、LED 燈條、燭火白天也亮著（只是發光，不照亮房間）；停電全暗
+  for (const g of room.glows) g.mat.emissiveIntensity = t.ceil ? 1.2 : dark ? 0 : g.dayGlow;
 
   return t.exposure;
 }

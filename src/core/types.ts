@@ -136,9 +136,14 @@ export interface ObjectDef {
 }
 
 /** 地板材質：木地板（深 / 淺）、磁磚、棋盤格磁磚、石板、金屬、地毯 */
-export type FloorKind = 'wood' | 'lightwood' | 'tile' | 'checker' | 'stone' | 'metal' | 'carpet';
-/** 牆面材質：灰泥、石牆、金屬板、壁紙 */
-export type WallKind = 'plaster' | 'stone' | 'metal' | 'wallpaper';
+export type FloorKind = 'wood' | 'lightwood' | 'tile' | 'checker' | 'stone' | 'metal' | 'carpet' | 'tatami' | 'parquet' | 'terrazzo';
+/** 牆面材質：灰泥、石牆、金屬板、壁紙、紅磚、清水模、白磁磚、木牆板、橫木板、和室牆（土牆 + 木柱） */
+export type WallKind = 'plaster' | 'stone' | 'metal' | 'wallpaper' | 'brick' | 'concrete' | 'tile' | 'wood' | 'planks' | 'washitsu';
+/** 天花板：灰泥、木樑、輕鋼架、木板、紅磚、金屬板、石頭 */
+export type CeilingKind = 'plaster' | 'beams' | 'grid' | 'wood' | 'brick' | 'metal' | 'stone';
+/** 天花板的燈（scene/ceiling.ts） */
+export type LampKind =
+  | 'round' | 'pendant' | 'chandelier' | 'ring' | 'panel' | 'tubes' | 'lantern' | 'bulbs' | 'cage' | 'strip' | 'garland' | 'fan';
 
 export interface RoomStyle {
   wall?: Color;
@@ -148,8 +153,12 @@ export interface RoomStyle {
   wainscot?: Color | null;
   /** 地板材質，沒有就是深色木地板 */
   floor?: FloorKind;
-  /** 磁磚、地毯的顏色 */
+  /** 磁磚、地毯、磨石子的顏色 */
   floorColor?: Color;
+  /** 天花板，沒有就照牆面（石牆 → 石頭、金屬牆 → 金屬板、其他 → 灰泥） */
+  ceiling?: CeilingKind;
+  /** 天花板的燈，沒有就是圓形吸頂燈 */
+  lamp?: LampKind;
   /** 使用者上傳的後牆圖片（data URL），整面鋪滿，像壁畫一樣 */
   backImage?: string;
 }

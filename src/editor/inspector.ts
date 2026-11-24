@@ -3,7 +3,7 @@ import { ANY_LIGHTER } from '../core/compile';
 import { newId } from '../core/ids';
 import { PART_DEFAULT } from '../core/items';
 import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, extendPattern, formatAnswer, normalizeAnswer } from '../core/locks';
-import type { Ambience, Color, FloorKind, ItemDef, LockDef, LockType, ObjectDef, Project, SceneDef, TimeKey, WallKind } from '../core/types';
+import type { Ambience, CeilingKind, Color, FloorKind, ItemDef, LockDef, LockType, ObjectDef, Project, SceneDef, LampKind, TimeKey, WallKind } from '../core/types';
 import { h } from '../ui/dom';
 import { AMBIENCE_LABEL, previewAmbience } from '../ui/sound';
 import { BUTTON_COLORS } from '../objects/button';
@@ -17,7 +17,8 @@ import {
 import { pickImage } from './imageUpload';
 import { renderObjectRules } from './rulesPanel';
 import { ownRules } from '../core/references';
-import { FLOOR_LABEL, THEMES, WALL_LABEL, matchTheme } from './themes';
+import { CEILING_LABEL, FLOOR_LABEL, LAMP_LABEL, THEMES, WALL_LABEL, matchTheme } from './themes';
+import { ceilingOf } from '../scene/room';
 import { isRuleLocked } from '../core/compile';
 import { canContain, canHoldOnTop, findTraySpot, freeSpot, freeSpotNear, isContainable, isOnWall } from './layout';
 
@@ -169,7 +170,7 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
     section('主題',
       h('div', { className: 'ed-themes' }, ...THEMES.map(t => h('button', {
         className: `ed-theme${matchTheme(scene.room) === t.id ? ' on' : ''}`,
-        title: `套用「${t.name}」（地板、牆面、時間，還有門窗、家具的外觀）`,
+        title: `套用「${t.name}」（地板、牆面、天花板、燈、時間，還有門窗、家具的外觀）`,
         onclick: () => ctx.edit(() => {
           const backImage = scene.room.backImage;     // 上傳的後牆圖片不因為換主題而不見
           scene.room = { ...JSON.parse(JSON.stringify(t.room)), ...(backImage ? { backImage } : {}) };
@@ -182,17 +183,24 @@ export function renderSceneInspector(ctx: EditorContext): HTMLElement {
     section('地板',
       field('材質', choose<FloorKind>((Object.keys(FLOOR_LABEL) as FloorKind[]).map(k => [k, FLOOR_LABEL[k]] as [FloorKind, string]), scene.room.floor ?? 'wood',
         v => ctx.edit(() => { scene.room.floor = v; }, { rebuildInspector: true }))),
-      ['tile', 'checker', 'carpet', 'stone'].includes(scene.room.floor ?? '') && field('顏色',
+      ['tile', 'checker', 'carpet', 'stone', 'terrazzo'].includes(scene.room.floor ?? '') && field('顏色',
         colorPicker(scene.room.floorColor ?? [200, 196, 188], c => ctx.edit(() => { scene.room.floorColor = c; }, { rebuildInspector: true }),
           (from, to) => ctx.previewRoomColor('floor', from, to))),
     ),
     section('牆面',
-      field('材質', seg<WallKind>((Object.keys(WALL_LABEL) as WallKind[]).map(k => [k, WALL_LABEL[k]] as [WallKind, string]), scene.room.wallKind ?? 'plaster',
+      field('材質', choose<WallKind>((Object.keys(WALL_LABEL) as WallKind[]).map(k => [k, WALL_LABEL[k]] as [WallKind, string]), scene.room.wallKind ?? 'plaster',
         v => ctx.edit(() => { scene.room.wallKind = v; }, { rebuildInspector: true }))),
       swatches(WALL_PRESETS, scene.room.wall ?? null, c => c ?? DEFAULT_WALL,
         c => ctx.edit(() => { if (c) scene.room.wall = c; else delete scene.room.wall; }, { rebuildInspector: true })),
       field('自訂顏色', colorPicker(scene.room.wall ?? DEFAULT_WALL, c => ctx.edit(() => { scene.room.wall = c; }, { rebuildInspector: true }),
         (from, to) => ctx.previewRoomColor('wall', from, to))),
+    ),
+    section('天花板與燈',
+      field('天花板', choose<CeilingKind>((Object.keys(CEILING_LABEL) as CeilingKind[]).map(k => [k, CEILING_LABEL[k]] as [CeilingKind, string]), ceilingOf(scene.room),
+        v => ctx.edit(() => { scene.room.ceiling = v; }, { rebuildInspector: true }))),
+      field('燈', choose<LampKind>((Object.keys(LAMP_LABEL) as LampKind[]).map(k => [k, LAMP_LABEL[k]] as [LampKind, string]), scene.room.lamp ?? 'round',
+        v => ctx.edit(() => { scene.room.lamp = v; }, { rebuildInspector: true })),
+      '黃昏和夜晚會亮；日光燈、平板燈、LED 燈條白天也亮著'),
     ),
     section('後牆圖片',
       h('div', { className: 'ed-row' },

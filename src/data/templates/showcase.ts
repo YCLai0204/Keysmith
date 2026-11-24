@@ -1,9 +1,10 @@
 import type { Color, FloorKind, ItemDef, LockDef, ObjectDef, Project, Rule, SceneDef, WallKind } from '../../core/types';
+import { CEILING_LABEL, FLOOR_LABEL, LAMP_LABEL, THEMES, WALL_LABEL, type Theme } from '../themes';
 
 /**
  * 模板「機關展示館」：前 17 個房間每間放一種解謎工具，答案直接寫在牆上，方便測試和觀察每種機關；
  * 第 4 關「物件展示」把每種物件的每個外觀都擺出來（地上標名稱），方便一次比較。
- * 分成 5 個大關（第 5 關是現成模型的家具）；第 2 關的「道具組合」示範零件和組合（鑰匙柄 + 鑰匙齒 = 鑰匙），「包包」放 12 樣東西讓道具欄塞滿、多的放進包包；
+ * 分成 6 個大關（第 5 關是現成模型的家具，第 6 關「主題展示」每個房間主題一間：牆、地板、天花板、燈、時間和家具外觀都照主題）；第 2 關的「道具組合」示範零件和組合（鑰匙柄 + 鑰匙齒 = 鑰匙），「包包」放 12 樣東西讓道具欄塞滿、多的放進包包；
  * 第 3 關的「規則・計數」「規則・燭台」示範進階規則與變數（打開 3 個暗格 → 寶箱打開；點亮 2 個燭台 → 櫃子打開），
  * 「規則・跟著打開」示範在謎題流程圖拉線做出來的規則（左邊木箱打開 → 右邊木箱跟著打開）。
  * 第一個房間是「目錄」：牆上每個房間一個按鈕，按了直接傳送過去；其他每個房間左上角都有「回目錄」按鈕（都是進階規則）。
@@ -33,6 +34,10 @@ function lockedChest(room: string, lock: LockDef, extra: Partial<ObjectDef> = {}
   };
 }
 
+/** 深色的牆（例如紅磚、石牆、木牆板）上用白色粉筆字，淺色的牆用墨水字，才看得清楚 */
+const isDark = (wall: Color | undefined) => !!wall && 0.3 * wall[0] + 0.59 * wall[1] + 0.11 * wall[2] < 150;
+const inkOn = (wall: Color | undefined) => (isDark(wall) ? 'chalk' : 'ink');
+
 interface RoomStyleArgs { wall?: Color; wallKind?: WallKind; wainscot?: Color | null; floor?: FloorKind; floorColor?: Color }
 
 function room(id: string, name: string, style: RoomStyleArgs, objects: ObjectDef[], extra: Partial<SceneDef> = {}): SceneDef {
@@ -54,7 +59,7 @@ const scenes: SceneDef[] = [
     answer('sc_hall', '2580'),
     {
       id: 'sc_hall_intro', kind: 'note', name: '說明紙條', position: [-2.2, 1.55, -2.996], props: { mount: 'wall' },
-      message: '這是機關展示館：每個房間一種機關，答案都寫在牆上。可以回「目錄」按按鈕直接到想看的房間（每個房間左上角都有「回目錄」按鈕），也可以用畫面左右的箭頭（或鍵盤 ← →）換房間。「道具組合」示範把兩半鑰匙拼起來；「規則・計數」「規則・燭台」「規則・跟著打開」示範進階規則（在編輯器左邊「⚙ 進階規則」「🔗 道具組合」可以看設定）。通關箱要用「暗格」房間裡找到的鑰匙打開（在目錄按「暗格」）。',
+      message: '這是機關展示館：每個房間一種機關，答案都寫在牆上。可以回「目錄」按按鈕直接到想看的房間（每個房間左上角都有「回目錄」按鈕），也可以用畫面左右的箭頭（或鍵盤 ← →）換房間。「道具組合」示範把兩半鑰匙拼起來；「規則・計數」「規則・燭台」「規則・跟著打開」示範進階規則（在編輯器左邊「⚙ 進階規則」「🔗 道具組合」可以看設定）。「主題展示」每個房間主題一間，可以比較牆、地板、天花板、燈和家具的樣子。通關箱要用「暗格」房間裡找到的鑰匙打開（在目錄按「暗格」）。',
     },
     lockedChest('sc_hall', { type: 'number', digits: 4, answer: '2580', wrongMessage: '密碼不對…' }, { position: [-0.9, 0, -1.3] }),
     {
@@ -463,13 +468,55 @@ scenes.splice(scenes.findIndex(sc => sc.id === 'sc_hotspot'), 0,
   ]),
 );
 
-// 分成 5 個大關（只是整理用；最前面再加一個「目錄」大關，見下面）
+/**
+ * 第 6 關：每個主題一間房（data/themes.ts）。房間的牆、地板、天花板、燈和時間照主題設定，
+ * 擺一樣的家具（沙發、咖啡桌和花瓶、扶手椅、椅子、書櫃、盆栽、地毯、窗戶、畫、時鐘），外觀換成主題的樣子，方便比較。
+ * 後牆上寫這個主題用了哪種牆、地板、天花板、燈
+ */
+function themeRoom(t: Theme): SceneDef {
+  const id = `sc_theme_${t.id}`;
+  /** 物件換成主題的外觀（主題沒寫的種類維持原本的樣子） */
+  const skinned = (o: ObjectDef): ObjectDef => {
+    const skin = t.skins[o.kind];
+    return skin ? { ...o, props: { ...o.props, skin } } : o;
+  };
+  const info = (k: number, text: string) => wallText(`${id}_info${k}`, text, 0, +(1.65 - k * 0.2).toFixed(2), 0.15, inkOn(t.room.wall));
+  return {
+    id, name: `主題・${t.name}`, time: t.time, room: { ...t.room }, objects: [
+      // 標題：淺色的牆（清水模、白磁磚）上金色字看不清楚，改用紅色。
+      // 比其他房間的標題低一點：吊燈、燈籠、蠟燭吊燈掛在中間，標題放在 2.45 公尺會被擋住
+      wallText(`${id}_title`, `${t.icon} ${t.name}`, 0, 1.95, 0.3, isDark(t.room.wall) ? 'gold' : 'red'),
+      info(0, `牆：${WALL_LABEL[t.room.wallKind ?? 'plaster']}　地板：${FLOOR_LABEL[t.room.floor ?? 'wood']}`),
+      info(1, `天花板：${CEILING_LABEL[t.room.ceiling ?? 'plaster']}`),   // 沒寫天花板的只有「獨棟老宅」（灰泥牆 → 灰泥天花板）
+      info(2, `燈：${LAMP_LABEL[t.room.lamp ?? 'round']}`),
+      ...[
+        { id: `${id}_window`, kind: 'window', name: '窗戶', position: [-2.3, 1.6, -3] },
+        { id: `${id}_painting`, kind: 'painting', name: '畫', position: [1.85, 1.5, -2.996] },
+        { id: `${id}_clock`, kind: 'clock', name: '掛鐘', position: [1.85, 2.2, -2.996], props: { time: '10:10' } },
+        { id: `${id}_rug`, kind: 'rug', name: '地毯', position: [0, 0.004, -1.3] },
+        { id: `${id}_sofa`, kind: 'sofa', name: '沙發', position: [0, 0, -2.55] },
+        { id: `${id}_table`, kind: 'coffeetable', name: '圓咖啡桌', position: [0, 0, -1.3] },
+        { id: `${id}_vase`, kind: 'vase', name: '花瓶', parent: `${id}_table`, position: [0, 0.491, 0] },
+        { id: `${id}_armchair`, kind: 'armchair', name: '扶手椅', position: [-2.0, 0, -1.3], rotationY: 0.6 },
+        { id: `${id}_chair`, kind: 'chair', name: '椅子', position: [2.0, 0, -1.4], rotationY: -0.6 },
+        { id: `${id}_shelf`, kind: 'bookshelf', name: '書櫃', position: [3.3, 0, -2.75] },
+        { id: `${id}_plant`, kind: 'plant', name: '盆栽', position: [-3.4, 0, -2.6] },
+      ].map(o => skinned(o as ObjectDef)),
+    ],
+  };
+}
+const THEME_ROOMS = THEMES.map(themeRoom);
+// 也插在「暗格」房間前面
+scenes.splice(scenes.findIndex(sc => sc.id === 'sc_hotspot'), 0, ...THEME_ROOMS);
+
+// 分成 6 個大關（只是整理用；最前面再加一個「目錄」大關，見下面）
 const CHAPTERS: { id: string; name: string; rooms: string[] }[] = [
   { id: 'sc_ch1', name: '密碼鎖', rooms: ['sc_hall', 'sc_date', 'sc_letters', 'sc_text', 'sc_colors', 'sc_symbols', 'sc_dirs', 'sc_pattern', 'sc_dial', 'sc_clock'] },
   { id: 'sc_ch2', name: '道具與機關', rooms: ['sc_buttons', 'sc_key', 'sc_desk', 'sc_flash', 'sc_dark', 'sc_combo', 'sc_bag'] },
   { id: 'sc_ch3', name: '暗格與規則', rooms: ['sc_count', 'sc_rulecandle', 'sc_link', 'sc_hotspot'] },
   { id: 'sc_ch4', name: '物件展示', rooms: ['sc_gal_chest', 'sc_gal_cabinet', 'sc_gal_desk', 'sc_gal_desk2', 'sc_gal_safe', 'sc_gal_shelf', 'sc_gal_shelf2', 'sc_gal_table', 'sc_gal_decor', 'sc_gal_items'] },
   { id: 'sc_ch5', name: '家具展示', rooms: ['sc_gal_sofa', 'sc_gal_chair', 'sc_gal_small'] },
+  { id: 'sc_ch6', name: '主題展示', rooms: THEME_ROOMS.map(s => s.id) },
 ];
 
 /**
@@ -477,9 +524,15 @@ const CHAPTERS: { id: string; name: string; rooms: string[] }[] = [
  * 其他每個房間後牆左上角放「回目錄」按鈕。全部用進階規則（按鈕被點 → 前往房間）。
  */
 const INDEX = 'sc_index';
-const INDEX_COLORS = ['red', 'blue', 'green', 'yellow', 'white'];
-/** 按鈕下面的名稱：拿掉「展示・」「規則・」，大廳只寫「大廳」，比較短 */
-const shortName = (name: string) => name.replace(/^(展示|規則)・/, '').replace(/^大廳・.*/, '大廳');
+/** 每個大關的按鈕顏色 */
+const INDEX_COLORS: Record<string, string> = { sc_ch1: 'red', sc_ch2: 'blue', sc_ch3: 'green', sc_ch4: 'yellow', sc_ch5: 'white', sc_ch6: 'black' };
+/**
+ * 目錄牆上一排放哪幾個大關：牆只放得下 5 排，房間少的「家具展示」接在「暗格與規則」後面；
+ * 「主題展示」12 間，按鈕間隔縮小一點才放得下
+ */
+const INDEX_ROWS: string[][] = [['sc_ch1'], ['sc_ch2'], ['sc_ch3', 'sc_ch5'], ['sc_ch4'], ['sc_ch6']];
+/** 按鈕下面的名稱：拿掉「展示・」「規則・」「主題・」，大廳只寫「大廳」，比較短 */
+const shortName = (name: string) => name.replace(/^(展示|規則|主題)・/, '').replace(/^大廳・.*/, '大廳');
 const goto = (id: string, target: string, scene: string): Rule =>
   ({ id, when: { event: 'object.clicked', target }, then: [{ action: 'scene.goto', scene }] });
 const navRules: Rule[] = [];
@@ -487,21 +540,28 @@ const indexObjects: ObjectDef[] = [
   // 目錄的牆是淺色的，金色的字看不清楚，用墨水色
   wallText(`${INDEX}_title`, '目錄：按按鈕直接到那個房間', 0, 2.76, 0.2, 'ink'),
 ];
-CHAPTERS.forEach((c, row) => {
+INDEX_ROWS.forEach((ids, row) => {
   // 按鈕的底板高 0.28 公尺；一排佔 0.46 公尺，按鈕下面才放得下夠大的名稱（以前 0.38，名稱只能 0.1，畫面上糊成一團）。
   // 最下面一排會低於牆裙的高度（0.9 公尺），所以目錄不放牆裙（見下面）
   const y = +(2.4 - row * 0.46).toFixed(2);
-  indexObjects.push(wallText(`${INDEX}_ch${row + 1}`, c.name, -3.4, y, 0.15));
-  c.rooms.forEach((id, k) => {
-    const name = scenes.find(s => s.id === id)!.name;
-    const x = +(-2.75 + k * 0.63).toFixed(2);
-    const btn = `${INDEX}_go_${id}`;
-    indexObjects.push(
-      { id: btn, kind: 'button', name: `前往「${name}」`, position: [x, y, -2.996], props: { color: INDEX_COLORS[row] } },
-      wallText(`${btn}_label`, shortName(name), x, +(y - 0.215).toFixed(3), 0.15),
-    );
-    navRules.push(goto(`${btn}_rule`, btn, id));
-  });
+  const chapters = ids.map(id => CHAPTERS.find(c => c.id === id)!);
+  const gap = chapters.reduce((n, c) => n + c.rooms.length, 0) > 10 ? 0.58 : 0.63;
+  // 大關名稱寫在左邊，後面接著它的按鈕；同一排的第二個大關，名稱和前一個按鈕之間空大一點
+  let labelX = -3.4;
+  for (const c of chapters) {
+    indexObjects.push(wallText(`${INDEX}_${c.id.replace('sc_', '')}`, c.name, labelX, y, 0.15));
+    c.rooms.forEach((id, k) => {
+      const name = scenes.find(s => s.id === id)!.name;
+      const x = +(labelX + 0.65 + k * gap).toFixed(2);
+      const btn = `${INDEX}_go_${id}`;
+      indexObjects.push(
+        { id: btn, kind: 'button', name: `前往「${name}」`, position: [x, y, -2.996], props: { color: INDEX_COLORS[c.id] } },
+        wallText(`${btn}_label`, shortName(name), x, +(y - 0.215).toFixed(3), 0.15),
+      );
+      navRules.push(goto(`${btn}_rule`, btn, id));
+    });
+    labelX = +(labelX + 0.65 + (c.rooms.length - 1) * gap + 0.75).toFixed(2);
+  }
 });
 /** 「回目錄」放不下左上角預設位置的房間：保險箱與門的後牆排滿了門，預設位置會蓋到第一扇門和它的名稱；
  *  左上角再往上又會被畫面左上的房間名稱框蓋到，所以改放右上角（最右邊那扇門的外側、門框上面） */
@@ -511,7 +571,7 @@ for (const s of scenes) {
   const [hx, hy] = HOME_AT[s.id] ?? [-3.3, 2.45];
   s.objects.push(
     { id: btn, kind: 'button', name: '回目錄', position: [hx, hy, -2.996], props: { color: 'white' } },
-    wallText(`${btn}_label`, '回目錄', hx, +(hy - 0.27).toFixed(3), 0.15),
+    wallText(`${btn}_label`, '回目錄', hx, +(hy - 0.27).toFixed(3), 0.15, inkOn(s.room.wall)),
   );
   navRules.push(goto(`${btn}_rule`, btn, INDEX));
 }

@@ -98,6 +98,11 @@ function search(project: Project, skip: Set<string>, fullLimit = MAX_STATES): So
     ...(r.if ?? []).flatMap(c => (c.type === 'objectState' ? [c.target] : [])),
   ]));
 
+  // 點了會發生事情的物件（有規則等著「被點」）；沙發、畫、牆上的字這些點了沒反應，不用試（房間多的時候省很多時間）
+  const clickRules = rules.filter(r => r.when.event === 'object.clicked');
+  const clickAny = clickRules.some(r => !('target' in r.when) || !r.when.target);
+  const clickable = new Set(clickRules.map(r => ('target' in r.when ? r.when.target : '')));
+
   /** 玩家碰得到這個物件：沒被拿走，而且不在還鎖著的箱子裡 */
   const reachable = (o: ObjectDef): boolean => {
     if (engine.stateOf(o.id) === 'taken') return false;
@@ -116,7 +121,7 @@ function search(project: Project, skip: Set<string>, fullLimit = MAX_STATES): So
     const fire = (t: Trigger) => () => { engine.trigger(t); };
     for (const o of scene.objects) {
       if (!reachable(o)) continue;
-      if (!skip.has(o.id)) list.push({ step: { kind: 'click', scene: scene.id, object: o.id }, run: fire({ event: 'object.clicked', target: o.id }) });
+      if (!skip.has(o.id) && (clickAny || clickable.has(o.id))) list.push({ step: { kind: 'click', scene: scene.id, object: o.id }, run: fire({ event: 'object.clicked', target: o.id }) });
       if (o.lock && o.lock.type !== 'sequence' && !engine.isSolved(o.id) && !o.lock.answerHash && !answerProblem(o.lock)) {
         const answer = o.lock.answer;
         list.push({ step: { kind: 'lock', scene: scene.id, object: o.id }, run: () => { engine.submitLock(o.id, answer); } });

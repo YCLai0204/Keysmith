@@ -8,7 +8,7 @@ import { hash } from './random';
  * 木紋：年輪 + 纖維 + 沿著木紋的細小毛細孔，回傳高度；grain = 木紋深淺（1 = 原木，上了漆的木頭木紋被漆蓋掉大半，用小一點的值）。
  * out.rough：年輪較硬的部分比較亮、毛細孔比較霧（現代遊戲材質的「粗糙度貼圖」）
  */
-function woodColor(n: Noise, u: number, v: number, base: Rgb, col: Rgb, grain = 1, out?: PixelOut): number {
+export function woodColor(n: Noise, u: number, v: number, base: Rgb, col: Rgb, grain = 1, out?: PixelOut): number {
   const warp = n(u * 2, v * 8) * 6;
   const ring = 0.5 + 0.5 * Math.sin((v * 45 + warp) * Math.PI);
   const fiber = n(u * 3, v * 300, 2);
