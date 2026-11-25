@@ -4,10 +4,35 @@
   0.19461,
   0.18285
  ],
+ "bar_chair_round_01/bar_chair_round_01_diff": [
+  0.08055,
+  0.03841,
+  0.01719
+ ],
+ "boombox/boombox_diff": [
+  0.13018,
+  0.13017,
+  0.13048
+ ],
+ "boombox/boombox_speakers_diff": [
+  0.01292,
+  0.01292,
+  0.01292
+ ],
  "ceramic_vase_01/ceramic_vase_01_diff": [
   0.67855,
   0.65585,
   0.62483
+ ],
+ "chinese_screen_panels/chinese_screen_panels_diff": [
+  0.05773,
+  0.03368,
+  0.01751
+ ],
+ "chinese_tea_table/chinese_tea_table_diff": [
+  0.07787,
+  0.03523,
+  0.01766
  ],
  "classicnightstand_01/ClassicNightstand_01_diff": [
   0.01279,
@@ -29,6 +54,16 @@
   0.33172,
   0.28895
  ],
+ "gothicbed_01/GothicBed_01_diff": [
+  0.15922,
+  0.13709,
+  0.12312
+ ],
+ "magnifying_glass_flat/magnifying_glass_01_diff": [
+  0.01579,
+  0.01653,
+  0.01791
+ ],
  "mantel_clock_01/mantel_clock_01_diff": [
   0.07783,
   0.05222,
@@ -38,6 +73,21 @@
   0.36357,
   0.32429,
   0.26363
+ ],
+ "medical_box/medical_box_diff": [
+  0.08896,
+  0.13868,
+  0.1041
+ ],
+ "picture_frame_front/standing_picture_frame_01_diff": [
+  0.10635,
+  0.08379,
+  0.06497
+ ],
+ "picture_frame_front/standing_picture_frame_01_artwork_diff": [
+  0.2235,
+  0.2235,
+  0.2235
  ],
  "potted_plant_01/potted_plant_01_pot_diff": [
   0.34457,
@@ -49,6 +99,16 @@
   0.0906,
   0.02249
  ],
+ "schoolchair_01/SchoolChair_01_diff": [
+  0.0785,
+  0.08824,
+  0.1111
+ ],
+ "schooldesk_01/SchoolDesk_01_diff": [
+  0.10706,
+  0.07983,
+  0.06021
+ ],
  "side_table_01/side_table_01_BaseColor.png": [
   0.2558,
   0.11206,
@@ -59,25 +119,95 @@
   0.16907,
   0.14148
  ],
+ "standing_chalkboard_01/standing_chalkboard_01_frame_diff": [
+  0.15816,
+  0.06383,
+  0.02461
+ ],
+ "standing_chalkboard_01/standing_chalkboard_01_board_diff": [
+  0.05602,
+  0.03349,
+  0.02211
+ ],
+ "television_01/Television_01_diff": [
+  0.08055,
+  0.07479,
+  0.07015
+ ],
  "treasure_chest/treasure_chest_diff": [
   0.12631,
   0.06483,
   0.04373
+ ],
+ "ukulele_flat/Ukulele_01_diff": [
+  0.20196,
+  0.1075,
+  0.05873
+ ],
+ "vintage_grandfather_clock_01/vintage_grandfather_clock_01_diff": [
+  0.10133,
+  0.0491,
+  0.0234
  ],
  "vintage_lighter/vintage_lighter_diff": [
   0.319,
   0.25838,
   0.22958
  ],
+ "vintage_oil_lamp/vintage_oil_lamp_glass_diff-vintage_oil_lamp_glass_alpha": [
+  0.00616,
+  0.00427,
+  0.00178
+ ],
+ "vintage_oil_lamp/vintage_oil_lamp_diff": [
+  0.18662,
+  0.12305,
+  0.06437
+ ],
+ "vintage_oil_lamp/vintage_oil_lamp_flame_diff": [
+  0.08003,
+  0.04353,
+  0.00002
+ ],
+ "vintage_suitcase_01/vintage_suitcase_01_diff": [
+  0.07842,
+  0.06857,
+  0.04438
+ ],
  "wall_clock/wall_clock_diff": [
   0.30875,
   0.33841,
   0.37261
  ],
+ "wicker_basket_01/wicker_basket_01_diff": [
+  0.0775,
+  0.04321,
+  0.01728
+ ],
+ "wine_barrel_01/wine_barrel_01_diff": [
+  0.09796,
+  0.05029,
+  0.02527
+ ],
  "woodenchair_01/WoodenChair_01_diff": [
   0.11394,
   0.05852,
   0.04991
+ ],
+ "wooden_crate_01/wooden_crate_01_diff": [
+  0.16727,
+  0.0643,
+  0.02194
+ ],
+ "wooden_lantern_01/wooden_lantern_01_diff": [
+  0.16231,
+  0.08969,
+  0.04429
+ ],
+ "wooden_lantern_01/wooden_lantern_01_glass_diff-wooden_lantern_01_glass_opacity": [
+  0.02618,
+  0.02364,
+  0.02038
  ],
  "photo/american_walnut_veneer": [
   0.17213,

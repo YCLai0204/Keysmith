@@ -2,7 +2,7 @@ import { chapterLabel, moveSceneToChapter, sceneLabel, shiftScene } from '../cor
 import { ANY_LIGHTER } from '../core/compile';
 import { newId } from '../core/ids';
 import { PART_DEFAULT } from '../core/items';
-import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, extendPattern, formatAnswer, normalizeAnswer } from '../core/locks';
+import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, extendPattern, formatAnswer, isClockKind, normalizeAnswer } from '../core/locks';
 import type { Ambience, CeilingKind, Color, FloorKind, ItemDef, LockDef, LockType, ObjectDef, Project, SceneDef, LampKind, TimeKey, WallKind } from '../core/types';
 import { h } from '../ui/dom';
 import { AMBIENCE_LABEL, previewAmbience } from '../ui/sound';
@@ -313,7 +313,7 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
     !!SKINS[o.kind] && skinSection(ctx, o),
     isContainer(o.kind) && chestSection(ctx, o),
     (isContainer(o.kind) || o.kind === 'door' || o.kind === 'stairs') && lockSection(ctx, o),
-    (o.kind === 'clock' || o.kind === 'mantelclock') && clockSection(ctx, o),
+    isClockKind(o.kind) && clockSection(ctx, o),
     o.kind === 'candle' && candleSection(ctx, o),
     o.kind === 'button' && buttonSection(ctx, o),
     o.kind === 'painting' && paintingSection(ctx, o),
@@ -336,7 +336,9 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
 
 /** 擺飾：玩家點了沒有反應，不能有自己的規則（燭台可以：被點著時的規則） */
 const NO_RULES = new Set<ObjectDef['kind']>(['window', 'table', 'rug', 'clue', 'bookshelf', 'painting', 'clock', 'plant',
-  'armchair', 'sofa', 'coffeetable', 'vase', 'nightstand', 'chair', 'mantelclock', 'bust']);
+  'armchair', 'sofa', 'coffeetable', 'vase', 'nightstand', 'chair', 'mantelclock', 'bust',
+  'bed', 'tv', 'grandclock', 'oillamp', 'basket', 'suitcase', 'chalkboard', 'stool', 'barrel', 'crate',
+  'schooldesk', 'schoolchair', 'medkit', 'screen', 'teatable', 'lantern', 'boombox', 'photoframe', 'magnifier', 'ukulele']);
 
 /** 撿起來會放進背包的東西 */
 const isPickup = (o: ObjectDef) => o.kind === 'key' || o.kind === 'part' || o.kind === 'flashlight' || o.kind === 'lighter';

@@ -235,8 +235,9 @@ const CONTAINS: Partial<Record<ObjectKind, ObjectKind[]>> = {
   desk: ['key', 'part', 'letter', 'note'],          // 抽屜的托盤很淺，只放扁平的東西
 };
 /** 放在家具上面（containers.ts 的 TOPS）：道具、紙條，還有小擺飾 */
-const ON_TOP: ObjectKind[] = ['key', 'part', 'flashlight', 'lighter', 'letter', 'note', 'vase', 'mantelclock', 'bust'];
-const TOP_HOLDERS: ObjectKind[] = ['coffeetable', 'nightstand', 'table', 'desk', 'cabinet', 'safe', 'bookshelf'];
+const ON_TOP: ObjectKind[] = ['key', 'part', 'flashlight', 'lighter', 'letter', 'note', 'vase', 'mantelclock', 'bust', 'tv', 'oillamp', 'basket',
+  'medkit', 'lantern', 'boombox', 'photoframe', 'magnifier', 'ukulele'];
+const TOP_HOLDERS: ObjectKind[] = ['coffeetable', 'nightstand', 'table', 'desk', 'cabinet', 'safe', 'bookshelf', 'barrel', 'crate', 'schooldesk', 'teatable'];
 export const canContain = (container: ObjectKind, item: ObjectKind) => CONTAINS[container]?.includes(item) ?? false;
 export const canHoldOnTop = (holder: ObjectKind, item: ObjectKind) => TOP_HOLDERS.includes(holder) && ON_TOP.includes(item);
 /** 這種物件能不能被放進 / 放到別的東西上 */

@@ -19,6 +19,26 @@ import nightstandUrl from '../assets/models/classicnightstand_01.glb?url';
 import chairUrl from '../assets/models/woodenchair_01.glb?url';
 import mantelClockUrl from '../assets/models/mantel_clock_01.glb?url';
 import bustUrl from '../assets/models/marble_bust_01.glb?url';
+import bedUrl from '../assets/models/gothicbed_01.glb?url';
+import tvUrl from '../assets/models/television_01.glb?url';
+import grandClockUrl from '../assets/models/vintage_grandfather_clock_01.glb?url';
+import oilLampUrl from '../assets/models/vintage_oil_lamp.glb?url';
+import basketUrl from '../assets/models/wicker_basket_01.glb?url';
+import suitcaseUrl from '../assets/models/vintage_suitcase_01.glb?url';
+import chalkboardUrl from '../assets/models/standing_chalkboard_01.glb?url';
+import stoolUrl from '../assets/models/bar_chair_round_01.glb?url';
+import barrelUrl from '../assets/models/wine_barrel_01.glb?url';
+import crateUrl from '../assets/models/wooden_crate_01.glb?url';
+import schoolDeskUrl from '../assets/models/schooldesk_01.glb?url';
+import schoolChairUrl from '../assets/models/schoolchair_01.glb?url';
+import medkitUrl from '../assets/models/medical_box.glb?url';
+import screenUrl from '../assets/models/chinese_screen_panels.glb?url';
+import teaTableUrl from '../assets/models/chinese_tea_table.glb?url';
+import lanternUrl from '../assets/models/wooden_lantern_01.glb?url';
+import boomboxUrl from '../assets/models/boombox.glb?url';
+import photoFrameUrl from '../assets/models/picture_frame_front.glb?url';
+import magnifierUrl from '../assets/models/magnifying_glass_flat.glb?url';
+import ukuleleUrl from '../assets/models/ukulele_flat.glb?url';
 import oakDiff from '../assets/textures/oak_veneer_01/diff.ktx2?url';
 import oakNor from '../assets/textures/oak_veneer_01/nor.ktx2?url';
 import oakRough from '../assets/textures/oak_veneer_01/rough.ktx2?url';
@@ -54,6 +74,26 @@ export const MODEL_URLS = {
   woodenchair_01: chairUrl,
   mantel_clock_01: mantelClockUrl,
   marble_bust_01: bustUrl,
+  gothicbed_01: bedUrl,
+  television_01: tvUrl,
+  vintage_grandfather_clock_01: grandClockUrl,
+  vintage_oil_lamp: oilLampUrl,
+  wicker_basket_01: basketUrl,
+  vintage_suitcase_01: suitcaseUrl,
+  standing_chalkboard_01: chalkboardUrl,
+  bar_chair_round_01: stoolUrl,
+  wine_barrel_01: barrelUrl,
+  wooden_crate_01: crateUrl,
+  schooldesk_01: schoolDeskUrl,
+  schoolchair_01: schoolChairUrl,
+  medical_box: medkitUrl,
+  chinese_screen_panels: screenUrl,
+  chinese_tea_table: teaTableUrl,
+  wooden_lantern_01: lanternUrl,
+  boombox: boomboxUrl,
+  picture_frame_front: photoFrameUrl,
+  magnifying_glass_flat: magnifierUrl,
+  ukulele_flat: ukuleleUrl,
 };
 
 /** 照片材質（Poly Haven，CC0）：顏色、凹凸、粗糙度三張貼圖（製作時已經上下翻好，KTX2 不能在載入時翻） */

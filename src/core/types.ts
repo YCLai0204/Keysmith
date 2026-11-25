@@ -23,11 +23,17 @@ export type TimeKey = 'day' | 'dusk' | 'night';
  *        也可以當成打開東西要用的道具）。
  * armchair 扶手椅、sofa 沙發、coffeetable 圓咖啡桌、vase 花瓶、nightstand 床頭櫃、chair 高背木椅、mantelclock 座鐘、bust 半身像：
  *        現成模型做的擺飾（objects/decor.ts）；咖啡桌、床頭櫃的桌面上可以放小東西（parent = 桌子）。
+ * bed 床、tv 老電視、grandclock 落地鐘、oillamp 油燈、basket 藤籃、suitcase 復古皮箱、chalkboard 立式黑板、stool 吧台椅、
+ * barrel 酒桶、crate 木條箱：第二批現成模型的擺飾；落地鐘和座鐘一樣可以設定指針時間、設成玩家可以轉，酒桶、木條箱的蓋子上可以放小東西。
+ * schooldesk 課桌、schoolchair 課椅、medkit 醫藥箱、screen 屏風、teatable 茶几、lantern 提燈、boombox 手提音響、
+ * photoframe 相框、magnifier 放大鏡、ukulele 烏克麗麗：第三批現成模型的擺飾；課桌、茶几上面可以放小東西。
  */
 export type ObjectKind =
   | 'chest' | 'safe' | 'cabinet' | 'desk' | 'key' | 'flashlight' | 'lighter' | 'door' | 'stairs' | 'letter' | 'note'
   | 'window' | 'table' | 'rug' | 'clue' | 'hotspot' | 'bookshelf' | 'painting' | 'clock' | 'plant' | 'button' | 'candle' | 'part'
-  | 'armchair' | 'sofa' | 'coffeetable' | 'vase' | 'nightstand' | 'chair' | 'mantelclock' | 'bust';
+  | 'armchair' | 'sofa' | 'coffeetable' | 'vase' | 'nightstand' | 'chair' | 'mantelclock' | 'bust'
+  | 'bed' | 'tv' | 'grandclock' | 'oillamp' | 'basket' | 'suitcase' | 'chalkboard' | 'stool' | 'barrel' | 'crate'
+  | 'schooldesk' | 'schoolchair' | 'medkit' | 'screen' | 'teatable' | 'lantern' | 'boombox' | 'photoframe' | 'magnifier' | 'ukulele';
 
 /** 所有鎖共用的欄位 */
 interface LockBase {

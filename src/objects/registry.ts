@@ -97,6 +97,26 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
   chair: { build: buildModelDecor },
   mantelclock: { build: buildModelDecor },
   bust: { build: buildModelDecor },
+  bed: { build: buildModelDecor },
+  tv: { build: buildModelDecor },
+  grandclock: { build: buildModelDecor },
+  oillamp: { build: buildModelDecor },
+  basket: { build: buildModelDecor },
+  suitcase: { build: buildModelDecor },
+  chalkboard: { build: buildModelDecor },
+  stool: { build: buildModelDecor },
+  barrel: { build: buildModelDecor },
+  crate: { build: buildModelDecor },
+  schooldesk: { build: buildModelDecor },
+  schoolchair: { build: buildModelDecor },
+  medkit: { build: buildModelDecor },
+  screen: { build: buildModelDecor },
+  teatable: { build: buildModelDecor },
+  lantern: { build: buildModelDecor },
+  boombox: { build: buildModelDecor },
+  photoframe: { build: buildModelDecor },
+  magnifier: { build: buildModelDecor },
+  ukulele: { build: buildModelDecor },
 };
 
 /**
@@ -104,12 +124,16 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
  * 燭台設成要用打火機點的話就不算擺飾（玩家要點得到它）。
  */
 const DECOR = new Set<ObjectKind>(['window', 'table', 'rug', 'clue', 'bookshelf', 'painting', 'clock', 'plant', 'candle',
-  'armchair', 'sofa', 'coffeetable', 'vase', 'nightstand', 'chair', 'mantelclock', 'bust']);
+  'armchair', 'sofa', 'coffeetable', 'vase', 'nightstand', 'chair', 'mantelclock', 'bust',
+  'bed', 'tv', 'grandclock', 'oillamp', 'basket', 'suitcase', 'chalkboard', 'stool', 'barrel', 'crate',
+  'schooldesk', 'schoolchair', 'medkit', 'screen', 'teatable', 'lantern', 'boombox', 'photoframe', 'magnifier', 'ukulele']);
 export const isDecor = (def: Pick<ObjectDef, 'kind' | 'requires' | 'lock'>) => DECOR.has(def.kind) && def.requires == null && !def.lock;
 
 /** 站在地上的家具：底下加一圈淡淡的接觸陰影，看起來是放在地上，不是浮著 */
 const STANDING = new Set<ObjectKind>(['chest', 'safe', 'cabinet', 'desk', 'bookshelf', 'table', 'plant', 'candle', 'stairs',
-  'armchair', 'sofa', 'coffeetable', 'nightstand', 'chair', 'vase', 'bust']);
+  'armchair', 'sofa', 'coffeetable', 'nightstand', 'chair', 'vase', 'bust',
+  'bed', 'tv', 'grandclock', 'oillamp', 'basket', 'suitcase', 'chalkboard', 'stool', 'barrel', 'crate',
+  'schooldesk', 'schoolchair', 'medkit', 'screen', 'teatable', 'lantern', 'boombox', 'photoframe', 'magnifier', 'ukulele']);
 
 /** 物件上會動的部分；貼在上面的線索會跟著一起動 */
 export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF, SAFE_DOOR, DESK_DRAWER];

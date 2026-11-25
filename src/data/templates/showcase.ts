@@ -4,7 +4,7 @@ import { CEILING_LABEL, FLOOR_LABEL, LAMP_LABEL, THEMES, WALL_LABEL, type Theme 
 /**
  * 模板「機關展示館」：前 17 個房間每間放一種解謎工具，答案直接寫在牆上，方便測試和觀察每種機關；
  * 第 4 關「物件展示」把每種物件的每個外觀都擺出來（地上標名稱），方便一次比較。
- * 分成 6 個大關（第 5 關是現成模型的家具，第 6 關「主題展示」每個房間主題一間：牆、地板、天花板、燈、時間和家具外觀都照主題）；第 2 關的「道具組合」示範零件和組合（鑰匙柄 + 鑰匙齒 = 鑰匙），「包包」放 12 樣東西讓道具欄塞滿、多的放進包包；
+ * 分成 7 個大關（第 7 關「更多擺飾」是第三批現成模型；第 5 關是現成模型的家具（6 間），第 6 關「主題展示」每個房間主題一間：牆、地板、天花板、燈、時間和家具外觀都照主題）；第 2 關的「道具組合」示範零件和組合（鑰匙柄 + 鑰匙齒 = 鑰匙），「包包」放 12 樣東西讓道具欄塞滿、多的放進包包；
  * 第 3 關的「規則・計數」「規則・燭台」示範進階規則與變數（打開 3 個暗格 → 寶箱打開；點亮 2 個燭台 → 櫃子打開），
  * 「規則・跟著打開」示範在謎題流程圖拉線做出來的規則（左邊木箱打開 → 右邊木箱跟著打開）。
  * 第一個房間是「目錄」：牆上每個房間一個按鈕，按了直接傳送過去；其他每個房間左上角都有「回目錄」按鈕（都是進階規則）。
@@ -332,6 +332,23 @@ const ARMCHAIR6: [string, string][] = [['linen', '白色'], ...FABRICS];
 const CHAIR6: [string, string][] = [['oak', '原木'], ['walnut', '深胡桃'], ['light', '淺木'], ['white', '白漆'], ['black', '黑漆'], ['red', '紅漆']];
 const NIGHTSTANDS: [string, string][] = [['oak', '深木'], ['light', '淺木'], ['white', '白漆'], ['red', '紅漆'], ['blue', '藍漆']];
 const VASES: [string, string][] = [['white', '白瓷'], ['green', '青瓷'], ['blue', '藍瓷'], ['black', '黑瓷'], ['terracotta', '陶土']];
+// 第二批現成模型的外觀（和 objects/skins.ts 一樣）
+const GRANDCLOCKS: [string, string][] = [['oak', '深木'], ['light', '淺木'], ['white', '白漆'], ['black', '黑漆']];
+const SUITCASES: [string, string][] = [['green', '墨綠'], ['brown', '咖啡色'], ['black', '黑色'], ['red', '酒紅'], ['blue', '霧藍']];
+const BOARDS: [string, string][] = [['oak', '原木'], ['walnut', '深胡桃'], ['light', '淺木'], ['white', '白漆'], ['black', '黑漆'], ['red', '紅漆']];
+const BARRELS: [string, string][] = [['oak', '原木'], ['walnut', '深胡桃'], ['light', '淺木'], ['black', '黑漆']];
+const OILLAMPS: [string, string][] = [['brass', '黃銅'], ['silver', '銀'], ['copper', '紅銅'], ['iron', '鑄鐵']];
+const CRATES: [string, string][] = [['pine', '松木'], ['walnut', '深胡桃'], ['white', '白漆'], ['black', '黑漆'], ['green', '軍綠']];
+const BASKETS: [string, string][] = [['natural', '原色藤'], ['white', '白色'], ['dark', '深色'], ['black', '黑色']];
+// 第三批
+const SCHOOLDESKS: [string, string][] = [['oak', '原木'], ['walnut', '深胡桃'], ['light', '淺木'], ['white', '白漆'], ['black', '黑漆'], ['red', '紅漆']];
+const SCHOOLCHAIRS: [string, string][] = [['navy', '深藍'], ['red', '紅'], ['green', '綠'], ['yellow', '黃'], ['gray', '灰']];
+const TEATABLES: [string, string][] = [['oak', '深木'], ['light', '淺木'], ['red', '紅漆'], ['black', '黑漆']];
+const LANTERNS: [string, string][] = [['oak', '原木'], ['walnut', '深胡桃'], ['black', '黑漆'], ['red', '紅漆']];
+const BOOMBOXES: [string, string][] = [['gray', '銀灰'], ['black', '黑'], ['red', '紅'], ['blue', '藍'], ['white', '白']];
+/** 外觀的 props：第一個（原本的樣子）不用寫 */
+const skinProps = (list: [string, string][], i: number, extra: Record<string, string> = {}) =>
+  (i || Object.keys(extra).length ? { props: { ...extra, ...(i ? { skin: list[i][0] } : {}) } } : {});
 
 /**
  * 大型家具排前後兩排：後排靠牆（名稱寫在後牆上，高度 labelY），前排的名稱寫在地上。
@@ -466,6 +483,117 @@ scenes.splice(scenes.findIndex(sc => sc.id === 'sc_hotspot'), 0,
     floorLabel('sc_gal_small_table_label', '咖啡桌／座鐘', -1.9, -0.2),
     ...gallery('sc_gal_small', 'bust', [['marble', '大理石'], ['bronze', '銅色'], ['black', '黑石']], [[0.3, -1.0], [1.2, -1.0], [2.1, -1.0]], 0.4),
   ]),
+  // 第二批現成模型（objects/decor.ts）
+  room('sc_gal_bed', '展示・床與時鐘', GALLERY_WALL, [
+    wallText('sc_gal_bed_title', '床、落地鐘、復古皮箱', 0, 2.72, 0.26, 'gold'),
+    // 床只有一種樣子（床單和木頭在同一張貼圖，不能換色）
+    { id: 'sc_gal_bed_bed', kind: 'bed', name: '床', position: [-2.75, 0, -1.95] },
+    floorLabel('sc_gal_bed_bed_label', '床', -2.75, -0.55),
+    // 落地鐘靠後牆一排，名稱寫在鐘的上面（地上的會被前面的皮箱擋住）
+    ...GRANDCLOCKS.flatMap(([skin, label], i): ObjectDef[] => {
+      const x = -1.05 + i * 0.8;
+      return [
+        { id: `sc_gal_bed_clock_${skin}`, kind: 'grandclock', name: `落地鐘・${label}`, position: [x, 0, -2.75], ...skinProps(GRANDCLOCKS, i, { time: '10:10' }) },
+        wallLabel(`sc_gal_bed_clock_${skin}_label`, label, x, 2.32),
+      ];
+    }),
+    ...SUITCASES.flatMap(([skin, label], i): ObjectDef[] => {
+      const x = -1.1 + i * 0.85;
+      return [
+        { id: `sc_gal_bed_case_${skin}`, kind: 'suitcase', name: `皮箱・${label}`, position: [x, 0, -1.2], ...skinProps(SUITCASES, i) },
+        floorLabel(`sc_gal_bed_case_${skin}_label`, label, x, -0.65),
+      ];
+    }),
+  ]),
+  room('sc_gal_board', '展示・黑板與椅子', GALLERY_WALL, [
+    title('sc_gal_board', '立式黑板、吧台椅'),
+    // 黑板的名稱直接用粉筆字寫在黑板上（黑板上也可以貼線索）
+    ...BOARDS.flatMap(([skin, label], i): ObjectDef[] => {
+      const [x, z] = row(6, 1.15, -2.4)[i];
+      const id = `sc_gal_board_${skin}`;
+      return [
+        { id, kind: 'chalkboard', name: `黑板・${label}`, position: [x, 0, z], ...skinProps(BOARDS, i) },
+        { id: `${id}_label`, kind: 'clue', name: `名稱 ${label}`, parent: id, position: [0, 1.0, 0.25], normal: [0, 0, 1], rotationY: 0, props: { text: label, color: 'chalk', size: '0.16' } },
+      ];
+    }),
+    ...gallery('sc_gal_stool', 'stool', CHAIR6, row(6, 1.05, -1.0), 0.55),
+  ]),
+  room('sc_gal_barrel', '展示・酒桶與木箱', GALLERY_WALL, [
+    wallText('sc_gal_barrel_title', '酒桶、油燈、木條箱、藤籃、老電視', 0, 2.45, 0.24, 'gold'),
+    // 酒桶靠後牆，桶蓋上放油燈；名稱寫在後牆上
+    ...BARRELS.flatMap(([skin, label], i): ObjectDef[] => {
+      const x = -3.0 + i * 0.9;
+      const [lamp, lampLabel] = OILLAMPS[i];
+      const id = `sc_gal_barrel_${skin}`;
+      return [
+        { id, kind: 'barrel', name: `酒桶・${label}`, position: [x, 0, -2.5], ...skinProps(BARRELS, i) },
+        { id: `sc_gal_barrel_lamp_${lamp}`, kind: 'oillamp', name: `油燈・${lampLabel}`, parent: id, position: [0, 0.84, 0], ...skinProps(OILLAMPS, i) },
+        wallLabel(`${id}_label`, `${label}／${lampLabel}`, x, 1.55),
+      ];
+    }),
+    // 老電視放在圓咖啡桌上
+    { id: 'sc_gal_barrel_table', kind: 'coffeetable', name: '圓咖啡桌', position: [2.6, 0, -2.25] },
+    { id: 'sc_gal_barrel_tv', kind: 'tv', name: '老電視', parent: 'sc_gal_barrel_table', position: [0, 0.491, 0] },
+    wallLabel('sc_gal_barrel_tv_label', '老電視', 2.6, 1.55),
+    // 木條箱排前面，箱蓋上放藤籃
+    ...CRATES.flatMap(([skin, label], i): ObjectDef[] => {
+      const [x, z] = row(5, 1.0, -1.2)[i];
+      const id = `sc_gal_barrel_crate_${skin}`;
+      const basket = BASKETS[i];
+      return [
+        { id, kind: 'crate', name: `木條箱・${label}`, position: [x, 0, z], ...skinProps(CRATES, i) },
+        ...(basket ? [{ id: `sc_gal_barrel_basket_${basket[0]}`, kind: 'basket', name: `藤籃・${basket[1]}`, parent: id, position: [0, 0.35, 0], ...skinProps(BASKETS, i) } as ObjectDef] : []),
+        floorLabel(`${id}_label`, basket ? `${label}／${basket[1]}` : label, x, z + 0.6),
+      ];
+    }),
+  ]),
+  // 第三批現成模型
+  room('sc_gal_class', '展示・課桌與課椅', GALLERY_WALL, [
+    title('sc_gal_class', '課桌、課椅'),
+    // 課桌靠後牆一排，名稱寫在後牆上（地上的會被前面的課椅擋住）
+    ...SCHOOLDESKS.flatMap(([skin, label], i): ObjectDef[] => {
+      const [x, z] = row(6, 1.1, -2.5)[i];
+      return [
+        { id: `sc_gal_class_desk_${skin}`, kind: 'schooldesk', name: `課桌・${label}`, position: [x, 0, z], ...skinProps(SCHOOLDESKS, i) },
+        wallLabel(`sc_gal_class_desk_${skin}_label`, label, x, 1.15),
+      ];
+    }),
+    // 課椅放在兩張課桌中間的前面，課桌從椅子中間看得到
+    ...gallery('sc_gal_class_chair', 'schoolchair', SCHOOLCHAIRS, row(5, 1.1, -1.4), 0.6),
+  ]),
+  room('sc_gal_misc', '展示・茶几與小東西', GALLERY_WALL, [
+    wallText('sc_gal_misc_title', '屏風、茶几、桌上的小東西、提燈、手提音響', 0, 2.45, 0.22, 'gold'),
+    { id: 'sc_gal_misc_screen', kind: 'screen', name: '屏風', position: [-3.05, 0, -2.6] },
+    wallLabel('sc_gal_misc_screen_label', '屏風', -3.05, 1.85),
+    // 茶几靠後牆，每張上面放不同的小東西；名稱寫在後牆上
+    ...TEATABLES.flatMap(([skin, label], i): ObjectDef[] => {
+      const x = -1.55 + i * 1.05;
+      const id = `sc_gal_misc_table_${skin}`;
+      const tops: [ObjectDef['kind'], string, number, number][][] = [
+        [['tv', '老電視', 0, 0]],
+        [['oillamp', '油燈', -0.22, 0], ['basket', '藤籃', 0.13, 0]],
+        [['photoframe', '相框', -0.18, 0.1], ['magnifier', '放大鏡', 0.18, 0]],
+        [['medkit', '醫藥箱', 0, 0]],
+      ];
+      return [
+        { id, kind: 'teatable', name: `茶几・${label}`, position: [x, 0, -2.4], ...skinProps(TEATABLES, i) },
+        ...tops[i].map(([kind, name, dx, dz]): ObjectDef => ({ id: `${id}_${kind}`, kind, name, parent: id, position: [dx, 0.499, dz] })),
+        wallLabel(`${id}_label`, `${label}／${tops[i].map(t => t[1]).join('、')}`, x, 1.3),
+      ];
+    }),
+    // 提燈放在右後方，名稱寫在後牆上
+    ...LANTERNS.flatMap(([skin, label], i): ObjectDef[] => {
+      const x = 2.4 + i * 0.45;
+      return [
+        { id: `sc_gal_misc_lantern_${skin}`, kind: 'lantern', name: `提燈・${label}`, position: [x, 0, -2.6], ...skinProps(LANTERNS, i) },
+        wallLabel(`sc_gal_misc_lantern_${skin}_label`, label, x, 1.03),
+      ];
+    }),
+    wallLabel('sc_gal_misc_lantern_title', '提燈', 3.08, 1.22),
+    ...gallery('sc_gal_misc_boombox', 'boombox', BOOMBOXES, [[-2.6, -1.1], [-1.75, -1.1], [-0.9, -1.1], [-0.05, -1.1], [0.8, -1.1]], 0.35),
+    { id: 'sc_gal_misc_ukulele', kind: 'ukulele', name: '烏克麗麗', position: [2.0, 0, -1.2] },
+    floorLabel('sc_gal_misc_ukulele_label', '烏克麗麗', 2.0, -0.75),
+  ]),
 );
 
 /**
@@ -515,8 +643,9 @@ const CHAPTERS: { id: string; name: string; rooms: string[] }[] = [
   { id: 'sc_ch2', name: '道具與機關', rooms: ['sc_buttons', 'sc_key', 'sc_desk', 'sc_flash', 'sc_dark', 'sc_combo', 'sc_bag'] },
   { id: 'sc_ch3', name: '暗格與規則', rooms: ['sc_count', 'sc_rulecandle', 'sc_link', 'sc_hotspot'] },
   { id: 'sc_ch4', name: '物件展示', rooms: ['sc_gal_chest', 'sc_gal_cabinet', 'sc_gal_desk', 'sc_gal_desk2', 'sc_gal_safe', 'sc_gal_shelf', 'sc_gal_shelf2', 'sc_gal_table', 'sc_gal_decor', 'sc_gal_items'] },
-  { id: 'sc_ch5', name: '家具展示', rooms: ['sc_gal_sofa', 'sc_gal_chair', 'sc_gal_small'] },
+  { id: 'sc_ch5', name: '家具展示', rooms: ['sc_gal_sofa', 'sc_gal_chair', 'sc_gal_small', 'sc_gal_bed', 'sc_gal_board', 'sc_gal_barrel'] },
   { id: 'sc_ch6', name: '主題展示', rooms: THEME_ROOMS.map(s => s.id) },
+  { id: 'sc_ch7', name: '更多擺飾', rooms: ['sc_gal_class', 'sc_gal_misc'] },
 ];
 
 /**
@@ -525,14 +654,15 @@ const CHAPTERS: { id: string; name: string; rooms: string[] }[] = [
  */
 const INDEX = 'sc_index';
 /** 每個大關的按鈕顏色 */
-const INDEX_COLORS: Record<string, string> = { sc_ch1: 'red', sc_ch2: 'blue', sc_ch3: 'green', sc_ch4: 'yellow', sc_ch5: 'white', sc_ch6: 'black' };
+const INDEX_COLORS: Record<string, string> = { sc_ch1: 'red', sc_ch2: 'blue', sc_ch3: 'green', sc_ch4: 'yellow', sc_ch5: 'white', sc_ch6: 'black', sc_ch7: 'white' };
 /**
- * 目錄牆上一排放哪幾個大關：牆只放得下 5 排，房間少的「家具展示」接在「暗格與規則」後面；
- * 「主題展示」12 間，按鈕間隔縮小一點才放得下
+ * 目錄牆上一排放哪幾個大關：牆只放得下 5 排，房間少的「家具展示」接在「暗格與規則」後面、「更多擺飾」接在「道具與機關」後面；
+ * 一排超過 9 個按鈕時（例如「主題展示」12 間），按鈕間隔縮小一點才放得下
  */
-const INDEX_ROWS: string[][] = [['sc_ch1'], ['sc_ch2'], ['sc_ch3', 'sc_ch5'], ['sc_ch4'], ['sc_ch6']];
-/** 按鈕下面的名稱：拿掉「展示・」「規則・」「主題・」，大廳只寫「大廳」，比較短 */
-const shortName = (name: string) => name.replace(/^(展示|規則|主題)・/, '').replace(/^大廳・.*/, '大廳');
+const INDEX_ROWS: string[][] = [['sc_ch1'], ['sc_ch2', 'sc_ch7'], ['sc_ch3', 'sc_ch5'], ['sc_ch4'], ['sc_ch6']];
+/** 按鈕下面的名稱：拿掉「展示・」「規則・」「主題・」，大廳只寫「大廳」，比較短；太長的另外取短一點的名稱 */
+const SHORT: Record<string, string> = { sc_gal_small: '床頭櫃擺飾' };
+const shortName = (id: string, name: string) => SHORT[id] ?? name.replace(/^(展示|規則|主題)・/, '').replace(/^大廳・.*/, '大廳');
 const goto = (id: string, target: string, scene: string): Rule =>
   ({ id, when: { event: 'object.clicked', target }, then: [{ action: 'scene.goto', scene }] });
 const navRules: Rule[] = [];
@@ -545,7 +675,7 @@ INDEX_ROWS.forEach((ids, row) => {
   // 最下面一排會低於牆裙的高度（0.9 公尺），所以目錄不放牆裙（見下面）
   const y = +(2.4 - row * 0.46).toFixed(2);
   const chapters = ids.map(id => CHAPTERS.find(c => c.id === id)!);
-  const gap = chapters.reduce((n, c) => n + c.rooms.length, 0) > 10 ? 0.58 : 0.63;
+  const gap = chapters.reduce((n, c) => n + c.rooms.length, 0) > 9 ? 0.58 : 0.63;
   // 大關名稱寫在左邊，後面接著它的按鈕；同一排的第二個大關，名稱和前一個按鈕之間空大一點
   let labelX = -3.4;
   for (const c of chapters) {
@@ -556,7 +686,7 @@ INDEX_ROWS.forEach((ids, row) => {
       const btn = `${INDEX}_go_${id}`;
       indexObjects.push(
         { id: btn, kind: 'button', name: `前往「${name}」`, position: [x, y, -2.996], props: { color: INDEX_COLORS[c.id] } },
-        wallText(`${btn}_label`, shortName(name), x, +(y - 0.215).toFixed(3), 0.15),
+        wallText(`${btn}_label`, shortName(id, name), x, +(y - 0.215).toFixed(3), 0.15),
       );
       navRules.push(goto(`${btn}_rule`, btn, id));
     });

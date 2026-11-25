@@ -1,5 +1,5 @@
 import { ANY_LIGHTER, allObjects, isRuleLocked, requiredItems } from './compile';
-import { answerProblem } from './locks';
+import { answerProblem, isClockKind } from './locks';
 import { migrateProject } from './migrate';
 import { ruleLabel } from './references';
 import type { ObjectDef, Project } from './types';
@@ -107,7 +107,7 @@ export function validateProject(p: Project): Issue[] {
     for (const o of s.objects) {
       const opened = p.rules.some(r => r.then.some(a => a.action === 'object.setState' && a.target === o.id && a.state === 'open'))
         || allObjects(p).some(x => x.opens === o.id && x.lock);      // 時鐘轉到正確時間時打開
-      if (o.lock?.type === 'clock' && (o.kind === 'clock' || o.kind === 'mantelclock')) {
+      if (o.lock?.type === 'clock' && isClockKind(o.kind)) {
         if (!o.opens) issues.push({ level: 'warning', text: `「${o.name}」轉到正確時間後還沒有設定要打開什麼`, scene: s.id, object: o.id });
         else if (!allObjects(p).some(x => x.id === o.opens)) issues.push({ level: 'error', text: `「${o.name}」轉到正確時間要打開的東西已經被刪除`, scene: s.id, object: o.id });
       }

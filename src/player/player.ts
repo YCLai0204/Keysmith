@@ -3,6 +3,7 @@ import { DEFAULT_BRIGHTNESS, LOW, TEX } from '../config';
 import { sceneLabel } from '../core/chapters';
 import { GameEngine, type GameEvent } from '../core/engine';
 import { partEmblem } from '../core/items';
+import { isClockKind } from '../core/locks';
 import type { ItemDef, Project, SceneDef, TimeKey } from '../core/types';
 import { InspectView } from '../inspect3d/inspectView';
 import { setClockHands } from '../objects/clockHands';
@@ -311,7 +312,7 @@ export class Player {
     this.renderer.compile(this.active.view.scene, this.active.view.camera);
     // 時鐘停在玩家轉到的時間（接著玩、重新開始也對）
     for (const o of this.active.def.objects) {
-      if (o.kind === 'clock' || o.kind === 'mantelclock') setClockHands(this.active.nodes.get(o.id)!, this.engine.clockTime(o.id) ?? o.props?.time ?? '10:10');
+      if (isClockKind(o.kind)) setClockHands(this.active.nodes.get(o.id)!, this.engine.clockTime(o.id) ?? o.props?.time ?? '10:10');
     }
     if (this.active.def.dark && !this.flashlightOn) {
       const candles = this.active.def.objects.filter(o => o.kind === 'candle');
@@ -500,7 +501,7 @@ export class Player {
   private openLock(id: string) {
     const def = this.engine.object(id);
     // 房間裡可以轉的時鐘：不是鎖，直接轉指針
-    if (def?.lock?.type === 'clock' && (def.kind === 'clock' || def.kind === 'mantelclock')) {
+    if (def?.lock?.type === 'clock' && isClockKind(def.kind)) {
       this.openClock(id);
       return;
     }

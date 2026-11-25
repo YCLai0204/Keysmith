@@ -78,6 +78,36 @@ export const PALETTE: { id: string; icon: string; group: string; items: { kind: 
       { kind: 'vase', icon: '🏺', label: '花瓶', desc: '擺飾，可以放在桌上' },
       { kind: 'mantelclock', icon: '⏰', label: '座鐘', desc: '擺飾，可以放在桌上' },
       { kind: 'bust', icon: '🗿', label: '半身像', desc: '大理石雕像，可以放在桌上' },
+      { kind: 'bed', icon: '🛌', label: '床', desc: '雕花木床' },
+      { kind: 'tv', icon: '📺', label: '老電視', desc: '復古電視，可以放在桌上或櫃子上' },
+      { kind: 'grandclock', icon: '🕰️', label: '落地鐘', desc: '可以設定指針時間，也可以讓玩家轉' },
+      { kind: 'oillamp', icon: '🪔', label: '油燈', desc: '擺飾，可以放在桌上' },
+      { kind: 'basket', icon: '🧺', label: '藤籃', desc: '擺飾，可以放在桌上' },
+      { kind: 'suitcase', icon: '🧳', label: '復古皮箱', desc: '擺飾，可以換皮革顏色' },
+    ],
+  },
+  {
+    id: 'small', icon: '📻', group: '桌上的小東西',
+    items: [
+      { kind: 'photoframe', icon: '🖼️', label: '相框', desc: '可以放在桌上、櫃子上' },
+      { kind: 'magnifier', icon: '🔍', label: '放大鏡', desc: '躺在桌上的擺飾' },
+      { kind: 'boombox', icon: '📻', label: '手提音響', desc: '可以換顏色，放在桌上或地上' },
+      { kind: 'medkit', icon: '🩺', label: '醫藥箱', desc: '可以放在桌上' },
+      { kind: 'lantern', icon: '🏮', label: '提燈', desc: '木頭提燈，放在桌上或地上' },
+      { kind: 'ukulele', icon: '🎸', label: '烏克麗麗', desc: '躺在桌上或地上的擺飾' },
+    ],
+  },
+  {
+    id: 'shop', icon: '🛢️', group: '教室、店面、酒窖、和室',
+    items: [
+      { kind: 'chalkboard', icon: '🟩', label: '立式黑板', desc: '黑板上可以貼線索（字選粉筆色）' },
+      { kind: 'stool', icon: '🍸', label: '吧台椅', desc: '擺飾' },
+      { kind: 'barrel', icon: '🛢️', label: '酒桶', desc: '桶蓋上可以放鑰匙、紙條' },
+      { kind: 'crate', icon: '🪵', label: '木條箱', desc: '箱蓋上可以放鑰匙、紙條' },
+      { kind: 'schooldesk', icon: '📐', label: '課桌', desc: '桌面可以放鑰匙、紙條、小東西' },
+      { kind: 'schoolchair', icon: '🪑', label: '課椅', desc: '可以換顏色' },
+      { kind: 'screen', icon: '🎐', label: '屏風', desc: '和風的折疊屏風' },
+      { kind: 'teatable', icon: '🍵', label: '茶几', desc: '桌面可以放鑰匙、紙條、小東西' },
     ],
   },
 ];
@@ -86,11 +116,15 @@ export const KIND_LABEL: Record<ObjectKind, string> = {
   chest: '木箱', safe: '保險箱', cabinet: '櫃子', desk: '書桌', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', part: '零件', hotspot: '暗格', door: '門', stairs: '樓梯', letter: '信封', note: '手寫紙條',
   window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字', bookshelf: '書櫃', painting: '畫框', clock: '時鐘', plant: '盆栽', button: '按鈕', candle: '燭台',
   armchair: '扶手椅', sofa: '沙發', coffeetable: '圓咖啡桌', vase: '花瓶', nightstand: '床頭櫃', chair: '高背木椅', mantelclock: '座鐘', bust: '半身像',
+  bed: '床', tv: '老電視', grandclock: '落地鐘', oillamp: '油燈', basket: '藤籃', suitcase: '復古皮箱', chalkboard: '立式黑板', stool: '吧台椅', barrel: '酒桶', crate: '木條箱',
+  schooldesk: '課桌', schoolchair: '課椅', medkit: '醫藥箱', screen: '屏風', teatable: '茶几', lantern: '提燈', boombox: '手提音響', photoframe: '相框', magnifier: '放大鏡', ukulele: '烏克麗麗',
 };
 export const KIND_ICON: Record<ObjectKind, string> = {
   chest: '📦', safe: '🔐', cabinet: '🗄️', desk: '🗃️', key: '🔑', flashlight: '🔦', lighter: '🔥', part: '🧩', hotspot: '🔳', door: '🚪', stairs: '🪜', letter: '✉️', note: '📝',
   window: '🪟', table: '🛋️', rug: '🟥', clue: '🔢', bookshelf: '📚', painting: '🖼️', clock: '🕰️', plant: '🪴', button: '🔴', candle: '🕯️',
   armchair: '💺', sofa: '🛋️', coffeetable: '☕', vase: '🏺', nightstand: '🛏️', chair: '🪑', mantelclock: '⏰', bust: '🗿',
+  bed: '🛌', tv: '📺', grandclock: '🕰️', oillamp: '🪔', basket: '🧺', suitcase: '🧳', chalkboard: '🟩', stool: '🍸', barrel: '🛢️', crate: '🪵',
+  schooldesk: '📐', schoolchair: '🪑', medkit: '🩺', screen: '🎐', teatable: '🍵', lantern: '🏮', boombox: '📻', photoframe: '🖼️', magnifier: '🔍', ukulele: '🎸',
 };
 
 /** 牆面顏色預設（null = 預設的米白灰泥） */
@@ -146,6 +180,7 @@ export function createObject(kind: Exclude<ObjectKind, SurfaceKind>, scene: Scen
       break;
     case 'clock':
     case 'mantelclock':
+    case 'grandclock':
       object.props = { time: '10:10' };
       break;
     case 'candle':

@@ -1,5 +1,8 @@
 import { sha256 } from './hash';
-import type { LockDef, LockType, Project } from './types';
+import type { LockDef, LockType, ObjectKind, Project } from './types';
+
+/** 有指針的時鐘（掛鐘、座鐘、落地鐘）：可以設定指針時間、設成玩家可以轉 */
+export const isClockKind = (kind: ObjectKind) => kind === 'clock' || kind === 'mantelclock' || kind === 'grandclock';
 
 export const DIGITS = '0123456789'.split('');
 export const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');

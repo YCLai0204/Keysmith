@@ -44,7 +44,7 @@ export const CONTAINERS: Partial<Record<ObjectKind, ContainerSpec>> = {
 
 export const isContainer = (kind: ObjectKind | undefined) => !!kind && kind in CONTAINERS;
 
-const COFFEE = MODEL_DECOR.coffeetable.size, NIGHT = MODEL_DECOR.nightstand.size;
+const COFFEE = MODEL_DECOR.coffeetable.size, NIGHT = MODEL_DECOR.nightstand.size, CRATE = MODEL_DECOR.crate.size;
 const top = (w: number, h: number, d: number, margin: number, block?: ContainerSpec['block']): ContainerSpec =>
   ({ shelfY: h, hx: w / 2 - margin, hz: d / 2 - margin, opening: 'top', w, h, d, y0: 0, ...(block ? { block } : {}) });
 /**
@@ -60,6 +60,13 @@ export const TOPS: Partial<Record<ObjectKind, ContainerSpec>> = {
   cabinet: top(CABINET.W, CABINET.H, CABINET.D, 0.03),
   safe: top(SAFE.W, SAFE.H, SAFE.D, 0.03),
   bookshelf: top(1.0, 1.9, 0.32, 0.03),
+  // 酒桶的蓋子比桶口低一點（高 0.84、半徑 0.29），放東西的範圍取圓裡面的正方形
+  barrel: { shelfY: 0.84, hx: 0.2, hz: 0.2, opening: 'top', w: 0.58, h: 0.84, d: 0.58, y0: 0 },
+  // 木條箱的蓋子（0.71 × 0.39）
+  crate: top(0.71, CRATE[1], 0.39, 0.03),
+  // 課桌的桌面（0.7 × 0.53，高 0.88）、茶几的桌面（0.82 × 0.82，高 0.5）
+  schooldesk: top(0.7, MODEL_DECOR.schooldesk.size[1], 0.53, 0.03),
+  teatable: top(0.82, MODEL_DECOR.teatable.size[1], 0.82, 0.04),
 };
 
 /**
