@@ -3,9 +3,10 @@ import { CHEST_D, CHEST_H, CHEST_W, TRAY_TOP } from './chest';
 import type { ObjectDef } from '../core/types';
 import { DESK_D, DESK_H, DESK_W, DRAWER, DRAWER_TRAY, DRAWER_Y0 } from './desk';
 import { MODEL_DECOR } from './decor';
+import { LIDS, type LiddedKind } from './modelLids';
 
 /**
- * 可以裝東西的物件（木箱、保險箱、櫃子、書桌的抽屜）：裡面放東西的那一層在哪、開口朝哪裡。
+ * 可以裝東西的物件（木箱、保險箱、櫃子、書桌的抽屜、木條箱、酒桶、復古皮箱、醫藥箱）：裡面放東西的那一層在哪、開口朝哪裡。
  * 編輯器的擺放規則（layout.ts）和點選判定（stage.ts）都用這份資料。
  */
 export interface ContainerSpec {
@@ -22,7 +23,8 @@ export interface ContainerSpec {
   d: number;
   /** 開口底部的高度（front 用） */
   y0: number;
-  /** 開口中心的 z（top 用；抽屜不在物件正中間）；slide = 打開時往前拉出多少（抽屜） */
+  /** 開口中心的 x、z（top 用；抽屜不在物件正中間、木條箱和酒桶只露出左半邊）；slide = 打開時往前拉出多少（抽屜） */
+  cx?: number;
   cz?: number;
   slide?: number;
   /** 中間不能放東西的範圍（半寬、半深），例如邊桌的檯燈 */
@@ -40,6 +42,11 @@ export const CONTAINERS: Partial<Record<ObjectKind, ContainerSpec>> = {
     opening: 'top', w: DRAWER.W, h: DRAWER_Y0 + DRAWER.H, d: DRAWER.D, y0: 0, cz: DRAWER.Z, slide: DRAWER.SLIDE,
   },
   cabinet: { shelfY: CABINET.SHELF + 0.016, hx: 0.34, hz: 0.16, opening: 'front', w: CABINET.W, h: CABINET.H, d: CABINET.D, y0: 0.1 },
+  // 現成模型的箱子（modelLids.ts）：放進去的東西的位置以托盤中心為原點
+  ...Object.fromEntries((Object.keys(LIDS) as LiddedKind[]).map(kind => {
+    const { tray, opening } = LIDS[kind];
+    return [kind, { shelfY: tray.y, hx: tray.hx, hz: tray.hz, opening: 'top', w: opening.w, h: opening.h, d: opening.d, y0: 0, cx: tray.cx, cz: tray.cz } satisfies ContainerSpec];
+  })),
 };
 
 export const isContainer = (kind: ObjectKind | undefined) => !!kind && kind in CONTAINERS;
@@ -60,8 +67,8 @@ export const TOPS: Partial<Record<ObjectKind, ContainerSpec>> = {
   cabinet: top(CABINET.W, CABINET.H, CABINET.D, 0.03),
   safe: top(SAFE.W, SAFE.H, SAFE.D, 0.03),
   bookshelf: top(1.0, 1.9, 0.32, 0.03),
-  // 酒桶的蓋子比桶口低一點（高 0.84、半徑 0.29），放東西的範圍取圓裡面的正方形
-  barrel: { shelfY: 0.84, hx: 0.2, hz: 0.2, opening: 'top', w: 0.58, h: 0.84, d: 0.58, y0: 0 },
+  // 酒桶的蓋子和桶口一樣高（0.866，見 modelLids.ts；半徑 0.28），放東西的範圍取圓裡面的正方形
+  barrel: { shelfY: 0.866, hx: 0.19, hz: 0.19, opening: 'top', w: 0.56, h: 0.866, d: 0.56, y0: 0 },
   // 木條箱的蓋子（0.71 × 0.39）
   crate: top(0.71, CRATE[1], 0.39, 0.03),
   // 課桌的桌面（0.7 × 0.53，高 0.88）、茶几的桌面（0.82 × 0.82，高 0.5）

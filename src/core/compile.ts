@@ -1,5 +1,5 @@
 import { comboTrigger } from './items';
-import type { Action, Condition, ItemDef, ObjectDef, Project, Rule } from './types';
+import type { Action, Condition, ItemDef, ObjectDef, ObjectKind, Project, Rule } from './types';
 
 /**
  * 編輯器只讓使用者填「物件設定」（有沒有鎖、要哪把鑰匙、門通往哪裡…），
@@ -7,12 +7,24 @@ import type { Action, Condition, ItemDef, ObjectDef, Project, Rule } from './typ
  * 使用者另外手寫的規則放在 project.rules，兩者一起執行。
  */
 
-/** 物件一開始的狀態：有鎖（密碼或鑰匙）就是 locked，暗格是 closed，否則是 open */
+/**
+ * 有蓋子的箱子（現成模型的木條箱、酒桶、復古皮箱、醫藥箱）：沒上鎖時一開始也是關著（看起來和擺飾一樣），
+ * 玩家點一下就打開；木箱、保險箱、櫃子、書桌沒上鎖時一開始就是打開的（和以前一樣）
+ */
+export const LIDDED: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['crate', 'barrel', 'suitcase', 'medkit']);
+
+/** 沒上鎖、點一下就打開的箱子 */
+export const opensOnClick = (o: ObjectDef) => LIDDED.has(o.kind) && !isLockable(o);
+
+/** 物件一開始的狀態：有鎖（密碼或鑰匙）就是 locked，暗格和沒上鎖的有蓋箱子是 closed，否則是 open */
 export function initialStateOf(o: ObjectDef): string {
   if (o.initialState) return o.initialState;
-  if (o.kind === 'hotspot') return 'closed';
+  if (o.kind === 'hotspot' || opensOnClick(o)) return 'closed';
   return isLockable(o) ? 'locked' : 'open';
 }
+
+/** 放在 parent 裡面的東西要等 parent 打開才碰得到（有鎖，或是有蓋子的箱子） */
+export const gatesContents = (parent: ObjectDef) => isLockable(parent) || LIDDED.has(parent.kind);
 
 /** 貼在表面上的東西（線索文字、暗格）：parent 是「貼在哪個物件上」，不是「放在哪個箱子裡」，箱子鎖著也碰得到 */
 export const isOnSurface = (o: Pick<ObjectDef, 'kind'>) => o.kind === 'clue' || o.kind === 'hotspot';
@@ -78,11 +90,21 @@ export function compileRules(project: Project): Rule[] {
       continue;
     }
 
-    // 放在有鎖的箱子裡時，要等箱子打開才能互動
+    // 放在有鎖（或有蓋子）的箱子裡時，要等箱子打開才能互動
     const parent = o.parent ? objects.get(o.parent) : undefined;
     // 放在箱子「上面」的東西（onTop）不用等箱子打開
-    const parentOpen: Condition[] = parent && isLockable(parent) && !o.onTop ? [{ type: 'objectState', target: parent.id, state: 'open' }] : [];
+    const parentOpen: Condition[] = parent && gatesContents(parent) && !o.onTop ? [{ type: 'objectState', target: parent.id, state: 'open' }] : [];
     const opened: Condition[] = [...parentOpen, ...(isLockable(o) ? [{ type: 'objectState', target: o.id, state: 'open' } as const] : [])];
+
+    // 沒上鎖的有蓋箱子：點一下打開
+    if (opensOnClick(o)) {
+      rules.push({
+        id: `auto_${o.id}_lid`,
+        when: { event: 'object.clicked', target: o.id },
+        if: [{ type: 'objectState', target: o.id, state: 'closed' }, ...parentOpen],
+        then: [{ action: 'object.setState', target: o.id, state: 'open' }],
+      });
+    }
 
     if (o.lock) {
       // 時鐘轉到正確時間：打開設定的東西（opens）

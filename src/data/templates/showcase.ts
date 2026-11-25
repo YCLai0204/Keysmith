@@ -4,7 +4,7 @@ import { CEILING_LABEL, FLOOR_LABEL, LAMP_LABEL, THEMES, WALL_LABEL, type Theme 
 /**
  * 模板「機關展示館」：前 17 個房間每間放一種解謎工具，答案直接寫在牆上，方便測試和觀察每種機關；
  * 第 4 關「物件展示」把每種物件的每個外觀都擺出來（地上標名稱），方便一次比較。
- * 分成 7 個大關（第 7 關「更多擺飾」是第三批現成模型；第 5 關是現成模型的家具（6 間），第 6 關「主題展示」每個房間主題一間：牆、地板、天花板、燈、時間和家具外觀都照主題）；第 2 關的「道具組合」示範零件和組合（鑰匙柄 + 鑰匙齒 = 鑰匙），「包包」放 12 樣東西讓道具欄塞滿、多的放進包包；
+ * 分成 7 個大關（第 7 關「更多擺飾」是第三批現成模型，最後一間「可以打開的箱子」示範木條箱、酒桶、皮箱、醫藥箱上鎖、放東西、一個接一個打開；第 5 關是現成模型的家具（6 間），第 6 關「主題展示」每個房間主題一間：牆、地板、天花板、燈、時間和家具外觀都照主題）；第 2 關的「道具組合」示範零件和組合（鑰匙柄 + 鑰匙齒 = 鑰匙），「包包」放 12 樣東西讓道具欄塞滿、多的放進包包；
  * 第 3 關的「規則・計數」「規則・燭台」示範進階規則與變數（打開 3 個暗格 → 寶箱打開；點亮 2 個燭台 → 櫃子打開），
  * 「規則・跟著打開」示範在謎題流程圖拉線做出來的規則（左邊木箱打開 → 右邊木箱跟著打開）。
  * 第一個房間是「目錄」：牆上每個房間一個按鈕，按了直接傳送過去；其他每個房間左上角都有「回目錄」按鈕（都是進階規則）。
@@ -527,7 +527,7 @@ scenes.splice(scenes.findIndex(sc => sc.id === 'sc_hotspot'), 0,
       const id = `sc_gal_barrel_${skin}`;
       return [
         { id, kind: 'barrel', name: `酒桶・${label}`, position: [x, 0, -2.5], ...skinProps(BARRELS, i) },
-        { id: `sc_gal_barrel_lamp_${lamp}`, kind: 'oillamp', name: `油燈・${lampLabel}`, parent: id, position: [0, 0.84, 0], ...skinProps(OILLAMPS, i) },
+        { id: `sc_gal_barrel_lamp_${lamp}`, kind: 'oillamp', name: `油燈・${lampLabel}`, parent: id, onTop: true, position: [0, 0.866, 0], ...skinProps(OILLAMPS, i) },
         wallLabel(`${id}_label`, `${label}／${lampLabel}`, x, 1.55),
       ];
     }),
@@ -542,7 +542,7 @@ scenes.splice(scenes.findIndex(sc => sc.id === 'sc_hotspot'), 0,
       const basket = BASKETS[i];
       return [
         { id, kind: 'crate', name: `木條箱・${label}`, position: [x, 0, z], ...skinProps(CRATES, i) },
-        ...(basket ? [{ id: `sc_gal_barrel_basket_${basket[0]}`, kind: 'basket', name: `藤籃・${basket[1]}`, parent: id, position: [0, 0.35, 0], ...skinProps(BASKETS, i) } as ObjectDef] : []),
+        ...(basket ? [{ id: `sc_gal_barrel_basket_${basket[0]}`, kind: 'basket', name: `藤籃・${basket[1]}`, parent: id, onTop: true, position: [0, 0.35, 0], ...skinProps(BASKETS, i) } as ObjectDef] : []),
         floorLabel(`${id}_label`, basket ? `${label}／${basket[1]}` : label, x, z + 0.6),
       ];
     }),
@@ -593,6 +593,30 @@ scenes.splice(scenes.findIndex(sc => sc.id === 'sc_hotspot'), 0,
     ...gallery('sc_gal_misc_boombox', 'boombox', BOOMBOXES, [[-2.6, -1.1], [-1.75, -1.1], [-0.9, -1.1], [-0.05, -1.1], [0.8, -1.1]], 0.35),
     { id: 'sc_gal_misc_ukulele', kind: 'ukulele', name: '烏克麗麗', position: [2.0, 0, -1.2] },
     floorLabel('sc_gal_misc_ukulele_label', '烏克麗麗', 2.0, -0.75),
+  ]),
+  // 有蓋子的箱子（木條箱、酒桶、復古皮箱、醫藥箱）都可以上鎖、放東西，一個接一個打開：
+  // 皮箱（沒上鎖，點一下）→ 木條箱（皮箱裡的鑰匙）→ 落地鐘轉到 4:07（一次轉 1 分鐘）打開酒桶 → 醫藥箱（酒桶裡的鑰匙）
+  room('sc_gal_open', '展示・可以打開的箱子', GALLERY_WALL, [
+    title('sc_gal_open', '可以打開的箱子'),
+    wallText('sc_gal_open_tip1', '皮箱沒上鎖，點一下就打開；裡面的鑰匙打開木條箱', 0, 2.05, 0.15),
+    wallText('sc_gal_open_tip2', '木條箱裡的紙條寫著落地鐘要轉到幾點；酒桶裡的鑰匙打開醫藥箱', 0, 1.85, 0.15),
+    { id: 'sc_gal_open_suitcase', kind: 'suitcase', name: '皮箱', position: [-2.7, 0, -1.9] },
+    { id: 'sc_gal_open_key1', kind: 'key', name: '木條箱的鑰匙', parent: 'sc_gal_open_suitcase', position: [0, 0.029, 0], gives: 'sc_item_open_crate' },
+    floorLabel('sc_gal_open_suitcase_label', '① 皮箱', -2.7, -0.95),
+    { id: 'sc_gal_open_crate', kind: 'crate', name: '木條箱', position: [-1.3, 0, -2.3], requires: 'sc_item_open_crate' },
+    { id: 'sc_gal_open_note1', kind: 'note', name: '紙條', parent: 'sc_gal_open_crate', position: [0, 0.28, 0], message: '落地鐘轉到 4:07' },
+    // 蓋子上的紙條：推開蓋子時跟著走
+    { id: 'sc_gal_open_note0', kind: 'note', name: '蓋子上的紙條', parent: 'sc_gal_open_crate', onTop: true, position: [0.15, 0.35, 0], message: '木條箱的鑰匙在皮箱裡' },
+    floorLabel('sc_gal_open_crate_label', '② 木條箱', -1.3, -1.75),
+    { id: 'sc_gal_open_barrel', kind: 'barrel', name: '酒桶', position: [0, 0, -2.3], initialState: 'locked' },
+    { id: 'sc_gal_open_key2', kind: 'key', name: '醫藥箱的鑰匙', parent: 'sc_gal_open_barrel', position: [0, 0.838, 0], rotationY: Math.PI / 2, gives: 'sc_item_open_medkit' },
+    floorLabel('sc_gal_open_barrel_label', '④ 酒桶', 0, -1.75),
+    { id: 'sc_gal_open_table', kind: 'teatable', name: '茶几', position: [1.45, 0, -2.0] },
+    { id: 'sc_gal_open_medkit', kind: 'medkit', name: '醫藥箱', parent: 'sc_gal_open_table', onTop: true, position: [0, 0.499, 0], requires: 'sc_item_open_medkit' },
+    { id: 'sc_gal_open_letter', kind: 'letter', name: '信', parent: 'sc_gal_open_medkit', position: [0, 0.045, 0], message: '四種箱子都打開了！' },
+    floorLabel('sc_gal_open_medkit_label', '⑤ 醫藥箱', 1.45, -1.3),
+    { id: 'sc_gal_open_clock', kind: 'grandclock', name: '落地鐘', position: [3.2, 0, -2.65], props: { time: '12:00' }, lock: { type: 'clock', answer: '4:07' }, opens: 'sc_gal_open_barrel' },
+    floorLabel('sc_gal_open_clock_label', '③ 落地鐘', 3.2, -2.0),
   ]),
 );
 
@@ -645,7 +669,7 @@ const CHAPTERS: { id: string; name: string; rooms: string[] }[] = [
   { id: 'sc_ch4', name: '物件展示', rooms: ['sc_gal_chest', 'sc_gal_cabinet', 'sc_gal_desk', 'sc_gal_desk2', 'sc_gal_safe', 'sc_gal_shelf', 'sc_gal_shelf2', 'sc_gal_table', 'sc_gal_decor', 'sc_gal_items'] },
   { id: 'sc_ch5', name: '家具展示', rooms: ['sc_gal_sofa', 'sc_gal_chair', 'sc_gal_small', 'sc_gal_bed', 'sc_gal_board', 'sc_gal_barrel'] },
   { id: 'sc_ch6', name: '主題展示', rooms: THEME_ROOMS.map(s => s.id) },
-  { id: 'sc_ch7', name: '更多擺飾', rooms: ['sc_gal_class', 'sc_gal_misc'] },
+  { id: 'sc_ch7', name: '更多擺飾', rooms: ['sc_gal_class', 'sc_gal_misc', 'sc_gal_open'] },
 ];
 
 /**
@@ -661,7 +685,7 @@ const INDEX_COLORS: Record<string, string> = { sc_ch1: 'red', sc_ch2: 'blue', sc
  */
 const INDEX_ROWS: string[][] = [['sc_ch1'], ['sc_ch2', 'sc_ch7'], ['sc_ch3', 'sc_ch5'], ['sc_ch4'], ['sc_ch6']];
 /** 按鈕下面的名稱：拿掉「展示・」「規則・」「主題・」，大廳只寫「大廳」，比較短；太長的另外取短一點的名稱 */
-const SHORT: Record<string, string> = { sc_gal_small: '床頭櫃擺飾' };
+const SHORT: Record<string, string> = { sc_gal_small: '床頭櫃擺飾', sc_gal_misc: '茶几擺飾', sc_gal_open: '開箱子' };
 const shortName = (id: string, name: string) => SHORT[id] ?? name.replace(/^(展示|規則|主題)・/, '').replace(/^大廳・.*/, '大廳');
 const goto = (id: string, target: string, scene: string): Rule =>
   ({ id, when: { event: 'object.clicked', target }, then: [{ action: 'scene.goto', scene }] });
@@ -743,7 +767,7 @@ const rules: Rule[] = [
 ];
 
 export const showcaseTemplate: Project = {
-  meta: { title: '機關展示館', startScene: INDEX, version: 3 },
+  meta: { title: '機關展示館', startScene: INDEX, version: 4 },
   items: [
     { id: 'sc_item_key', name: '銅鑰匙', description: '一把黃銅鑰匙。', icon: 'key' },
     { id: 'sc_item_deskkey', name: '抽屜裡的鑰匙', description: '從書桌抽屜裡找到的鑰匙。', icon: 'key' },
@@ -757,6 +781,8 @@ export const showcaseTemplate: Project = {
     ...BAG_STUFF.map(([key, kind, name]): ItemDef => ({ id: `sc_item_bag_${key}`, name, description: '「包包」房間撿到的東西。', icon: BAG_ICON[kind] })),
     { id: 'sc_item_bag_chestkey', name: '寶箱鑰匙', description: '鑰匙柄和鑰匙齒拼起來的鑰匙，可以打開「包包」房間的寶箱。', icon: 'key' },
     { id: 'sc_item_bag_torch', name: '小手電筒', description: '燈泡裝上電池做成的手電筒。', icon: 'flashlight' },
+    { id: 'sc_item_open_crate', name: '木條箱的鑰匙', description: '從皮箱裡找到的鑰匙。', icon: 'key' },
+    { id: 'sc_item_open_medkit', name: '醫藥箱的鑰匙', description: '從酒桶裡找到的鑰匙。', icon: 'key' },
   ],
   combos: [
     { id: 'sc_combo', a: 'sc_item_head', b: 'sc_item_blade', result: 'sc_item_combokey', message: '✓ 兩半拼在一起，變成一把完整的鑰匙！' },

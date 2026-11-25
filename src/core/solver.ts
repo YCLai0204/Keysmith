@@ -1,5 +1,5 @@
 import { sceneLabel } from './chapters';
-import { allObjects, isLockable, isOnSurface, isReusable } from './compile';
+import { allObjects, gatesContents, isLockable, isOnSurface, isReusable, opensOnClick } from './compile';
 import { GameEngine, type EngineSnapshot } from './engine';
 import { comboMaking } from './items';
 import { LOCK_LABEL, answerProblem, formatAnswer } from './locks';
@@ -102,6 +102,10 @@ function search(project: Project, skip: Set<string>, fullLimit = MAX_STATES): So
   const clickRules = rules.filter(r => r.when.event === 'object.clicked');
   const clickAny = clickRules.some(r => !('target' in r.when) || !r.when.target);
   const clickable = new Set(clickRules.map(r => ('target' in r.when ? r.when.target : '')));
+  // 沒上鎖、裡面沒東西的有蓋箱子（擺著好看的酒桶、木條箱）：打開了也沒差，不用試
+  for (const o of objects.values()) {
+    if (opensOnClick(o) && !usedByRules.has(o.id) && ![...objects.values()].some(c => c.parent === o.id && !c.onTop && !isOnSurface(c))) clickable.delete(o.id);
+  }
 
   /** 玩家碰得到這個物件：沒被拿走，而且不在還鎖著的箱子裡 */
   const reachable = (o: ObjectDef): boolean => {
@@ -109,7 +113,7 @@ function search(project: Project, skip: Set<string>, fullLimit = MAX_STATES): So
     const parent = o.parent ? objects.get(o.parent) : undefined;
     if (!parent) return true;
     if (isOnSurface(o)) return reachable(parent);      // 暗格貼在外面，箱子鎖著也碰得到
-    if (isLockable(parent) && !o.onTop && engine.stateOf(parent.id) !== 'open') return false;   // 放在上面的不用等打開
+    if (gatesContents(parent) && !o.onTop && engine.stateOf(parent.id) !== 'open') return false;   // 放在上面的不用等打開
     return reachable(parent);
   };
 

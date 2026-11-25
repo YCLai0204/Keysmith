@@ -20,6 +20,7 @@ import { buildRug } from './rug';
 import { buildTable } from './table';
 import { buildWindow } from './window';
 import { buildModelDecor } from './decor';
+import { MODEL_LID, animateModelLid } from './modelLids';
 
 /** 建立模型時可以參考的整個專案（例如零件要知道組合後變成什麼）；沒有就當成沒有組合 */
 export interface BuildContext {
@@ -65,6 +66,9 @@ const hideWhenTaken = (n: THREE.Object3D, s: string) => {
   return true;
 };
 
+/** 現成模型的箱子：蓋子打開 / 關上 */
+const lidded: ObjectBehavior = { build: buildModelDecor, update: (n, s) => animateModelLid(n, s === 'open') };
+
 const behaviors: Record<ObjectKind, ObjectBehavior> = {
   chest: { build: buildChest, update: (n, s) => animateLid(n, s === 'open') },
   key: { build: buildKey, update: hideWhenTaken },
@@ -102,14 +106,14 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
   grandclock: { build: buildModelDecor },
   oillamp: { build: buildModelDecor },
   basket: { build: buildModelDecor },
-  suitcase: { build: buildModelDecor },
+  suitcase: lidded,
   chalkboard: { build: buildModelDecor },
   stool: { build: buildModelDecor },
-  barrel: { build: buildModelDecor },
-  crate: { build: buildModelDecor },
+  barrel: lidded,
+  crate: lidded,
   schooldesk: { build: buildModelDecor },
   schoolchair: { build: buildModelDecor },
-  medkit: { build: buildModelDecor },
+  medkit: lidded,
   screen: { build: buildModelDecor },
   teatable: { build: buildModelDecor },
   lantern: { build: buildModelDecor },
@@ -122,11 +126,12 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
 /**
  * 擺飾：可以移動，但玩家點了沒有反應，點擊判定也會穿過它們（例如點到箱子上的線索文字＝點箱子）。
  * 燭台設成要用打火機點的話就不算擺飾（玩家要點得到它）。
+ * 木條箱、酒桶、復古皮箱、醫藥箱可以打開，不算擺飾。
  */
 const DECOR = new Set<ObjectKind>(['window', 'table', 'rug', 'clue', 'bookshelf', 'painting', 'clock', 'plant', 'candle',
   'armchair', 'sofa', 'coffeetable', 'vase', 'nightstand', 'chair', 'mantelclock', 'bust',
-  'bed', 'tv', 'grandclock', 'oillamp', 'basket', 'suitcase', 'chalkboard', 'stool', 'barrel', 'crate',
-  'schooldesk', 'schoolchair', 'medkit', 'screen', 'teatable', 'lantern', 'boombox', 'photoframe', 'magnifier', 'ukulele']);
+  'bed', 'tv', 'grandclock', 'oillamp', 'basket', 'chalkboard', 'stool',
+  'schooldesk', 'schoolchair', 'screen', 'teatable', 'lantern', 'boombox', 'photoframe', 'magnifier', 'ukulele']);
 export const isDecor = (def: Pick<ObjectDef, 'kind' | 'requires' | 'lock'>) => DECOR.has(def.kind) && def.requires == null && !def.lock;
 
 /** 站在地上的家具：底下加一圈淡淡的接觸陰影，看起來是放在地上，不是浮著 */
@@ -136,7 +141,7 @@ const STANDING = new Set<ObjectKind>(['chest', 'safe', 'cabinet', 'desk', 'books
   'schooldesk', 'schoolchair', 'medkit', 'screen', 'teatable', 'lantern', 'boombox', 'photoframe', 'magnifier', 'ukulele']);
 
 /** 物件上會動的部分；貼在上面的線索會跟著一起動 */
-export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF, SAFE_DOOR, DESK_DRAWER];
+export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF, SAFE_DOOR, DESK_DRAWER, MODEL_LID];
 
 /** 依資料建立物件的 3D 模型，並標記 objectId 供點擊判斷 */
 export function buildObject(def: ObjectDef, ctx: BuildContext = {}): THREE.Object3D {
@@ -163,11 +168,13 @@ export const isWallMounted = (def: ObjectDef) => def.kind === 'note' && def.prop
 /**
  * 物件要加到父物件的哪個部分（箱蓋、門板或整個物件）。
  * 放進去（不是貼在表面）的東西：父物件有指定裝東西的部分（書桌的抽屜）就放在那裡，跟著一起拉出來。
+ * 放在上面的東西：蓋子用推的（木條箱、酒桶）就放在蓋子上，跟著一起推開。
  */
 export function attachTarget(parent: THREE.Object3D, def: ObjectDef): THREE.Object3D {
-  const contents = parent.userData.contents as string | undefined;
+  const { contents, topPart } = parent.userData as { contents?: string; topPart?: string };
   return (def.part && parent.getObjectByName(def.part))
     || (contents && !isOnSurface(def) && !def.onTop && parent.getObjectByName(contents))
+    || (topPart && !isOnSurface(def) && def.onTop && parent.getObjectByName(topPart))
     || parent;
 }
 

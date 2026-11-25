@@ -148,8 +148,7 @@ export function answerProblem(lock: LockDef): string | null {
     }
     case 'clock': {
       const m = /^(\d{1,2}):(\d{2})$/.exec(normalizeAnswer(lock, a));
-      if (!m || Number(m[1]) > 12 || Number(m[2]) > 59) return '還沒有設定時間';
-      return Number(m[2]) % 5 === 0 ? null : '分鐘要是 5 的倍數（玩家轉指針時一次 5 分鐘）';
+      return !m || Number(m[1]) > 12 || Number(m[2]) > 59 ? '還沒有設定時間' : null;
     }
     case 'directions':
       if (a.length < 3) return '方向密碼至少要按 3 下';

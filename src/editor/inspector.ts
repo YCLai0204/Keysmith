@@ -1,5 +1,5 @@
 import { chapterLabel, moveSceneToChapter, sceneLabel, shiftScene } from '../core/chapters';
-import { ANY_LIGHTER } from '../core/compile';
+import { ANY_LIGHTER, LIDDED } from '../core/compile';
 import { newId } from '../core/ids';
 import { PART_DEFAULT } from '../core/items';
 import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, extendPattern, formatAnswer, isClockKind, normalizeAnswer } from '../core/locks';
@@ -57,7 +57,7 @@ export interface EditorContext {
 }
 
 /** 可以進入特寫（翻轉查看、貼線索）的物件 */
-const FOCUSABLE = new Set(['chest', 'safe', 'cabinet', 'desk', 'table', 'letter', 'door', 'bookshelf']);
+const FOCUSABLE = new Set(['chest', 'safe', 'cabinet', 'desk', 'table', 'letter', 'door', 'bookshelf', 'crate', 'barrel', 'suitcase', 'medkit']);
 
 type LockMode = 'none' | LockType | 'key' | 'rule';
 const lockModeOf = (o: ObjectDef): LockMode => (o.lock ? o.lock.type : o.requires != null ? 'key' : o.initialState === 'locked' ? 'rule' : 'none');
@@ -334,11 +334,11 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
   );
 }
 
-/** 擺飾：玩家點了沒有反應，不能有自己的規則（燭台可以：被點著時的規則） */
+/** 擺飾：玩家點了沒有反應，不能有自己的規則（燭台可以：被點著時的規則；木條箱、酒桶、皮箱、醫藥箱可以打開，也可以） */
 const NO_RULES = new Set<ObjectDef['kind']>(['window', 'table', 'rug', 'clue', 'bookshelf', 'painting', 'clock', 'plant',
   'armchair', 'sofa', 'coffeetable', 'vase', 'nightstand', 'chair', 'mantelclock', 'bust',
-  'bed', 'tv', 'grandclock', 'oillamp', 'basket', 'suitcase', 'chalkboard', 'stool', 'barrel', 'crate',
-  'schooldesk', 'schoolchair', 'medkit', 'screen', 'teatable', 'lantern', 'boombox', 'photoframe', 'magnifier', 'ukulele']);
+  'bed', 'tv', 'grandclock', 'oillamp', 'basket', 'chalkboard', 'stool',
+  'schooldesk', 'schoolchair', 'screen', 'teatable', 'lantern', 'boombox', 'photoframe', 'magnifier', 'ukulele']);
 
 /** 撿起來會放進背包的東西 */
 const isPickup = (o: ObjectDef) => o.kind === 'key' || o.kind === 'part' || o.kind === 'flashlight' || o.kind === 'lighter';
@@ -569,13 +569,13 @@ function patternInput(lock: LockDef & { type: 'pattern' }, save: (fn: () => void
   return wrap;
 }
 
-/** 時鐘鎖的答案：幾點（1 ~ 12）、幾分（5 分鐘一格） */
+/** 時鐘鎖的答案：幾點（1 ~ 12）、幾分（0 ~ 59，1 分鐘一格） */
 function clockInput(lock: LockDef & { type: 'clock' }, save: (fn: () => void) => void, refresh: () => void) {
   const [h0, m0] = normalizeAnswer(lock, lock.answer).split(':');
   const hour = h('select', { className: 'ed-clock-h' }, ...Array.from({ length: 12 }, (_, i) => h('option', { value: String(i + 1), textContent: `${i + 1} 點` })));
-  const minute = h('select', { className: 'ed-clock-m' }, ...Array.from({ length: 12 }, (_, i) => h('option', { value: String(i * 5).padStart(2, '0'), textContent: `${String(i * 5).padStart(2, '0')} 分` })));
+  const minute = h('select', { className: 'ed-clock-m' }, ...Array.from({ length: 60 }, (_, i) => h('option', { value: String(i).padStart(2, '0'), textContent: `${String(i).padStart(2, '0')} 分` })));
   hour.value = /^\d+$/.test(h0 ?? '') ? String(Number(h0)) : '7';
-  minute.value = String(Math.round(Number(m0 ?? 0) / 5) * 5 % 60).padStart(2, '0');
+  minute.value = String(Math.round(Number(m0 ?? 0)) % 60).padStart(2, '0');
   const onChange = () => { save(() => { lock.answer = `${hour.value}:${minute.value}`; }); refresh(); };
   hour.onchange = onChange;
   minute.onchange = onChange;
@@ -815,7 +815,7 @@ function lockFields(ctx: EditorContext, o: ObjectDef, lock: LockDef) {
     }
     case 'clock': {
       answerField = field('正確時間', clockInput(lock, fn => save(fn), refresh),
-        '玩家要把時鐘的指針轉到這個時間（一次轉 5 分鐘）。可以在房間裡放一個指著同樣時間的掛鐘或座鐘當線索。');
+        '玩家要把時鐘的指針轉到這個時間（一次轉 1 分鐘）。可以在房間裡放一個指著同樣時間的掛鐘或座鐘當線索。');
       break;
     }
     case 'directions': {
@@ -911,7 +911,7 @@ function clockSection(ctx: EditorContext, o: ObjectDef) {
       if (on) o.lock = { type: 'clock', answer: '7:45' };
       else { release(); delete o.lock; delete o.opens; delete o.openMessage; }
     }, { rebuildInspector: true })),
-    turnable && field('正確時間', clockInput(o.lock as LockDef & { type: 'clock' }, fn => ctx.edit(fn, { merge: `clock-${o.id}` }), () => {}), '玩家一次轉 5 分鐘；可以在房間裡放一個指著這個時間的時鐘當線索'),
+    turnable && field('正確時間', clockInput(o.lock as LockDef & { type: 'clock' }, fn => ctx.edit(fn, { merge: `clock-${o.id}` }), () => {}), '玩家一次轉 1 分鐘；可以在房間裡放一個指著這個時間的時鐘當線索'),
     turnable && field('轉到時打開', openables.length || target
       ? choose<string>([['', '（請選擇）'], ...openables.map(x => [x.id, x.name] as [string, string])], o.opens ?? '', setTarget)
       : h('p', { className: 'help warn' }, '這個房間還沒有箱子、櫃子或門'),
@@ -939,6 +939,7 @@ function chestSection(ctx: EditorContext, o: ObjectDef) {
       h('button', { className: 'ghost small', textContent: '＋ 貼暗格', onclick: () => ctx.startPlacing(o.id, 'hotspot') })),
     o.kind === 'chest' ? '會打開箱子的特寫，點箱子的任何地方（箱底、側面、箱蓋內側…）就能貼上'
       : o.kind === 'desk' ? '會打開特寫，桌面、抽屜面板、抽屜裡面、桌底都能貼（貼在抽屜上的會跟著抽屜拉出來）'
+        : LIDDED.has(o.kind) ? '會打開特寫，點箱子的任何地方就能貼上（貼在蓋子上的會跟著蓋子動）。沒上鎖時一開始是關著的，玩家點一下就打開'
         : '會打開特寫，點任何一面（包括門的內側）就能貼上'),
   );
 }

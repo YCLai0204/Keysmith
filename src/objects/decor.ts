@@ -3,6 +3,7 @@ import type { ObjectDef, ObjectKind, Vec3 } from '../core/types';
 import { bakeModel, modelTemplate, type ModelName } from '../scene/models';
 import { tintedMaterial } from '../scene/tint';
 import { setClockHands } from './clockHands';
+import { isLidded, rigLid } from './modelLids';
 import { skinOf } from './skins';
 
 /**
@@ -103,6 +104,8 @@ function modelOf(kind: ModelDecorKind): THREE.Group | null {
       const hand = src.getObjectByName(GRAND_HANDS.hour);
       if (hand) pivotHands(g, GRAND_HANDS, toBaked(new THREE.Vector3().setFromMatrixPosition(hand.matrixWorld)));
     }
+    // 木條箱、酒桶、復古皮箱、醫藥箱：蓋子拆出來可以打開（modelLids.ts）
+    if (g && isLidded(kind)) rigLid(kind, g);
     if (g && swapGlass) g.traverse(n => { const m = n as THREE.Mesh; if (m.isMesh && /glass/.test((m.material as THREE.Material).name)) m.material = clearGlass(); });
     baked.set(kind, g);
   }
@@ -146,7 +149,7 @@ export function buildModelDecor(def: ObjectDef): THREE.Group {
       const mesh = n as THREE.Mesh;
       const mat = mesh.material as THREE.Material;
       if (spec.tintOnly && !spec.tintOnly.test(mat?.name ?? '')) return;
-      if (mesh.isMesh && !mat.transparent) mesh.material = tintedMaterial(mesh.material as THREE.Material, color, skin.id, spec.tint);
+      if (mesh.isMesh && !mat.transparent && !mesh.userData.keepColor) mesh.material = tintedMaterial(mesh.material as THREE.Material, color, skin.id, spec.tint);
     });
   }
   return g;

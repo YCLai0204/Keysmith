@@ -10,7 +10,7 @@ import type { Project } from '../../core/types';
 const WALL_Z = -2.998;
 
 export const confessionTemplate: Project = {
-  meta: { title: '告白密室', startScene: 'cf_room1', version: 3 },
+  meta: { title: '告白密室', startScene: 'cf_room1', version: 4 },
   items: [
     { id: 'cf_item_head', name: '鑰匙柄', description: '斷掉的鑰匙，握的地方刻著一顆小愛心。', icon: 'part' },
     { id: 'cf_item_blade', name: '鑰匙齒', description: '斷掉的鑰匙，只剩下前面有齒的部分。', icon: 'part' },

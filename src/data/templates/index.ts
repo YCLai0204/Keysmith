@@ -23,5 +23,5 @@ export const TEMPLATES: Template[] = [
   { id: 'confession', icon: '💌', name: '告白密室', desc: '兩個房間：把合照、日期、名字和信改成你們的，拼好愛心鑰匙才能讀到告白（約 5 分鐘）', make: () => copy(confessionTemplate) },
   { id: 'classroom', icon: '🏫', name: '課堂闖關', desc: '三關三道題（數學、國語、自然），老師把題目和答案換成自己的就能上課用（約 5 分鐘）', make: () => copy(classroomTemplate) },
   { id: 'midnight', icon: '🕯️', name: '經典密室：午夜書房之謎', desc: '三個房間、四道鎖，有陷阱數字（約 10 分鐘）', make: () => copy(midnightStudy as unknown as Project) },
-  { id: 'showcase', icon: '🧪', name: '機關展示館（測試用）', desc: '7 個大關、51 個房間（另有目錄）：每間一種機關（含道具組合、進階規則示範），答案直接寫在牆上；物件和家具展示把每種外觀都擺出來，最後一關每個主題一間；左右箭頭換房間', make: () => copy(showcaseTemplate) },
+  { id: 'showcase', icon: '🧪', name: '機關展示館（測試用）', desc: '7 個大關、52 個房間（另有目錄）：每間一種機關（含道具組合、進階規則示範），答案直接寫在牆上；物件和家具展示把每種外觀都擺出來，最後一關每個主題一間；左右箭頭換房間', make: () => copy(showcaseTemplate) },
 ];

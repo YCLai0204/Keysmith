@@ -83,7 +83,7 @@ export const PALETTE: { id: string; icon: string; group: string; items: { kind: 
       { kind: 'grandclock', icon: '🕰️', label: '落地鐘', desc: '可以設定指針時間，也可以讓玩家轉' },
       { kind: 'oillamp', icon: '🪔', label: '油燈', desc: '擺飾，可以放在桌上' },
       { kind: 'basket', icon: '🧺', label: '藤籃', desc: '擺飾，可以放在桌上' },
-      { kind: 'suitcase', icon: '🧳', label: '復古皮箱', desc: '擺飾，可以換皮革顏色' },
+      { kind: 'suitcase', icon: '🧳', label: '復古皮箱', desc: '可以上鎖，前半片打開，裡面能放鑰匙、信封' },
     ],
   },
   {
@@ -92,7 +92,7 @@ export const PALETTE: { id: string; icon: string; group: string; items: { kind: 
       { kind: 'photoframe', icon: '🖼️', label: '相框', desc: '可以放在桌上、櫃子上' },
       { kind: 'magnifier', icon: '🔍', label: '放大鏡', desc: '躺在桌上的擺飾' },
       { kind: 'boombox', icon: '📻', label: '手提音響', desc: '可以換顏色，放在桌上或地上' },
-      { kind: 'medkit', icon: '🩺', label: '醫藥箱', desc: '可以放在桌上' },
+      { kind: 'medkit', icon: '🩺', label: '醫藥箱', desc: '可以上鎖，裡面能放鑰匙、紙條；可以放在桌上' },
       { kind: 'lantern', icon: '🏮', label: '提燈', desc: '木頭提燈，放在桌上或地上' },
       { kind: 'ukulele', icon: '🎸', label: '烏克麗麗', desc: '躺在桌上或地上的擺飾' },
     ],
@@ -102,8 +102,8 @@ export const PALETTE: { id: string; icon: string; group: string; items: { kind: 
     items: [
       { kind: 'chalkboard', icon: '🟩', label: '立式黑板', desc: '黑板上可以貼線索（字選粉筆色）' },
       { kind: 'stool', icon: '🍸', label: '吧台椅', desc: '擺飾' },
-      { kind: 'barrel', icon: '🛢️', label: '酒桶', desc: '桶蓋上可以放鑰匙、紙條' },
-      { kind: 'crate', icon: '🪵', label: '木條箱', desc: '箱蓋上可以放鑰匙、紙條' },
+      { kind: 'barrel', icon: '🛢️', label: '酒桶', desc: '可以上鎖，裡面和桶蓋上都能放鑰匙、紙條' },
+      { kind: 'crate', icon: '🪵', label: '木條箱', desc: '可以上鎖，裡面和箱蓋上都能放鑰匙、紙條' },
       { kind: 'schooldesk', icon: '📐', label: '課桌', desc: '桌面可以放鑰匙、紙條、小東西' },
       { kind: 'schoolchair', icon: '🪑', label: '課椅', desc: '可以換顏色' },
       { kind: 'screen', icon: '🎐', label: '屏風', desc: '和風的折疊屏風' },

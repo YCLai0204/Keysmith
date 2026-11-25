@@ -64,7 +64,7 @@ export interface DirectionLock extends LockBase { type: 'directions'; length: nu
 export interface PatternLock extends LockBase { type: 'pattern' }
 /** 保險箱的刻度轉盤：依序轉到 count 個數字（0 ~ ticks-1）；answer 用「-」隔開，例如 30-12-5 */
 export interface DialLock extends LockBase { type: 'dial'; count: number; ticks: number }
-/** 時鐘鎖：玩家轉時針、分針，調到正確的時間；answer 是 12 小時制的「H:MM」（例如 7:45），分鐘是 5 的倍數 */
+/** 時鐘鎖：玩家轉時針、分針，調到正確的時間；answer 是 12 小時制的「H:MM」（例如 7:45），分鐘 0 ~ 59（玩家一次轉 1 分鐘） */
 export interface ClockLock extends LockBase { type: 'clock' }
 
 /**

@@ -3,7 +3,7 @@ import { sound } from './sound';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const R = 100;          // 鐘面半徑（SVG 單位）
 /** 分針一格幾分鐘（拖曳放開後、按鈕、鍵盤都是這個單位） */
-export const CLOCK_STEP = 5;
+export const CLOCK_STEP = 1;
 const DAY = 12 * 60;    // 鐘面一圈 12 小時
 
 const svgEl = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {
@@ -21,7 +21,7 @@ export function clockText(minutes: number): string {
 
 /**
  * 轉時鐘（房間裡的掛鐘、座鐘，也可以當密碼鎖）：拖曳指針轉到正確的時間（像真的時鐘：轉分針時時針跟著慢慢走，轉時針時分針跟著快轉）。
- * 放開後吸附到 5 分鐘一格；也可以用按鈕（時 −／＋、分 −／＋）或鍵盤（← → 分鐘、↑ ↓ 小時）。
+ * 放開後吸附到 1 分鐘一格；也可以用按鈕（時 −／＋、分 −／＋）或鍵盤（← → 分鐘、↑ ↓ 小時）。
  * value() 回傳例如 "7:45"。
  */
 export class ClockPad {

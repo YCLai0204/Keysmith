@@ -233,6 +233,11 @@ const CONTAINS: Partial<Record<ObjectKind, ObjectKind[]>> = {
   safe: ['key', 'part', 'flashlight', 'lighter', 'letter', 'note'],
   cabinet: ['key', 'part', 'flashlight', 'lighter', 'letter', 'note'],
   desk: ['key', 'part', 'letter', 'note'],          // 抽屜的托盤很淺，只放扁平的東西
+  // 現成模型的箱子（modelLids.ts）：照裡面的空間大小（蓋子下面的高度、托盤寬度）
+  crate: ['key', 'part', 'note'],                    // 蓋子只推開一半、木屑到蓋子只有 3 公分，放扁平的東西
+  barrel: ['key', 'part', 'note'],                   // 墊高的底到桶蓋只有 2 公分
+  suitcase: ['key', 'part', 'flashlight', 'letter', 'note'],
+  medkit: ['key', 'part', 'letter', 'note'],         // 墊高的底到蓋子只有 2 公分，只放扁平的東西
 };
 /** 放在家具上面（containers.ts 的 TOPS）：道具、紙條，還有小擺飾 */
 const ON_TOP: ObjectKind[] = ['key', 'part', 'flashlight', 'lighter', 'letter', 'note', 'vase', 'mantelclock', 'bust', 'tv', 'oillamp', 'basket',

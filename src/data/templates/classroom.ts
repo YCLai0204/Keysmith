@@ -11,7 +11,7 @@ const WALL_Z = -2.998;
 const SCHOOL = { wall: [214, 222, 206], wainscot: [150, 110, 70], floor: 'lightwood' } as const;
 
 export const classroomTemplate: Project = {
-  meta: { title: '課堂闖關', startScene: 'cl_math', version: 3 },
+  meta: { title: '課堂闖關', startScene: 'cl_math', version: 4 },
   items: [{ id: 'cl_item_key', name: '教室鑰匙', description: '掛著「第二關」名牌的鑰匙。', icon: 'key' }],
   scenes: [
     {

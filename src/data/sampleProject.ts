@@ -8,7 +8,7 @@ import type { Project } from '../core/types';
  * 規則由 core/compile.ts 自動產生，所以 rules 是空的。
  */
 export const sampleProject: Project = {
-  meta: { title: '第一個謎題', startScene: 'scene_living', version: 3 },
+  meta: { title: '第一個謎題', startScene: 'scene_living', version: 4 },
 
   items: [
     { id: 'item_key', name: '小鑰匙', description: '一把黃銅鑰匙，看起來能開某扇門。', icon: 'key' },
