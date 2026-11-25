@@ -10,17 +10,21 @@ export type SurfaceKind = 'clue' | 'hotspot';
 export const isSurfaceKind = (kind: ObjectKind): kind is SurfaceKind => kind === 'clue' || kind === 'hotspot';
 
 /**
- * 物件庫：編輯器左側可以加入的物件，相關的放在同一組（可以展開、收合）；
+ * 物件庫：編輯器左側可以加入的物件，照用途分組（箱子一組、時鐘一組…，可以展開、收合）；
  * clue、hotspot 是「點表面貼上」，不是直接加入。id 用來記住每一組有沒有收起來。
  */
 export const PALETTE: { id: string; icon: string; group: string; items: { kind: ObjectKind; icon: string; label: string; desc: string }[] }[] = [
   {
-    id: 'box', icon: '📦', group: '箱子與櫃子',
+    id: 'box', icon: '📦', group: '箱子與櫃子（可以上鎖）',
     items: [
       { kind: 'chest', icon: '📦', label: '木箱', desc: '可以上鎖，裡面能放鑰匙' },
       { kind: 'safe', icon: '🔐', label: '保險箱', desc: '鐵製，門往前開' },
       { kind: 'cabinet', icon: '🗄️', label: '櫃子', desc: '有門的木櫃，中間一層放東西' },
       { kind: 'desk', icon: '🗃️', label: '書桌', desc: '抽屜可以上鎖，拉出來放東西' },
+      { kind: 'crate', icon: '🪵', label: '木條箱', desc: '可以上鎖，裡面和箱蓋上都能放鑰匙、紙條' },
+      { kind: 'barrel', icon: '🛢️', label: '酒桶', desc: '可以上鎖，裡面和桶蓋上都能放鑰匙、紙條' },
+      { kind: 'suitcase', icon: '🧳', label: '復古皮箱', desc: '可以上鎖，前半片打開，裡面能放鑰匙、信封' },
+      { kind: 'medkit', icon: '🩺', label: '醫藥箱', desc: '可以上鎖，裡面能放鑰匙、紙條；可以放在桌上' },
     ],
   },
   {
@@ -45,76 +49,82 @@ export const PALETTE: { id: string; icon: string; group: string; items: { kind: 
       { kind: 'clue', icon: '🔢', label: '線索文字', desc: '貼在牆、地板、箱子任何表面' },
       { kind: 'letter', icon: '✉️', label: '信封', desc: '劇情文字，或讀完就通關' },
       { kind: 'note', icon: '📝', label: '手寫紙條', desc: '寫幾行字，點了可以拿起來看' },
-      { kind: 'clock', icon: '🕰️', label: '時鐘', desc: '可以設定指針時間當線索' },
+      { kind: 'chalkboard', icon: '🟩', label: '立式黑板', desc: '黑板上可以貼線索（字選粉筆色）' },
     ],
   },
   {
-    id: 'light', icon: '🕯️', group: '機關與燈光',
+    id: 'clock', icon: '🕰️', group: '時鐘（可以讓玩家轉）',
+    items: [
+      { kind: 'clock', icon: '🕰️', label: '掛鐘', desc: '掛在牆上，可以設定指針時間，也可以讓玩家轉' },
+      { kind: 'mantelclock', icon: '⏰', label: '座鐘', desc: '放在桌上，可以設定指針時間，也可以讓玩家轉' },
+      { kind: 'grandclock', icon: '🕰️', label: '落地鐘', desc: '可以設定指針時間，也可以讓玩家轉' },
+    ],
+  },
+  {
+    id: 'mech', icon: '🔴', group: '機關',
     items: [
       { kind: 'button', icon: '🔴', label: '按鈕', desc: '掛在牆上，照順序按可以開鎖' },
       { kind: 'hotspot', icon: '🔳', label: '暗格', desc: '貼在任何表面，點開拿到藏的東西' },
-      { kind: 'candle', icon: '🕯️', label: '燭台', desc: '照亮周圍，可以讓玩家用打火機點' },
-      { kind: 'table', icon: '🛋️', label: '邊桌檯燈', desc: '晚上檯燈會亮' },
     ],
   },
   {
-    id: 'decor', icon: '🪴', group: '家具與裝飾',
+    id: 'light', icon: '🕯️', group: '燈',
     items: [
-      { kind: 'bookshelf', icon: '📚', label: '書櫃', desc: '書背上可以貼線索' },
-      { kind: 'painting', icon: '🖼️', label: '畫框', desc: '掛在牆上，可以放自己的照片' },
-      { kind: 'window', icon: '🪟', label: '窗戶', desc: '陽光會從窗戶照進來' },
-      { kind: 'rug', icon: '🟥', label: '地毯', desc: '其他東西可以放在上面' },
-      { kind: 'plant', icon: '🪴', label: '盆栽', desc: '擺飾' },
+      { kind: 'candle', icon: '🕯️', label: '燭台', desc: '照亮周圍，可以讓玩家用打火機點' },
+      { kind: 'table', icon: '🛋️', label: '邊桌檯燈', desc: '晚上檯燈會亮，桌面可以放東西' },
+      { kind: 'oillamp', icon: '🪔', label: '油燈', desc: '擺飾，可以放在桌上' },
+      { kind: 'lantern', icon: '🏮', label: '提燈', desc: '木頭提燈，放在桌上或地上' },
     ],
   },
   {
-    id: 'living', icon: '🛋️', group: '客廳與臥室',
+    id: 'table', icon: '☕', group: '桌子（上面可以放東西）',
+    items: [
+      { kind: 'coffeetable', icon: '☕', label: '圓咖啡桌', desc: '桌面可以放鑰匙、紙條、花瓶' },
+      { kind: 'nightstand', icon: '🛏️', label: '床頭櫃', desc: '桌面可以放鑰匙、紙條、座鐘' },
+      { kind: 'teatable', icon: '🍵', label: '茶几', desc: '桌面可以放鑰匙、紙條、小東西' },
+      { kind: 'schooldesk', icon: '📐', label: '課桌', desc: '桌面可以放鑰匙、紙條、小東西' },
+    ],
+  },
+  {
+    id: 'seat', icon: '🪑', group: '椅子、沙發與床',
     items: [
       { kind: 'sofa', icon: '🛋️', label: '沙發', desc: '雙人沙發，可以換布的顏色' },
       { kind: 'armchair', icon: '💺', label: '扶手椅', desc: '單人沙發椅，可以換布的顏色' },
       { kind: 'chair', icon: '🪑', label: '高背木椅', desc: '雕花的高背椅' },
-      { kind: 'coffeetable', icon: '☕', label: '圓咖啡桌', desc: '桌面可以放鑰匙、紙條、花瓶' },
-      { kind: 'nightstand', icon: '🛏️', label: '床頭櫃', desc: '桌面可以放鑰匙、紙條、座鐘' },
-      { kind: 'vase', icon: '🏺', label: '花瓶', desc: '擺飾，可以放在桌上' },
-      { kind: 'mantelclock', icon: '⏰', label: '座鐘', desc: '擺飾，可以放在桌上' },
-      { kind: 'bust', icon: '🗿', label: '半身像', desc: '大理石雕像，可以放在桌上' },
+      { kind: 'schoolchair', icon: '🪑', label: '課椅', desc: '可以換顏色' },
+      { kind: 'stool', icon: '🍸', label: '吧台椅', desc: '擺飾' },
       { kind: 'bed', icon: '🛌', label: '床', desc: '雕花木床' },
-      { kind: 'tv', icon: '📺', label: '老電視', desc: '復古電視，可以放在桌上或櫃子上' },
-      { kind: 'grandclock', icon: '🕰️', label: '落地鐘', desc: '可以設定指針時間，也可以讓玩家轉' },
-      { kind: 'oillamp', icon: '🪔', label: '油燈', desc: '擺飾，可以放在桌上' },
-      { kind: 'basket', icon: '🧺', label: '藤籃', desc: '擺飾，可以放在桌上' },
-      { kind: 'suitcase', icon: '🧳', label: '復古皮箱', desc: '可以上鎖，前半片打開，裡面能放鑰匙、信封' },
     ],
   },
   {
-    id: 'small', icon: '📻', group: '桌上的小東西',
+    id: 'decor', icon: '🪴', group: '大型裝飾（牆上、地上）',
     items: [
+      { kind: 'window', icon: '🪟', label: '窗戶', desc: '陽光會從窗戶照進來' },
+      { kind: 'painting', icon: '🖼️', label: '畫框', desc: '掛在牆上，可以放自己的照片' },
+      { kind: 'bookshelf', icon: '📚', label: '書櫃', desc: '書背上可以貼線索' },
+      { kind: 'rug', icon: '🟥', label: '地毯', desc: '其他東西可以放在上面' },
+      { kind: 'plant', icon: '🪴', label: '盆栽', desc: '擺飾' },
+      { kind: 'screen', icon: '🎐', label: '屏風', desc: '和風的折疊屏風' },
+    ],
+  },
+  {
+    id: 'small', icon: '📻', group: '小擺飾（可以放在桌上）',
+    items: [
+      { kind: 'vase', icon: '🏺', label: '花瓶', desc: '擺飾，可以放在桌上' },
+      { kind: 'bust', icon: '🗿', label: '半身像', desc: '大理石雕像，可以放在桌上' },
+      { kind: 'tv', icon: '📺', label: '老電視', desc: '復古電視，可以放在桌上或櫃子上' },
+      { kind: 'basket', icon: '🧺', label: '藤籃', desc: '擺飾，可以放在桌上' },
       { kind: 'photoframe', icon: '🖼️', label: '相框', desc: '可以放在桌上、櫃子上' },
       { kind: 'magnifier', icon: '🔍', label: '放大鏡', desc: '躺在桌上的擺飾' },
       { kind: 'boombox', icon: '📻', label: '手提音響', desc: '可以換顏色，放在桌上或地上' },
-      { kind: 'medkit', icon: '🩺', label: '醫藥箱', desc: '可以上鎖，裡面能放鑰匙、紙條；可以放在桌上' },
-      { kind: 'lantern', icon: '🏮', label: '提燈', desc: '木頭提燈，放在桌上或地上' },
       { kind: 'ukulele', icon: '🎸', label: '烏克麗麗', desc: '躺在桌上或地上的擺飾' },
-    ],
-  },
-  {
-    id: 'shop', icon: '🛢️', group: '教室、店面、酒窖、和室',
-    items: [
-      { kind: 'chalkboard', icon: '🟩', label: '立式黑板', desc: '黑板上可以貼線索（字選粉筆色）' },
-      { kind: 'stool', icon: '🍸', label: '吧台椅', desc: '擺飾' },
-      { kind: 'barrel', icon: '🛢️', label: '酒桶', desc: '可以上鎖，裡面和桶蓋上都能放鑰匙、紙條' },
-      { kind: 'crate', icon: '🪵', label: '木條箱', desc: '可以上鎖，裡面和箱蓋上都能放鑰匙、紙條' },
-      { kind: 'schooldesk', icon: '📐', label: '課桌', desc: '桌面可以放鑰匙、紙條、小東西' },
-      { kind: 'schoolchair', icon: '🪑', label: '課椅', desc: '可以換顏色' },
-      { kind: 'screen', icon: '🎐', label: '屏風', desc: '和風的折疊屏風' },
-      { kind: 'teatable', icon: '🍵', label: '茶几', desc: '桌面可以放鑰匙、紙條、小東西' },
     ],
   },
 ];
 
 export const KIND_LABEL: Record<ObjectKind, string> = {
   chest: '木箱', safe: '保險箱', cabinet: '櫃子', desk: '書桌', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', part: '零件', hotspot: '暗格', door: '門', stairs: '樓梯', letter: '信封', note: '手寫紙條',
-  window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字', bookshelf: '書櫃', painting: '畫框', clock: '時鐘', plant: '盆栽', button: '按鈕', candle: '燭台',
+  window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字', bookshelf: '書櫃', painting: '畫框', clock: '掛鐘', plant: '盆栽', button: '按鈕', candle: '燭台',
   armchair: '扶手椅', sofa: '沙發', coffeetable: '圓咖啡桌', vase: '花瓶', nightstand: '床頭櫃', chair: '高背木椅', mantelclock: '座鐘', bust: '半身像',
   bed: '床', tv: '老電視', grandclock: '落地鐘', oillamp: '油燈', basket: '藤籃', suitcase: '復古皮箱', chalkboard: '立式黑板', stool: '吧台椅', barrel: '酒桶', crate: '木條箱',
   schooldesk: '課桌', schoolchair: '課椅', medkit: '醫藥箱', screen: '屏風', teatable: '茶几', lantern: '提燈', boombox: '手提音響', photoframe: '相框', magnifier: '放大鏡', ukulele: '烏克麗麗',
