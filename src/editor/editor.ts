@@ -14,13 +14,14 @@ import { TEMPLATES } from '../data/templates';
 import { saveProject } from '../data/storage';
 import { h } from '../ui/dom';
 import { toast } from '../ui/overlays';
-import { KIND_ICON, PALETTE, createClue, createHotspot, createObject, createScene, isSurfaceKind, type Placement, type SurfaceKind } from './catalog';
+import { PALETTE, createClue, createHotspot, createObject, createScene, isSurfaceKind, type Placement, type SurfaceKind } from './catalog';
 import { buildGameHtml, download, safeFileName, type ExportQuality } from './exportGame';
 import { History } from './history';
 import { renderFlowMap, type FlowCamera, type FlowEdge, type FlowNode } from './flowMap';
 import { renderRoomMap } from './roomMap';
 import { UNDO_HINT, UNDO_HINT_RULES, askConfirm, askText, isModalOpen, showNotice } from './modal';
 import { renderRules } from './rulesPanel';
+import { kindIcon } from './kindIcons';
 import { moveInto, renderObjectInspector, renderSceneInspector, type EditOptions, type EditorContext } from './inspector';
 import { findTraySpot, freeSpotNear, freeTraySpot, isContainable, overlapPairs } from './layout';
 import { Stage } from './stage';
@@ -922,10 +923,10 @@ export class Editor implements EditorContext {
     const closed = loadClosed(CLOSED_GROUPS_KEY);
     const palettes = PALETTE.map(group => {
       const el = h('details', { className: 'ed-fold', open: !closed.has(group.id) },
-        h('summary', {}, h('span', {}, group.icon), h('span', { className: 'grow' }, group.group), h('small', {}, `${group.items.length}`)),
+        h('summary', {}, kindIcon(group.icon, 'kind-icon small'), h('span', { className: 'grow' }, group.group), h('small', {}, `${group.items.length}`)),
         h('div', { className: 'ed-palette' }, ...group.items.map(p => h('button', {
           className: 'ed-card', title: p.desc, onclick: () => this.addObject(p.kind),
-        }, h('span', { className: 'ed-card-icon' }, p.icon), h('strong', {}, p.label), h('small', {}, p.desc)))));
+        }, kindIcon(p.kind, 'ed-card-icon'), h('strong', {}, p.label), h('small', {}, p.desc)))));
       el.dataset.group = group.id;
       el.ontoggle = () => {
         if (el.open) closed.delete(group.id); else closed.add(group.id);
@@ -994,7 +995,7 @@ export class Editor implements EditorContext {
     this.stageHint.classList.toggle('placing', this.placing);
     this.focusBar.replaceChildren(...(focused ? [
       h('button', { className: 'ghost small', textContent: '← 回到房間', onclick: () => this.focus(null) }),
-      h('span', {}, `${KIND_ICON[focused.kind]} ${focused.name} 特寫`),
+      h('span', { className: 'with-icon' }, kindIcon(focused.kind, 'kind-icon small'), `${focused.name} 特寫`),
       h('button', { className: 'ghost small', textContent: '＋ 貼線索', onclick: () => this.startPlacing() }),
       h('button', { className: 'ghost small', textContent: '＋ 貼暗格', onclick: () => this.startPlacing(undefined, 'hotspot') }),
     ] : []));
@@ -1092,7 +1093,7 @@ export class Editor implements EditorContext {
     const el = h('button', {
       className: `ed-item${o.id === this.selected ? ' on' : ''}${depth ? ' child' : ''}`,
       onclick: () => this.select(o.id),
-    }, h('span', {}, KIND_ICON[o.kind]), h('span', { className: 'grow' }, o.name || '（未命名）'), h('em', { className: 'ed-drop-label' }));
+    }, kindIcon(o.kind, 'kind-icon small'), h('span', { className: 'grow' }, o.name || '（未命名）'), h('em', { className: 'ed-drop-label' }));
     el.dataset.id = o.id;
 
     if (isContainable(o.kind)) {

@@ -4,7 +4,7 @@ import { newId } from '../core/ids';
 import { OBJECT_EVENTS, isComplexRule, looseRules, ownRules, rulesUsingVariable } from '../core/references';
 import type { Action, CompareOp, Condition, ObjectDef, Project, Rule, Trigger } from '../core/types';
 import { h } from '../ui/dom';
-import { KIND_ICON } from './catalog';
+import { kindIcon } from './kindIcons';
 import type { EditOptions } from './inspector';
 import { UNDO_HINT_RULES, askConfirm } from './modal';
 
@@ -96,7 +96,7 @@ function ruleKit(p: Project, change: (fn: () => void) => void, type: (key: strin
   const objects = p.scenes.flatMap(s => s.objects.filter(o => o.kind !== 'clue').map(o => ({ o, scene: s })));
   const objectGroups = p.scenes.map(s => ({
     label: s.name || '（未命名）',
-    options: s.objects.filter(o => o.kind !== 'clue').map(o => [o.id, `${KIND_ICON[o.kind]} ${o.name}`] as Opt),
+    options: s.objects.filter(o => o.kind !== 'clue').map(o => [o.id, o.name || '（未命名）'] as Opt),
   })).filter(g => g.options.length);
   const objectOf = (id: string) => objects.find(x => x.o.id === id)?.o;
   const itemOpts: Opt[] = p.items.map(i => [i.id, i.name]);
@@ -336,7 +336,7 @@ function objectRulesSummary(p: Project, count: number, showObject: (id: string) 
     ...groups.map(g => h('details', { className: 'ed-rule-group', open },
       h('summary', {}, h('span', {}, g.scene.name || '（未命名）'), h('small', {}, ` ${g.objects.reduce((n, x) => n + x.rules.length, 0)} 條`)),
       ...g.objects.map(({ o, rules }) => h('button', { className: 'ed-rule-owner', title: '選這個物件', onclick: () => showObject(o.id) },
-        h('strong', {}, `${KIND_ICON[o.kind]} ${o.name || '（未命名）'}`),
+        h('strong', { className: 'with-icon' }, kindIcon(o.kind, 'kind-icon small'), o.name || '（未命名）'),
         ...rules.map(r => h('small', {}, describeRule(p, r))))))),
   );
 }

@@ -16,7 +16,7 @@
 
 - `src/core/` 是純邏輯（規則引擎、資料格式），**不可以 import three.js 或碰 DOM**，未來編輯器與播放器會共用。
 - 謎題內容一律是資料（`Project` JSON：場景、物件、道具、規則），不要把特定謎題的流程寫死在播放器裡。
-- 新的物件種類要在 `src/objects/registry.ts` 註冊，並在 `src/core/types.ts` 補上型別。
+- 新的物件種類要在 `src/objects/registry.ts` 註冊，並在 `src/core/types.ts` 補上型別；加進物件庫（`src/editor/catalog.ts` 的 `PALETTE`，放在用途相同的那一組）後，在 `.tmp/e2e` 跑 `KINDS=<種類> node makeicons.mjs` 拍它的圖示（存到 `src/assets/icons/`），用 `iconsheet.mjs` 拼成總覽圖檢查。圖示要是物件本身的樣子，不要用相關的表情符號代替。
 - 素材（貼圖、模型）可以用程式生成，也可以用**免費可商用（CC0）**的現成素材（例如 Poly Haven、ambientCG）：下載前先問使用者（讓系統跳出詢問，使用者按同意才下載），下載的原始檔放 `.tmp/assets-src/`，用 gltf-transform 壓縮（形狀 meshopt）、貼圖用 `.tmp/assets-src/ktx2.mjs` 壓成顯示卡專用的 KTX2（顏色 1024px、凹凸與粗糙度 512px，平均顏色寫進 `src/assets/averages.json`）後放進 `src/assets/`，並在 `src/assets/CREDITS.md` 記錄來源與授權。執行時不要從外部網址讀取素材（字型除外），匯出的遊戲檔要能離線玩。
 - 前端專用，目前不做後端；分享方式是匯出 HTML。
 - 匯出的遊戲檔只包含播放器（`src/standalone.ts`），由 `tools/standalonePlugin.ts` 產生；播放器不可以 import 編輯器的程式，改了播放器後要跑 `exportgame.mjs`。

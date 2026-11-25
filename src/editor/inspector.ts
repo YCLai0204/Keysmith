@@ -12,8 +12,9 @@ import { DEFAULT_HOTSPOT_SIZE, HOTSPOT_LOOKS } from '../objects/hotspot';
 import { SKINS, setSkin, skinOf } from '../objects/skins';
 import { isContainer, onTopOf } from '../objects/containers';
 import {
-  DEFAULT_WAINSCOT, DEFAULT_WALL, KIND_ICON, KIND_LABEL, buttonName, isSurfaceKind, type SurfaceKind, WAINSCOT_PRESETS, WALL_PRESETS, fromHex, toHex,
+  DEFAULT_WAINSCOT, DEFAULT_WALL, KIND_LABEL, buttonName, isSurfaceKind, type SurfaceKind, WAINSCOT_PRESETS, WALL_PRESETS, fromHex, toHex,
 } from './catalog';
+import { kindIcon } from './kindIcons';
 import { pickImage } from './imageUpload';
 import { renderObjectRules } from './rulesPanel';
 import { ownRules } from '../core/references';
@@ -294,7 +295,7 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
 
   return h('div', {},
     h('div', { className: 'ed-inspector-head' },
-      h('span', { className: 'ed-kind' }, KIND_ICON[o.kind]),
+      h('span', { className: 'ed-kind' }, kindIcon(o.kind, 'kind-icon big')),
       h('div', {}, h('small', {}, KIND_LABEL[o.kind]), title)),
     section('基本',
       field('名稱', text(o.name, rename), isPickup(o) ? '玩家撿起來後，背包裡顯示的就是這個名稱' : undefined),
@@ -924,7 +925,8 @@ function clockSection(ctx: EditorContext, o: ObjectDef) {
 /** 容器（木箱、保險箱、櫃子）裡的東西與貼在上面的線索 */
 function chestSection(ctx: EditorContext, o: ObjectDef) {
   const children = ctx.scene.objects.filter(x => x.parent === o.id);
-  const chip = (c: ObjectDef) => h('button', { className: 'chip-btn', textContent: `${KIND_ICON[c.kind]} ${c.name}${c.onTop ? '（放在上面）' : ''}`, onclick: () => ctx.select(c.id) });
+  const chip = (c: ObjectDef) => h('button', { className: 'chip-btn with-icon', onclick: () => ctx.select(c.id) },
+    kindIcon(c.kind, 'kind-icon small'), `${c.name}${c.onTop ? '（放在上面）' : ''}`);
   return section(KIND_LABEL[o.kind],
     field('裡面的東西', h('div', { className: 'ed-contents' },
       ...children.filter(c => !isSurfaceKind(c.kind)).map(chip),
