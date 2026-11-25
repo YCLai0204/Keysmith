@@ -1,7 +1,7 @@
 import { chapterLabel, moveSceneToChapter, sceneLabel, shiftScene } from '../core/chapters';
 import { ANY_LIGHTER, LIDDED } from '../core/compile';
 import { newId } from '../core/ids';
-import { PART_DEFAULT } from '../core/items';
+import { PART_DEFAULT, isPickupObject } from '../core/items';
 import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, extendPattern, formatAnswer, isClockKind, normalizeAnswer } from '../core/locks';
 import type { Ambience, CeilingKind, Color, FloorKind, ItemDef, LockDef, LockType, ObjectDef, Project, SceneDef, LampKind, TimeKey, WallKind } from '../core/types';
 import { h } from '../ui/dom';
@@ -12,7 +12,7 @@ import { DEFAULT_HOTSPOT_SIZE, HOTSPOT_LOOKS } from '../objects/hotspot';
 import { SKINS, setSkin, skinOf } from '../objects/skins';
 import { isContainer, onTopOf } from '../objects/containers';
 import {
-  DEFAULT_WAINSCOT, DEFAULT_WALL, KIND_LABEL, buttonName, isSurfaceKind, type SurfaceKind, WAINSCOT_PRESETS, WALL_PRESETS, fromHex, toHex,
+  DEFAULT_WAINSCOT, DEFAULT_WALL, KIND_LABEL, MAGNIFIER_DESC, buttonName, isSurfaceKind, type SurfaceKind, WAINSCOT_PRESETS, WALL_PRESETS, fromHex, toHex,
 } from './catalog';
 import { kindIcon } from './kindIcons';
 import { pickImage } from './imageUpload';
@@ -323,12 +323,13 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
     isPickup(o) && o.kind !== 'part' && o.gives && comboSection(ctx, o.gives, false),
     o.kind === 'lighter' && section('打火機',
       h('small', { className: 'help' }, '玩家撿起來後，在背包選取打火機再點燭台，就能把蠟燭點著（用了不會不見，可以點很多個）。要讓燭台等玩家來點：選燭台，把「火」設成「玩家點火」。')),
+    o.kind === 'magnifier' && magnifierSection(ctx, o),
     o.kind === 'flashlight' && section('手電筒',
       h('small', { className: 'help' }, '玩家撿起來後，點一下背包裡的手電筒就會打開：房間變暗，照到的地方會亮起來，「隱藏的字」只有被照到才看得到。要做隱藏的字：貼一個線索文字，勾選「只有手電筒照到才看得到」。')),
     (o.kind === 'door' || o.kind === 'stairs') && doorSection(ctx, o),
     o.kind === 'letter' && letterSection(ctx, o),
     o.kind === 'note' && noteSection(ctx, o),
-    (!NO_RULES.has(o.kind) || ownRules(ctx.project, o.id).length > 0) && renderObjectRules(ctx, o),
+    (!NO_RULES.has(o.kind) || isPickup(o) || ownRules(ctx.project, o.id).length > 0) && renderObjectRules(ctx, o),
     h('div', { className: 'ed-row' },
       h('button', { className: 'ghost small', textContent: '複製', title: 'Ctrl+D', onclick: () => ctx.duplicateObject(o.id) }),
       h('button', { className: 'danger', textContent: '刪除', title: 'Delete', onclick: () => ctx.deleteObject(o.id) })),
@@ -342,7 +343,34 @@ const NO_RULES = new Set<ObjectDef['kind']>(['window', 'table', 'rug', 'clue', '
   'schooldesk', 'schoolchair', 'screen', 'teatable', 'lantern', 'boombox', 'photoframe', 'magnifier', 'ukulele']);
 
 /** 撿起來會放進背包的東西 */
-const isPickup = (o: ObjectDef) => o.kind === 'key' || o.kind === 'part' || o.kind === 'flashlight' || o.kind === 'lighter';
+const isPickup = isPickupObject;
+
+/**
+ * 放大鏡：可以設成玩家撿起來用的道具（有 gives），或只是桌上的擺飾。
+ * 改成擺飾時把道具刪掉（需要它的地方改成「還沒選」）。
+ */
+function magnifierSection(ctx: EditorContext, o: ObjectDef) {
+  const usable = !!o.gives;
+  const toggle = (v: boolean) => ctx.edit(() => {
+    if (v && !o.gives) {
+      const item: ItemDef = { id: newId('item'), name: o.name, description: MAGNIFIER_DESC, icon: 'magnifier' };
+      ctx.project.items.push(item);
+      o.gives = item.id;
+    } else if (!v && o.gives) {
+      const old = o.gives;
+      const items = ctx.project.items;
+      const i = items.findIndex(x => x.id === old);
+      if (i >= 0) items.splice(i, 1);
+      for (const s of ctx.project.scenes) for (const x of s.objects) if (x.requires === old) x.requires = '';
+      delete o.gives;
+    }
+  }, { rebuildInspector: true });
+  return section('放大鏡',
+    check('玩家可以撿起來用', usable, toggle),
+    h('small', { className: 'help' }, usable
+      ? '玩家撿起來後，點一下背包裡的放大鏡就會拿出來：滑鼠（手機是手指）的地方出現一個圓形鏡片，把底下的東西放大 4 倍。要做很小的字：貼一個線索文字，「隱藏」選「很小，要用放大鏡看」。再點一次背包裡的放大鏡收起來。'
+      : '現在只是擺飾，玩家點了沒有反應。勾選後玩家就能撿起來，用來看很小的字。'));
+}
 
 /** 零件：說明文字、用在哪些組合（名稱在上面的「基本」改；樣子都一樣，是一片拼圖） */
 function partSection(ctx: EditorContext, o: ObjectDef) {
@@ -393,10 +421,12 @@ function rotation(ctx: EditorContext, o: ObjectDef) {
 }
 
 /** 線索大小（文字高度，公尺）；貼在牆上要「中」以上從鏡頭才看得清楚 */
-const CLUE_SIZES: [string, string][] = [['0.1', '小'], ['0.2', '中'], ['0.3', '大'], ['0.45', '特大']];
+const CLUE_SIZES: [string, string][] = [['0.07', '極小'], ['0.1', '小'], ['0.2', '中'], ['0.3', '大'], ['0.45', '特大']];
+/** 很小的字（要用放大鏡看）的預設大小：7 公分，從玩家的位置看只有幾個像素高，放大鏡放大 4 倍後看得清楚 */
+const TINY_CLUE_SIZE = 0.07;
 /** 舊專案的大小不一定剛好是這幾種，顯示最接近的那一個 */
 const nearestSize = (size: number) =>
-  CLUE_SIZES.reduce((best, [v]) => (Math.abs(Number(v) - size) < Math.abs(Number(best) - size) ? v : best), CLUE_SIZES[1][0]);
+  CLUE_SIZES.reduce((best, [v]) => (Math.abs(Number(v) - size) < Math.abs(Number(best) - size) ? v : best), CLUE_SIZES[2][0]);
 
 function clueSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | undefined) {
   const props = o.props ?? {};
@@ -412,11 +442,17 @@ function clueSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | undef
       v => setProp('color', v, { rebuildInspector: true }))),
     field('大小', seg(CLUE_SIZES, nearestSize(Number(props.size) || DEFAULT_CLUE_SIZE),
       v => setProp('size', v, { rebuildInspector: true }))),
-    field('隱藏', check('只有手電筒照到才看得到', props.hidden === 'light', v => ctx.edit(() => {
-      const p = { ...o.props };
-      if (v) p.hidden = 'light'; else delete p.hidden;
-      o.props = p;
-    }, { rebuildInspector: true })), '像螢光墨水：平常看不到，玩家要拿手電筒照這裡才會浮現。編輯器裡會顯示成半透明。'),
+    field('隱藏', seg<'none' | 'light' | 'tiny'>([['none', '不隱藏'], ['light', '手電筒照到才看得到'], ['tiny', '很小，要用放大鏡看']],
+      props.hidden === 'light' || props.hidden === 'tiny' ? props.hidden : 'none', v => ctx.edit(() => {
+        const p = { ...o.props };
+        if (v === 'none') delete p.hidden; else p.hidden = v;
+        // 改成很小的字時，大小自動換成「極小」（原本的大小放大鏡也看得到，只是太大不像小字）
+        if (v === 'tiny' && Number(p.size ?? DEFAULT_CLUE_SIZE) > TINY_CLUE_SIZE) p.size = String(TINY_CLUE_SIZE);
+        o.props = p;
+      }, { rebuildInspector: true })),
+      props.hidden === 'tiny'
+        ? '平常看只是一小團模糊的痕跡，玩家要拿放大鏡對著看才看得清楚（編輯器裡照樣看得到）。記得在房間裡放一個放大鏡。'
+        : '手電筒：像螢光墨水，平常看不到，玩家要拿手電筒照這裡才會浮現（編輯器裡顯示成半透明）。放大鏡：字很小，要拿放大鏡才看得清楚。'),
     h('p', { className: 'ed-badge' }, `📍 ${where}`),
     h('small', { className: 'help' }, '在畫面上按住文字拖曳，可以移到任何表面：牆、地板、窗框、箱子的任何一面。要貼在箱底或箱子裡，先選箱子按「特寫編輯」。'),
   );
@@ -443,6 +479,7 @@ const HIDDEN_ITEM: Record<ItemDef['icon'], { name: string; description: string }
   flashlight: { name: '手電筒', description: '打開後可以照出隱藏的字。' },
   lighter: { name: '打火機', description: '可以點亮燭台。' },
   part: PART_DEFAULT,
+  magnifier: { name: '放大鏡', description: '拿來看很小的字。' },
 };
 const HOTSPOT_SIZES: [string, string][] = [['0.1', '小'], ['0.14', '中'], ['0.2', '大']];
 
@@ -472,7 +509,7 @@ function hotspotSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | un
       props.look === 'hidden' ? '玩家完全看不出來，只有滑鼠移過去時游標會變成手指（編輯器裡顯示成綠色半透明的框）' : undefined),
     field('大小', seg(HOTSPOT_SIZES, HOTSPOT_SIZES.find(([v]) => Number(v) === (Number(props.size) || DEFAULT_HOTSPOT_SIZE))?.[0] ?? '0.14',
       v => setProp('size', v))),
-    field('裡面藏的東西', seg<Hidden>([['none', '沒有'], ['key', '🔑 鑰匙'], ['part', '🧩 零件'], ['flashlight', '🔦 手電筒'], ['lighter', '🔥 打火機']], hidden, setHidden)),
+    field('裡面藏的東西', seg<Hidden>([['none', '沒有'], ['key', '🔑 鑰匙'], ['part', '🧩 零件'], ['flashlight', '🔦 手電筒'], ['lighter', '🔥 打火機'], ['magnifier', '🔍 放大鏡']], hidden, setHidden)),
     item && field('東西的名稱', text(item.name, v => ctx.edit(() => { item.name = v; }, { merge: `hidden-${o.id}` })),
       hidden === 'key' ? '玩家拿到後背包裡顯示的名稱；門或箱子的「需要哪一把鑰匙」可以選它' : hidden === 'part' ? '零件長得都一樣，用名稱分辨（例如「鑰匙齒」「齒輪」）' : '玩家拿到後背包裡顯示的名稱'),
     item && comboSection(ctx, item.id, hidden === 'part'),

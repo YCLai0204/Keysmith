@@ -82,8 +82,11 @@ export interface ItemDef {
   id: string;
   name: string;
   description: string;
-  /** 背包裡的圖示；flashlight 的道具選取時會變成「打開手電筒」；lighter 用了不會消失（可以點很多個燭台）；part = 零件（拼圖片） */
-  icon: 'key' | 'flashlight' | 'lighter' | 'part';
+  /**
+   * 背包裡的圖示；flashlight 的道具選取時會變成「打開手電筒」；magnifier 選取時滑鼠的地方出現放大鏡（很小的字要用它看）；
+   * lighter 用了不會消失（可以點很多個燭台）；part = 零件（拼圖片）
+   */
+  icon: 'key' | 'flashlight' | 'lighter' | 'part' | 'magnifier';
 }
 
 /**
@@ -137,7 +140,7 @@ export interface ObjectDef {
   message?: string;
   /** 點擊後通關，message 當作通關畫面的內容 */
   ending?: boolean;
-  /** 物件專屬設定，例如線索文字的內容（hidden: 'light' = 只有手電筒照到才看得到）；手寫紙條的 mount: 'wall' 代表貼在後牆上；畫框的 image 是上傳的照片 */
+  /** 物件專屬設定，例如線索文字的內容（hidden: 'light' = 只有手電筒照到才看得到，'tiny' = 字很小，要用放大鏡才看得清楚）；手寫紙條的 mount: 'wall' 代表貼在後牆上；畫框的 image 是上傳的照片 */
   props?: Record<string, string>;
 }
 

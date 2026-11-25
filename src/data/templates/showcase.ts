@@ -2,7 +2,7 @@ import type { Color, FloorKind, ItemDef, LockDef, ObjectDef, Project, Rule, Scen
 import { CEILING_LABEL, FLOOR_LABEL, LAMP_LABEL, THEMES, WALL_LABEL, type Theme } from '../themes';
 
 /**
- * 模板「機關展示館」：前 17 個房間每間放一種解謎工具，答案直接寫在牆上，方便測試和觀察每種機關；
+ * 模板「機關展示館」：前 18 個房間每間放一種解謎工具（含放大鏡），答案直接寫在牆上，方便測試和觀察每種機關；
  * 第 4 關「物件展示」把每種物件的每個外觀都擺出來（地上標名稱），方便一次比較。
  * 分成 7 個大關（第 7 關「更多擺飾」是第三批現成模型，最後一間「可以打開的箱子」示範木條箱、酒桶、皮箱、醫藥箱上鎖、放東西、一個接一個打開；第 5 關是現成模型的家具（6 間），第 6 關「主題展示」每個房間主題一間：牆、地板、天花板、燈、時間和家具外觀都照主題）；第 2 關的「道具組合」示範零件和組合（鑰匙柄 + 鑰匙齒 = 鑰匙），「包包」放 12 樣東西讓道具欄塞滿、多的放進包包；
  * 第 3 關的「規則・計數」「規則・燭台」示範進階規則與變數（打開 3 個暗格 → 寶箱打開；點亮 2 個燭台 → 櫃子打開），
@@ -14,11 +14,11 @@ import { CEILING_LABEL, FLOOR_LABEL, LAMP_LABEL, THEMES, WALL_LABEL, type Theme 
 
 const WALL_Z = -2.998;   // 後牆表面再往前一點點，線索文字才不會和牆面閃爍
 
-/** 貼在後牆上的文字 */
-function wallText(id: string, text: string, x: number, y: number, size = 0.22, color = 'ink', hidden = false): ObjectDef {
+/** 貼在後牆上的文字；hidden = true 是手電筒照到才看得到，'tiny' 是很小、要用放大鏡看 */
+function wallText(id: string, text: string, x: number, y: number, size = 0.22, color = 'ink', hidden: boolean | 'tiny' = false): ObjectDef {
   return {
     id, kind: 'clue', name: `牆上的字 ${text}`, position: [x, y, WALL_Z], normal: [0, 0, 1], rotationY: 0,
-    props: { text, color, size: String(size), ...(hidden ? { hidden: 'light' } : {}) },
+    props: { text, color, size: String(size), ...(hidden ? { hidden: hidden === 'tiny' ? 'tiny' : 'light' } : {}) },
   };
 }
 
@@ -168,6 +168,15 @@ const scenes: SceneDef[] = [
     wallText('sc_flash_hidden', '答案：0429', 1.8, 1.45, 0.26, 'ink', true),
     { id: 'sc_flash_light', kind: 'flashlight', name: '手電筒', position: [-1.4, 0, -0.5], rotationY: 0.4, gives: 'sc_item_flash' },
     lockedChest('sc_flash', { type: 'number', digits: 4, answer: '0429', wrongMessage: '密碼不對…' }, { position: [-0.4, 0, -1.4] }),
+  ]),
+  // 放大鏡：答案寫得很小（只看得到一點污漬），撿起放大鏡、在背包點一下拿出來，對著牆上的污漬看
+  room('sc_magnify', '放大鏡', { wall: [226, 218, 200], floor: 'lightwood' }, [
+    title('sc_magnify', '放大鏡'),
+    wallText('sc_magnify_tip', '撿起放大鏡 → 背包點一下拿出來', 0, 1.98, 0.18),
+    wallText('sc_magnify_tip2', '右邊的牆上好像有一點污漬…', 0, 1.66, 0.16),
+    wallText('sc_magnify_tiny', '答案：2648', 1.7, 1.3, 0.07, 'ink', 'tiny'),
+    { id: 'sc_magnify_glass', kind: 'magnifier', name: '放大鏡', position: [-1.2, 0, -0.4], rotationY: 0.5, gives: 'sc_item_magnifier' },
+    lockedChest('sc_magnify', { type: 'number', digits: 4, answer: '2648', wrongMessage: '密碼不對…' }, { position: [-0.3, 0, -1.4] }),
   ]),
   room('sc_dark', '停電・打火機', { wallKind: 'stone', wall: [150, 135, 115], floor: 'stone' }, [
     title('sc_dark', '停電・打火機'),
@@ -664,7 +673,7 @@ scenes.splice(scenes.findIndex(sc => sc.id === 'sc_hotspot'), 0, ...THEME_ROOMS)
 // 分成 6 個大關（只是整理用；最前面再加一個「目錄」大關，見下面）
 const CHAPTERS: { id: string; name: string; rooms: string[] }[] = [
   { id: 'sc_ch1', name: '密碼鎖', rooms: ['sc_hall', 'sc_date', 'sc_letters', 'sc_text', 'sc_colors', 'sc_symbols', 'sc_dirs', 'sc_pattern', 'sc_dial', 'sc_clock'] },
-  { id: 'sc_ch2', name: '道具與機關', rooms: ['sc_buttons', 'sc_key', 'sc_desk', 'sc_flash', 'sc_dark', 'sc_combo', 'sc_bag'] },
+  { id: 'sc_ch2', name: '道具與機關', rooms: ['sc_buttons', 'sc_key', 'sc_desk', 'sc_flash', 'sc_magnify', 'sc_dark', 'sc_combo', 'sc_bag'] },
   { id: 'sc_ch3', name: '暗格與規則', rooms: ['sc_count', 'sc_rulecandle', 'sc_link', 'sc_hotspot'] },
   { id: 'sc_ch4', name: '物件展示', rooms: ['sc_gal_chest', 'sc_gal_cabinet', 'sc_gal_desk', 'sc_gal_desk2', 'sc_gal_safe', 'sc_gal_shelf', 'sc_gal_shelf2', 'sc_gal_table', 'sc_gal_decor', 'sc_gal_items'] },
   { id: 'sc_ch5', name: '家具展示', rooms: ['sc_gal_sofa', 'sc_gal_chair', 'sc_gal_small', 'sc_gal_bed', 'sc_gal_board', 'sc_gal_barrel'] },
@@ -772,6 +781,7 @@ export const showcaseTemplate: Project = {
     { id: 'sc_item_key', name: '銅鑰匙', description: '一把黃銅鑰匙。', icon: 'key' },
     { id: 'sc_item_deskkey', name: '抽屜裡的鑰匙', description: '從書桌抽屜裡找到的鑰匙。', icon: 'key' },
     { id: 'sc_item_flash', name: '手電筒', description: '打開後可以照出隱藏的字。', icon: 'flashlight' },
+    { id: 'sc_item_magnifier', name: '放大鏡', description: '拿來看很小的字。', icon: 'magnifier' },
     { id: 'sc_item_lighter', name: '打火機', description: '可以點亮燭台。', icon: 'lighter' },
     { id: 'sc_item_galkey', name: '展示用鑰匙', description: '「展示・保險箱與門」房間的門用這把打開。', icon: 'key' },
     { id: 'sc_item_hskey', name: '暗格鑰匙', description: '從暗格裡找到的鑰匙，可以打開大廳的通關箱。', icon: 'key' },

@@ -8,7 +8,7 @@ import type { ItemDef, Project, SceneDef, TimeKey } from '../core/types';
 import { InspectView } from '../inspect3d/inspectView';
 import { setClockHands } from '../objects/clockHands';
 import { animateButtonPress, pressButton } from '../objects/button';
-import { REVEAL } from '../objects/clue';
+import { REVEAL, TINY, TINY_BLUR } from '../objects/clue';
 import { attachTarget, buildObject, findObjectId, isDecor, isVisible, syncObjects } from '../objects/registry';
 import { applyMetalEnvironment, createMetalEnvironment, setMetalReflection } from '../scene/environment';
 import { onImageLoaded } from '../scene/imageTexture';
@@ -23,6 +23,7 @@ import { fadeTransition, formatDuration, isPaperOpen, showEnding, showPaper, sho
 import { $ } from '../ui/dom';
 import { Panel } from '../ui/panel';
 import { resumeAudio, setAmbience, sound } from '../ui/sound';
+import { MagnifierLens, lensRadius } from './magnifier';
 import { askPlayer, clearProgress, saveProgress, type SaveData } from './progress';
 
 interface LoadedScene {
@@ -77,6 +78,10 @@ export class Player {
   /** 最後一次滑鼠 / 手指的位置，手電筒照這裡 */
   private readonly pointer = { x: innerWidth / 2, y: innerHeight / 2 };
   private readonly hasFlashlight: boolean;
+  /** 最後一次是不是手指（手機）：放大鏡的鏡片要移到手指上面，不然被手指擋住 */
+  private touching = false;
+  /** 放大鏡的鏡片 */
+  private readonly lens = new MagnifierLens();
   /** 正在播放按下動畫的按鈕 */
   private readonly pressing = new Set<THREE.Object3D>();
   /** 光點、火花、晃動等小特效 */
@@ -138,6 +143,7 @@ export class Player {
     this.engine = new GameEngine(project);
     this.hasFlashlight = project.items.some(i => i.icon === 'flashlight');
     REVEAL.base.value = 0;
+    TINY.blur.value = TINY_BLUR;      // 很小的字平常是模糊的一團，放大鏡裡才清楚
     REVEAL.point.value.copy(FAR_AWAY);
     this.engine.on(e => this.onGameEvent(e));
     this.inspectView = new InspectView(this.renderer.domElement, aspect());
@@ -349,7 +355,7 @@ export class Player {
   private turn(side: 'left' | 'right') {
     const to = this.active.def.exits?.[side];
     if (!to || this.transitioning || this.inspected || this.lockDialog.isOpen || this.hintDialog.isOpen || isPaperOpen()) return;
-    if (!this.flashlightOn) this.selectItem(null);   // 手電筒開著就繼續開著
+    if (!this.toolOn) this.selectItem(null);   // 手電筒開著、放大鏡拿著就繼續拿著
     this.engine.goto(to);
   }
 
@@ -378,6 +384,30 @@ export class Player {
   /** 背包裡選取的是手電筒 = 手電筒打開 */
   private get flashlightOn(): boolean {
     return !!this.selectedItem && this.engine.item(this.selectedItem)?.icon === 'flashlight';
+  }
+
+  /** 背包裡選取的是放大鏡 = 拿著放大鏡（滑鼠的地方出現鏡片） */
+  private get magnifierOn(): boolean {
+    return !!this.selectedItem && this.engine.item(this.selectedItem)?.icon === 'magnifier';
+  }
+
+  /** 手電筒、放大鏡這種「拿著用」的道具：選取時點東西不會用掉、不會取消選取 */
+  private get toolOn(): boolean {
+    return this.flashlightOn || this.magnifierOn;
+  }
+
+  /** 放大鏡鏡片的中心：滑鼠就在滑鼠的地方；手指的話移到手指上面（不然看不到） */
+  private lensCenter(): { x: number; y: number } {
+    const R = lensRadius();
+    const x = Math.max(R, Math.min(innerWidth - R, this.pointer.x));
+    const y = this.touching ? this.pointer.y - R - 28 : this.pointer.y;
+    return { x, y: Math.max(R, Math.min(innerHeight - R, y)) };
+  }
+
+  /** 拿出 / 收起放大鏡 */
+  private refreshMagnifier() {
+    if (!this.magnifierOn) this.lens.hide();
+    this.needsRender = true;
   }
 
   /** 開關手電筒、換房間、進出 3D 檢視時更新燈光與房間亮度 */
@@ -430,6 +460,7 @@ export class Player {
     if (this.aimPending && time - this.lastRender >= 33) {
       this.aimPending = false;
       this.aimFlashlight();
+      if (this.magnifierOn) this.needsRender = true;    // 鏡片跟著滑鼠走
     }
     const fx = this.fx.update(time);
     if (fx.render) this.needsRender = true;
@@ -445,6 +476,7 @@ export class Player {
       }
       if (!this.needsRender) return;
       this.renderer.render(this.inspectView.scene, this.inspectView.camera);
+      if (this.magnifierOn) { const c = this.lensCenter(); this.lens.render(this.renderer, this.inspectView.scene, this.inspectView.camera, c.x, c.y); }
     } else {
       if (this.active.view.update(this.parallax)) this.parallaxPending = true;
       if (roomMoved || (this.parallaxPending && time - this.lastRender >= 33)) this.needsRender = true;
@@ -454,6 +486,7 @@ export class Player {
         this.needsShadow = false;
       }
       this.renderer.render(this.active.view.scene, this.active.view.camera);
+      if (this.magnifierOn) { const c = this.lensCenter(); this.lens.render(this.renderer, this.active.view.scene, this.active.view.camera, c.x, c.y); }
       this.parallaxPending = false;
     }
     this.needsRender = false;
@@ -542,6 +575,7 @@ export class Player {
       this.renderInventory();
       this.refreshHint();
       this.refreshFlashlight();
+      this.refreshMagnifier();
       return;
     }
     const wasOn = this.flashlightOn;
@@ -550,6 +584,7 @@ export class Player {
     this.renderInventory();
     this.refreshHint();
     this.refreshFlashlight();
+    this.refreshMagnifier();
   }
 
   /** 更新道具欄；fly = 新拿到的東西從點的地方飛進道具欄（或包包） */
@@ -565,14 +600,15 @@ export class Player {
     let downX = 0, downY = 0, downId = -1;
     // 手機直拿看不到整個房間時，手指（或滑鼠）左右拖曳平移畫面；拖超過「點一下」的範圍才開始，點東西時手指抖一下畫面不會跑
     let panning = false, lastX = 0;
-    const canPan = () => !this.inspected && !this.flashlightOn && !this.transitioning && this.active.view.panRange > 0;
+    const canPan = () => !this.inspected && !this.toolOn && !this.transitioning && this.active.view.panRange > 0;
 
     // 滑鼠：視差 + 滑過物件時顯示手指游標（觸控沒有「滑過」，不需要）
     addEventListener('pointermove', e => {
       if (!this.active) return;
       this.pointer.x = e.clientX;
       this.pointer.y = e.clientY;
-      if (this.flashlightOn) this.aimPending = true;
+      this.touching = e.pointerType !== 'mouse';
+      if (this.toolOn) this.aimPending = true;
       if (e.pointerId === downId && canPan()) {
         if (!panning && Math.abs(e.clientX - downX) > TAP_TOLERANCE[e.pointerType === 'mouse' ? 'mouse' : 'touch']) { panning = true; lastX = e.clientX; }
         if (panning) { this.panPendingPx += e.clientX - lastX; lastX = e.clientX; }
@@ -590,7 +626,9 @@ export class Player {
       downY = this.pointer.y = e.clientY;
       downId = e.pointerId;
       panning = false;
+      this.touching = e.pointerType !== 'mouse';
       if (this.flashlightOn) this.aimFlashlight();
+      if (this.magnifierOn) this.needsRender = true;
     });
     canvas.addEventListener('pointerup', e => {
       // 只接受左鍵 / 手指；切換場景的淡入淡出期間不接受點擊
@@ -601,7 +639,7 @@ export class Player {
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > TAP_TOLERANCE[touch ? 'touch' : 'mouse']) return;
       const id = this.pickAt(e.clientX, e.clientY, touch);
       if (id) { tapRing(e.clientX, e.clientY); this.onObjectClicked(id); }
-      else if (this.selectedItem && !this.flashlightOn) this.selectItem(null);
+      else if (this.selectedItem && !this.toolOn) this.selectItem(null);
     });
 
     $('navLeft').onclick = () => this.turn('left');
@@ -657,8 +695,8 @@ export class Player {
     const def = this.engine.object(id);
     if (!def) return;
 
-    // 手電筒開著時照樣可以點東西；有規則用到手電筒才算「使用」
-    if (this.flashlightOn) {
+    // 手電筒開著、拿著放大鏡時照樣可以點東西；有規則用到它們才算「使用」
+    if (this.toolOn) {
       if (this.engine.trigger({ event: 'item.used', item: this.selectedItem!, target: id })) return;
     } else if (this.selectedItem) {
       const item = this.selectedItem;
@@ -773,7 +811,10 @@ export class Player {
 
   private refreshHint() {
     const item = this.selectedItem && this.engine.item(this.selectedItem);
-    if (item && item.icon === 'flashlight') this.panel.setHint(`🔦 手電筒打開了：${matchMedia('(pointer: coarse)').matches ? '手指按住拖曳' : '移動滑鼠'}照照看，有些字只有照到才看得到｜再點一次背包裡的手電筒關掉`);
+    // 手機畫面窄，提示短一點
+    const touch = matchMedia('(pointer: coarse)').matches;
+    if (item && item.icon === 'flashlight') this.panel.setHint(touch ? '🔦 手指按住拖曳照照看｜再點一次手電筒關掉' : '🔦 手電筒打開了：移動滑鼠照照看，有些字只有照到才看得到｜再點一次背包裡的手電筒關掉');
+    else if (item && item.icon === 'magnifier') this.panel.setHint(touch ? '🔍 手指按住拖曳，鏡片在手指上面｜再點一次收起來' : '🔍 拿著放大鏡：移動滑鼠看看，很小的字要用放大鏡才看得清楚｜再點一次背包裡的放大鏡收起來');
     else if (item) {
       const canCombine = this.inventory.combinable().size > 0;
       this.panel.setHint(`已選取「${item.name}」— 點擊要使用的物件${canCombine ? '，或點亮起來的道具把兩個組合起來' : ''}`);

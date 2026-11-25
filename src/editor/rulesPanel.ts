@@ -5,6 +5,7 @@ import { OBJECT_EVENTS, isComplexRule, looseRules, ownRules, rulesUsingVariable 
 import type { Action, CompareOp, Condition, ObjectDef, Project, Rule, Trigger } from '../core/types';
 import { h } from '../ui/dom';
 import { kindIcon } from './kindIcons';
+import { isPickupObject } from '../core/items';
 import type { EditOptions } from './inspector';
 import { UNDO_HINT_RULES, askConfirm } from './modal';
 
@@ -63,7 +64,7 @@ export function stateOptions(o: ObjectDef | undefined): Opt[] {
   switch (o?.kind) {
     case 'candle': return [['open', '點著'], ['locked', '沒點火']];
     case 'hotspot': return [['open', '打開了'], ['closed', '還沒打開']];
-    case 'key': case 'part': case 'flashlight': case 'lighter': return [['taken', '被撿走'], ['open', '還在原地']];
+    case 'key': case 'part': case 'flashlight': case 'lighter': case 'magnifier': return [['taken', '被撿走'], ['open', '還在原地']];
     default: return [['open', '打開'], ['locked', '鎖著']];
   }
 }
@@ -380,7 +381,7 @@ export function renderObjectRules(host: RulesHost, o: ObjectDef): HTMLElement {
   const rules = ownRules(p, o.id);
   const vars = p.variables ?? [];
   // 新規則先用這種物件最常用的觸發：按鈕、信、紙條 = 被點了；撿得起來的東西 = 被撿走；其他（燭台、箱子、門、暗格）= 打開（點著）了
-  const pickup = o.kind === 'key' || o.kind === 'part' || o.kind === 'flashlight' || o.kind === 'lighter';
+  const pickup = isPickupObject(o);
   const clicked = o.kind === 'button' || o.kind === 'letter' || o.kind === 'note';
   const add = () => change(() => {
     const when = newTrigger(clicked ? 'object.clicked' : 'object.state', o.id);

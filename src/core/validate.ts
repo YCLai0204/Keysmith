@@ -147,6 +147,12 @@ export function validateProject(p: Project): Issue[] {
     issues.push({ level: 'warning', text: `有「只有手電筒照到才看得到」的字（${hidden.props?.text ?? ''}），但還沒有放手電筒`, scene: p.scenes.find(s => s.objects.includes(hidden))?.id, object: hidden.id });
   }
 
+  // 很小的字需要放大鏡
+  const tiny = objects.find(o => o.kind === 'clue' && o.props?.hidden === 'tiny');
+  if (tiny && !p.items.some(i => i.icon === 'magnifier' && given.has(i.id))) {
+    issues.push({ level: 'warning', text: `有「很小，要用放大鏡看」的字（${tiny.props?.text ?? ''}），但玩家還拿不到放大鏡`, scene: p.scenes.find(s => s.objects.includes(tiny))?.id, object: tiny.id });
+  }
+
   const hasEnding = objects.some(o => o.ending) || p.rules.some(r => r.then.some(a => a.action === 'game.end'));
   if (!hasEnding) issues.push({ level: 'warning', text: '還沒有設定通關方式（例如把信設成「讀完就通關」）' });
 

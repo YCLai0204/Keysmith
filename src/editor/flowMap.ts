@@ -117,7 +117,7 @@ export function buildFlow(project: Project): { nodes: FlowNode[]; edges: FlowEdg
     const at = { scene: sceneOf.get(o.id), object: o.id };
     if (o.gives) {
       const item = project.items.find(i => i.id === o.gives);
-      const sub = o.kind === 'hotspot' ? '藏在暗格' : item?.icon === 'flashlight' ? '手電筒' : item?.icon === 'lighter' ? '打火機' : '撿起來';
+      const sub = o.kind === 'hotspot' ? '藏在暗格' : item?.icon === 'flashlight' ? '手電筒' : item?.icon === 'lighter' ? '打火機' : item?.icon === 'magnifier' ? '放大鏡' : '撿起來';
       return add({ id: `item:${o.gives}`, kind: 'item', title: item?.name ?? o.name, sub, ...at, item: o.gives });
     }
     if (o.ending) return add({ id: `obj:${o.id}`, kind: 'end', title: o.name, sub: '通關', ...at });

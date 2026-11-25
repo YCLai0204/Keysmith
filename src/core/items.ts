@@ -1,4 +1,4 @@
-import type { ComboDef, ItemDef, Project, Trigger } from './types';
+import type { ComboDef, ItemDef, ObjectDef, Project, Trigger } from './types';
 
 /**
  * 道具的種類與道具組合。
@@ -13,8 +13,15 @@ export const OLD_PART_ICONS = ['keyhead', 'keyblade', 'gear', 'gem'];
 
 /** 組合出來的道具可以是哪些樣子（名稱是給編輯器選的） */
 export const ITEM_ICON_LABEL: Record<ItemDef['icon'], string> = {
-  key: '🔑 鑰匙', flashlight: '🔦 手電筒', lighter: '🔥 打火機', part: '🧩 零件',
+  key: '🔑 鑰匙', flashlight: '🔦 手電筒', lighter: '🔥 打火機', part: '🧩 零件', magnifier: '🔍 放大鏡',
 };
+
+/**
+ * 撿起來會放進背包的物件：鑰匙、零件、手電筒、打火機，還有設成「玩家可以撿起來用」的放大鏡
+ * （放大鏡也可以只是桌上的擺飾，沒有 gives 就是擺飾）
+ */
+export const isPickupObject = (o: Pick<ObjectDef, 'kind' | 'gives'>) =>
+  o.kind === 'key' || o.kind === 'part' || o.kind === 'flashlight' || o.kind === 'lighter' || (o.kind === 'magnifier' && !!o.gives);
 
 /** 組合的觸發：兩個道具照 id 排序，玩家先選哪一個都一樣 */
 export function comboTrigger(x: string, y: string): Extract<Trigger, { event: 'items.combined' }> {

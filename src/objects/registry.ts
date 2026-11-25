@@ -119,7 +119,8 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
   lantern: { build: buildModelDecor },
   boombox: { build: buildModelDecor },
   photoframe: { build: buildModelDecor },
-  magnifier: { build: buildModelDecor },
+  // 放大鏡：設成玩家可以撿起來用（有 gives）時，撿走就不見
+  magnifier: { build: buildModelDecor, update: hideWhenTaken },
   ukulele: { build: buildModelDecor },
 };
 
@@ -132,7 +133,8 @@ const DECOR = new Set<ObjectKind>(['window', 'table', 'rug', 'clue', 'bookshelf'
   'armchair', 'sofa', 'coffeetable', 'vase', 'nightstand', 'chair', 'mantelclock', 'bust',
   'bed', 'tv', 'grandclock', 'oillamp', 'basket', 'chalkboard', 'stool',
   'schooldesk', 'schoolchair', 'screen', 'teatable', 'lantern', 'boombox', 'photoframe', 'magnifier', 'ukulele']);
-export const isDecor = (def: Pick<ObjectDef, 'kind' | 'requires' | 'lock'>) => DECOR.has(def.kind) && def.requires == null && !def.lock;
+export const isDecor = (def: Pick<ObjectDef, 'kind' | 'requires' | 'lock' | 'gives'>) =>
+  DECOR.has(def.kind) && def.requires == null && !def.lock && !(def.kind === 'magnifier' && def.gives);
 
 /** 站在地上的家具：底下加一圈淡淡的接觸陰影，看起來是放在地上，不是浮著 */
 const STANDING = new Set<ObjectKind>(['chest', 'safe', 'cabinet', 'desk', 'bookshelf', 'table', 'plant', 'candle', 'stairs',

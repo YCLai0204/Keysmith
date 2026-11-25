@@ -39,6 +39,28 @@ function hiddenInk(mat: THREE.MeshStandardMaterial) {
 }
 
 /**
+ * 很小的字（要用放大鏡才看得清楚）共用的設定：blur = 貼圖要模糊幾級（0 = 清楚）。
+ * 編輯器一直是 0，做謎題的人看得清楚；遊戲裡一般畫面設成 TINY_BLUR（只剩一小團淡淡的痕跡），
+ * 畫放大鏡裡面的時候改回 0。只是把貼圖換成比較模糊的那一級，不會多畫一次。
+ */
+export const TINY = { blur: { value: 0 } };
+/** 遊戲裡一般畫面的模糊程度：貼圖縮小 2^4.5 倍左右，拉近看（3D 檢視）也只是一團 */
+export const TINY_BLUR = 4.5;
+
+function tinyInk(mat: THREE.MeshStandardMaterial) {
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uTinyBlur = TINY.blur;
+    shader.fragmentShader = 'uniform float uTinyBlur;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+      #ifdef USE_MAP
+        diffuseColor *= texture2D( map, vMapUv, uTinyBlur );
+      #endif
+      // 模糊的時候淡一點，看起來像一點污漬，不像寫著字
+      diffuseColor.a *= 1.0 - 0.4 * clamp( uTinyBlur / 4.0, 0.0, 1.0 );`);
+  };
+  mat.customProgramCacheKey = () => 'keysmith-tiny-ink';
+}
+
+/**
  * 把畫好的字轉成貼圖的像素（上下翻轉，貼圖的第一列在下面）。
  * 透明的地方填上字的顏色：瀏覽器的畫布在透明處存的是黑色，貼圖縮小時字的邊緣會混到黑色，
  * 淺色字（粉筆、金漆）會有一圈暗邊。表情符號（例如 ♈）畫出來本身有顏色，照原樣保留。
@@ -102,6 +124,7 @@ export function buildClue(def: ObjectDef): THREE.Group {
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   });
   if (def.props?.hidden === 'light') hiddenInk(mat);
+  else if (def.props?.hidden === 'tiny') tinyInk(mat);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size * canvas.width / canvas.height, size), mat);
   mesh.receiveShadow = true;
   const g = new THREE.Group();

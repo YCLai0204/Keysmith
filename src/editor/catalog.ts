@@ -35,6 +35,7 @@ export const PALETTE: { id: string; icon: ObjectKind; group: string; items: { ki
       { kind: 'part', label: '零件', desc: '一片拼圖，名稱自己取，可以在背包組合' },
       { kind: 'flashlight', label: '手電筒', desc: '照出隱藏的字' },
       { kind: 'lighter', label: '打火機', desc: '點亮燭台' },
+      { kind: 'magnifier', label: '放大鏡', desc: '玩家撿起來可以看很小的字' },
     ],
   },
   {
@@ -116,12 +117,14 @@ export const PALETTE: { id: string; icon: ObjectKind; group: string; items: { ki
       { kind: 'tv', label: '老電視', desc: '復古電視，可以放在桌上或櫃子上' },
       { kind: 'basket', label: '藤籃', desc: '擺飾，可以放在桌上' },
       { kind: 'photoframe', label: '相框', desc: '可以放在桌上、櫃子上' },
-      { kind: 'magnifier', label: '放大鏡', desc: '躺在桌上的擺飾' },
       { kind: 'boombox', label: '手提音響', desc: '可以換顏色，放在桌上或地上' },
       { kind: 'ukulele', label: '烏克麗麗', desc: '躺在桌上或地上的擺飾' },
     ],
   },
 ];
+
+/** 放大鏡道具的說明（背包裡滑鼠移上去看得到） */
+export const MAGNIFIER_DESC = '拿來看很小的字。';
 
 export const KIND_LABEL: Record<ObjectKind, string> = {
   chest: '木箱', safe: '保險箱', cabinet: '櫃子', desk: '書桌', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', part: '零件', hotspot: '暗格', door: '門', stairs: '樓梯', letter: '信封', note: '手寫紙條',
@@ -208,6 +211,11 @@ export function createObject(kind: Exclude<ObjectKind, SurfaceKind>, scene: Scen
       break;
     case 'lighter':
       item = { id: newId('item'), name: object.name, description: '可以點亮燭台。', icon: 'lighter' };
+      object.gives = item.id;
+      break;
+    case 'magnifier':
+      // 從物件庫加的放大鏡是玩家可以撿起來用的道具（在設定裡可以改成只是擺飾）
+      item = { id: newId('item'), name: object.name, description: MAGNIFIER_DESC, icon: 'magnifier' };
       object.gives = item.id;
       break;
     case 'part':

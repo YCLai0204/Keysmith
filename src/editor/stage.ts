@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isPickupObject } from '../core/items';
 import { DEFAULT_BRIGHTNESS, LOW } from '../config';
 import { initialStateOf } from '../core/compile';
 import type { ObjectDef, Project, SceneDef, Vec3 } from '../core/types';
@@ -584,7 +585,7 @@ export class Stage {
       if (!mesh.isMesh || !h.face || !isVisible(mesh) || mesh.userData.noPlace) continue;
       const ownerId = findObjectId(mesh);
       const owner = ownerId ? this.defs.get(ownerId) : undefined;
-      if (owner && (isOnSurface(owner) || owner.kind === 'key' || owner.kind === 'part' || owner.kind === 'flashlight' || owner.kind === 'lighter')) continue;
+      if (owner && (isOnSurface(owner) || isPickupObject(owner))) continue;
 
       const normal = h.face.normal.clone().transformDirection(mesh.matrixWorld);
       if (normal.dot(this.raycaster.ray.direction) > 0) normal.negate();   // 雙面材質（燈罩）的背面

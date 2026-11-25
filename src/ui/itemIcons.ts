@@ -43,6 +43,18 @@ const ICONS: Record<Exclude<ItemDef['icon'], 'part'>, string> = {
     <path d="M37 50 L42 38 L47 49 Z" fill="none" stroke="#9ea3aa" stroke-width="1.3" stroke-linejoin="round"/>
     <circle cx="37" cy="50" r="1.6" fill="#1e1c1a" stroke="#9ea3aa" stroke-width="1"/><circle cx="47" cy="49" r="1.6" fill="#1e1c1a" stroke="#9ea3aa" stroke-width="1"/>
   </svg>`,
+  // 和放大鏡模型同樣子：黃銅鏡框、淺藍的玻璃（左上一道反光）、深色木頭握把
+  magnifier: `<svg viewBox="0 0 64 64" aria-hidden="true">
+    <defs><linearGradient id="magBrass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbe3a4"/><stop offset=".5" stop-color="#d4a857"/><stop offset="1" stop-color="#8a5d22"/>
+    </linearGradient><radialGradient id="magGlass" cx=".4" cy=".35" r=".7">
+      <stop offset="0" stop-color="#eaf6ff" stop-opacity=".9"/><stop offset="1" stop-color="#8fb3c9" stop-opacity=".55"/>
+    </radialGradient></defs>
+    <path d="M37 37 L55 55" stroke="#3b2417" stroke-width="8" stroke-linecap="round"/>
+    <path d="M37 37 L42 42" stroke="url(#magBrass)" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="26" cy="26" r="17" fill="url(#magGlass)" stroke="url(#magBrass)" stroke-width="5"/>
+    <path d="M16 22 A11 11 0 0 1 24 14" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".85"/>
+  </svg>`,
 };
 
 /** 拼圖片的輪廓（64 × 64 的格子裡：右邊、上面凸出去，左邊、下面凹進來，和 objects/part.ts 的模型同樣子） */
