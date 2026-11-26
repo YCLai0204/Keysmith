@@ -104,7 +104,7 @@ export class LockDialog {
     this.solving = false;
     this.titleEl.textContent = title;
     this.adjusting = false;
-    this.el.classList.remove('adjust-mode');
+    this.el.classList.remove('adjust-mode', 'view-mode');
     this.el.querySelector<HTMLButtonElement>('.cancel')!.textContent = '取消';
     this.msgEl.textContent = '';
     this.tipEl.textContent = TIPS[lock.type];
@@ -150,6 +150,14 @@ export class LockDialog {
     this.el.querySelector<HTMLButtonElement>('.cancel')!.textContent = '關閉';
     this.tipEl.textContent = '拖曳指針調整時間（轉分針時時針也會跟著走），也可以用下面的按鈕或鍵盤 ← → ↑ ↓';
     this.clock.reset(start);
+  }
+
+  /** 只能看的時鐘：放大看清楚指針指著幾點，不能轉（沒有按鈕、拖不動，按關閉或 Esc 放回去） */
+  viewClock(title: string, time: string) {
+    this.openClock(title, time, () => false);
+    this.el.classList.add('view-mode');
+    this.clock.locked = true;
+    this.tipEl.textContent = '這個時鐘只能看，不能轉';
   }
 
   close() {

@@ -304,7 +304,7 @@ button { font-family: inherit; }
 .inv-fly svg { width: 100%; height: 100%; }
 /* 包包：道具欄右邊的按鈕，6 格放滿後新拿到的東西放進來（跳一下），右上角是裡面有幾樣 */
 #inventory .slot, .bag-slot { touch-action: none; }
-.bag-btn {
+.bag-btn, .notes-btn {
   position: relative;
   width: 64px;
   height: 64px;
@@ -317,9 +317,9 @@ button { font-family: inherit; }
   cursor: pointer;
   transition: transform .15s, box-shadow .15s;
 }
-.bag-btn svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .6)); }
-.bag-btn:hover { transform: translateY(-3px); }
-.bag-btn.open, .bag-btn.selected { box-shadow: inset 0 3px 8px rgba(0, 0, 0, .6), 0 0 0 2px #f3d28d, 0 0 14px 3px rgba(243, 210, 141, .45); }
+.bag-btn svg, .notes-btn svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .6)); }
+.bag-btn:hover, .notes-btn:hover { transform: translateY(-3px); }
+.bag-btn.open, .bag-btn.selected, .notes-btn.open { box-shadow: inset 0 3px 8px rgba(0, 0, 0, .6), 0 0 0 2px #f3d28d, 0 0 14px 3px rgba(243, 210, 141, .45); }
 .bag-count {
   position: absolute;
   top: -7px;
@@ -334,7 +334,7 @@ button { font-family: inherit; }
   font: 700 12px/22px var(--font-sans, sans-serif);
 }
 .bag-count:empty { display: none; }
-.bag-btn.bump { animation: bag-bump .6s ease-out; }
+.bag-btn.bump, .notes-btn.bump { animation: bag-bump .6s ease-out; }
 @keyframes bag-bump {
   0% { transform: scale(1); }
   25% { transform: scale(1.25) rotate(-8deg); }
@@ -393,6 +393,28 @@ button { font-family: inherit; }
 .bag-slot:hover { filter: brightness(1.15); }
 .bag-slot.selected { box-shadow: inset 0 3px 8px rgba(0, 0, 0, .6), 0 0 0 2px #f3d28d, 0 0 12px 3px rgba(243, 210, 141, .55); }
 .bag-empty { grid-column: 1 / -1; margin: 4px 2px; color: #c9b896; font-size: 13px; line-height: 1.5; }
+/* 包包裡讀過的紙條：一張一張小便條，貼在畫面上的那張框起來 */
+/* 紙條按鈕：在包包右邊，第一次讀紙條後才出現（hidden）；按鈕的樣子和包包一樣 */
+.notes-btn[hidden] { display: none; }
+.notes-btn { background: radial-gradient(circle at 50% 40%, #3a3020, #17120b); }
+.bag-note-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; padding: 4px; overflow-y: auto; }
+.bag-note {
+  max-width: 160px;
+  padding: 6px 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  background: linear-gradient(135deg, #f8e57f, #e9c94f);
+  color: #2a1d0c;
+  font: 14px var(--font-hand);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .45);
+  cursor: pointer;
+}
+.bag-note:hover { filter: brightness(1.08); }
+.bag-note.pinned { box-shadow: 0 0 0 2px #f3d28d, 0 0 10px 2px rgba(243, 210, 141, .6); }
+.bag-note.pinned::before { content: '📌 '; }
 /* 包包打開時，底部的提示和「解鎖」按鈕往上移到包包上面（--bag-lift 是包包的高度，由 inventoryBar.ts 設定） */
 #hint, #btnUnlock { transition: translate .15s; }
 @media (min-height: 501px) {
@@ -677,6 +699,81 @@ button { font-family: inherit; }
 .paper-card::-webkit-scrollbar-thumb:hover { background-color: rgba(110, 76, 36, .6); }
 .paper-card p { margin: 0 0 14px; font: 26px/40px var(--font-hand); white-space: pre-line; overflow-wrap: anywhere; }
 .paper-card small { color: rgba(60, 40, 10, .55); font-size: 12px; }
+.paper-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.paper-pin {
+  padding: 6px 12px;
+  border: 1px solid rgba(90, 60, 20, .45);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .35);
+  color: #4a3212;
+  font-size: 13px;
+  cursor: pointer;
+}
+.paper-pin:hover { background: rgba(255, 255, 255, .6); }
+
+/* 貼在畫面上的紙條：小小的便條紙，可以拖曳；點一下放大看、✕ 拿下來（還在包包裡） */
+.note-pin {
+  position: fixed;
+  /* 在 3D 畫面上面、轉向箭頭（z-index 2）下面：紙條拖到箭頭上時還按得到箭頭 */
+  z-index: 1;
+  box-sizing: border-box;
+  width: 170px;
+  max-height: 210px;
+  overflow: hidden;
+  padding: 10px 12px 10px;
+  border-radius: 2px;
+  background: linear-gradient(135deg, #f8e57f, #e9c94f);
+  color: #2a1d0c;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, .5);
+  transform: rotate(1.5deg);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.note-pin::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 54px;
+  height: 14px;
+  margin-left: -27px;
+  background: rgba(255, 255, 255, .45);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+}
+.note-pin.dragging { cursor: grabbing; transform: rotate(0deg) scale(1.04); box-shadow: 0 14px 28px rgba(0, 0, 0, .55); }
+.note-pin b { display: block; margin: 0 18px 4px 0; color: rgba(60, 40, 10, .7); font: 700 11px var(--font-serif); }
+.note-pin p { margin: 0; font: 15px/21px var(--font-hand); white-space: pre-line; overflow-wrap: anywhere; }
+.note-pin-x {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(60, 40, 10, .15);
+  color: #4a3212;
+  font-size: 12px;
+  line-height: 22px;
+  cursor: pointer;
+}
+.note-pin-x:hover { background: rgba(60, 40, 10, .3); }
+/* 字太多放不下：最下面淡出，寫「點一下看全部」 */
+.note-pin-more { display: none; }
+.note-pin.more .note-pin-more {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: block;
+  padding: 18px 12px 6px;
+  background: linear-gradient(180deg, rgba(236, 206, 88, 0), #ecce58 55%);
+  color: rgba(60, 40, 10, .7);
+  font-size: 11px;
+  text-align: right;
+}
 
 /* ---------- 提示 ---------- */
 .hint-card {
@@ -922,7 +1019,11 @@ button { font-family: inherit; }
 .lock-clock.solved .clock-readout { color: var(--success); }
 /* 轉房間裡的時鐘：不是鎖，不畫鎖頭、不用確定鈕（轉對了自己會打開） */
 .adjust-mode .shackle, .adjust-mode .actions .ok { display: none; }
+.adjust-mode .lock { margin-top: 10px; padding-top: 0; }
 .clock-actions { display: flex; gap: 6px; }
+/* 只能看的時鐘：放大一點、拖不動，不顯示數字和調整按鈕（要自己看指針） */
+.view-mode .clock-actions, .view-mode .clock-readout, .view-mode .msg { display: none; }
+.view-mode .lock-clock svg { width: 280px; height: 280px; cursor: default; }
 
 @media (max-width: 600px) {
   .drum-group-row { gap: 3px; }
@@ -954,10 +1055,16 @@ button { font-family: inherit; }
 @media (max-width: 600px) {
   /* 6 格 + 包包要排得下（最窄 360px 的手機） */
   #inventory { gap: 6px; padding: 6px; }
-  #inventory .slot, .bag-btn { width: 44px; height: 44px; padding: 6px; }
-  .bag-btn { margin-left: 4px; }
+  #inventory .slot, .bag-btn, .notes-btn { width: 44px; height: 44px; padding: 6px; }
+  .bag-btn, .notes-btn { margin-left: 4px; }
+  /* 多了紙條按鈕（8 個）：格子縮小一點，最窄 360px 的手機才排得下 */
+  #inventory:has(.notes-btn:not([hidden])) { gap: 4px; padding: 5px; }
+  #inventory:has(.notes-btn:not([hidden])) :is(.slot, .bag-btn, .notes-btn) { width: 38px; height: 38px; padding: 5px; }
+  #inventory:has(.notes-btn:not([hidden])) :is(.bag-btn, .notes-btn) { margin-left: 3px; }
   .bag-panel { --cell: 44px; padding: 6px 6px 4px; }
   .bag-slot { padding: 6px; }
+  .note-pin { width: 130px; max-height: 160px; padding: 8px 10px; }
+  .note-pin p { font-size: 13px; line-height: 18px; }
   /* 提示太長時換行（以前不換行，手機上左右會超出畫面被切掉） */
   #hint { bottom: 86px; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; border-radius: 14px; font-size: 12px; text-align: center; white-space: normal; }
   #btnUnlock { bottom: 124px; }
@@ -973,12 +1080,18 @@ button { font-family: inherit; }
   /* 左箭頭貼著螢幕邊緣，背包排在它右邊 */
   .nav-arrow { width: 40px; height: 72px; margin-top: -36px; }
   .nav-arrow svg { width: 18px; height: 18px; }
-  #inventory .slot, .bag-btn { width: 42px; height: 42px; padding: 6px; }
+  #inventory .slot, .bag-btn, .notes-btn { width: 42px; height: 42px; padding: 6px; }
   /* 包包在直排的最下面，打開的包包放在道具欄右邊、從下往上長 */
-  .bag-btn { margin: 4px 0 0; }
+  .bag-btn, .notes-btn { margin: 4px 0 0; }
+  /* 多了紙條按鈕（8 個）：格子縮小一點，矮的畫面才排得下 */
+  #inventory:has(.notes-btn:not([hidden])) { gap: 4px; padding: 5px; }
+  #inventory:has(.notes-btn:not([hidden])) :is(.slot, .bag-btn, .notes-btn) { width: 36px; height: 36px; padding: 5px; }
   /* 道具欄在左邊直排：包包開在它右邊，底部往上抬，不擋到畫面底下的提示 */
   .bag-panel { --cell: 42px; right: auto; left: calc(100% + 8px); bottom: 40px; width: calc(var(--cell) * 5 + 8px * 4 + 26px); transform: translateX(-10px); }
   .bag-slot { padding: 6px; }
+  .bag-note-list { max-height: 110px; }
+  .note-pin { width: 130px; max-height: 140px; padding: 8px 10px; }
+  .note-pin p { font-size: 13px; line-height: 18px; }
   #hint { bottom: 8px; padding: 4px 12px; font-size: 12px; }
   #btnUnlock { bottom: 40px; padding: 8px 20px; font-size: 14px; }
   #topbar { top: 10px; left: 108px; }
@@ -992,6 +1105,7 @@ button { font-family: inherit; }
   /* 轉盤和九宮格比較高，橫拿的手機放不下，再縮小一點 */
   .lock-dial svg { width: 150px; height: 156px; }
   .lock-clock svg { width: 150px; height: 150px; }
+  .view-mode .lock-clock svg { width: 200px; height: 200px; }
   .lock-clock { gap: 4px; }
   .lock-dial { gap: 4px; }
   .lock-pattern svg { width: 170px; height: 170px; }

@@ -185,6 +185,13 @@ export function createObject(kind: Exclude<ObjectKind, SurfaceKind>, scene: Scen
       // 抽屜很淺，從遠處幾乎看不到裡面：預設可以拿起來 360° 看
       Object.assign(object, { inspectable: true, openMessage: '抽屜拉開了。' });
       break;
+    case 'crate':
+    case 'barrel':
+    case 'suitcase':
+    case 'medkit':
+      // 有蓋子的箱子：裡面的東西從遠處不好看、不好點，預設可以拿起來 360° 看（打開後再點一次箱子）
+      object.inspectable = true;
+      break;
     case 'clock':
     case 'mantelclock':
     case 'grandclock':

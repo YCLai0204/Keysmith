@@ -40,6 +40,9 @@ export class InventoryBar {
   private readonly bagPanel: HTMLElement;
   private readonly bagTitle: HTMLElement;
   private readonly bagGrid: HTMLElement;
+  /** 包包右邊的「紙條」按鈕和抽屜（第一次讀紙條後才出現） */
+  private notesBtn?: HTMLElement;
+  private notesPanel?: HTMLElement;
   /** 剛拖曳完：這次放開不算「點一下」 */
   private dragged = false;
   /** 上次「可以組合的道具跳一下」是為了選哪個道具跳的（換選別的才再跳，重畫時不會一直跳） */
@@ -105,16 +108,40 @@ export class InventoryBar {
 
   /** 打開 / 關上包包（不給就是切換） */
   toggleBag(open = !this.bagPanel.classList.contains('open')) {
+    if (open) this.toggleNotes(false);
     this.bagPanel.classList.toggle('open', open);
     this.bagBtn.classList.toggle('open', open);
     this.draw();      // 包包按鈕「裡面有組得起來的東西」的光只在關著時亮；draw 最後也會調整提示文字的位置
   }
 
+  /** 包包右邊的「紙條」按鈕和它打開的抽屜（見 noteBook.ts）；抽屜和包包一次只開一個 */
+  attachNotes(button: HTMLElement, panel: HTMLElement) {
+    this.notesBtn = button;
+    this.notesPanel = panel;
+    button.onclick = () => this.toggleNotes();
+    this.el.append(button, panel);
+    this.liftOthers();
+  }
+
+  /** 打開 / 關上紙條的抽屜（不給就是切換） */
+  toggleNotes(open = !this.notesPanel?.classList.contains('open')) {
+    if (!this.notesPanel || !this.notesBtn) return;
+    if (open && this.bagPanel.classList.contains('open')) this.toggleBag(false);
+    this.notesPanel.classList.toggle('open', open);
+    this.notesBtn.classList.toggle('open', open);
+    this.liftOthers();
+  }
+
+  relayout() {
+    this.liftOthers();
+  }
+
   /** 包包打開時，底部的提示文字往上移到包包上面（不然會被蓋住），移多少照包包的高度 */
   private liftOthers() {
-    const open = this.bagPanel.classList.contains('open');
-    document.body.classList.toggle('bag-open', open);
-    document.documentElement.style.setProperty('--bag-lift', `${open ? this.bagPanel.offsetHeight + 8 : 0}px`);
+    // 包包或紙條的抽屜開著時都要往上移
+    const panel = [this.bagPanel, this.notesPanel].find(p => p?.classList.contains('open'));
+    document.body.classList.toggle('bag-open', !!panel);
+    document.documentElement.style.setProperty('--bag-lift', `${panel ? panel.offsetHeight + 8 : 0}px`);
   }
 
   /** 現在的排列（存進度用） */
@@ -274,7 +301,7 @@ export class InventoryBar {
   /** 滑鼠下面可以放東西的地方：某一格、包包按鈕或打開的包包 */
   private dropElement(x: number, y: number): HTMLElement | null {
     const at = document.elementFromPoint(x, y);
-    return (at?.closest('#inventory .slot, #inventory .bag-btn, #inventory .bag-panel.open') as HTMLElement | null) ?? null;
+    return (at?.closest('#inventory .slot, #inventory .bag-btn, #inventory .bag-panel.open:not(.notes-panel)') as HTMLElement | null) ?? null;
   }
 
   private dropSpot(x: number, y: number): Spot | null {

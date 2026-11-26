@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { isOnSurface } from '../core/compile';
+import { isClockKind } from '../core/locks';
 import type { ObjectDef, ObjectKind, Project } from '../core/types';
 import { LID_PIVOT, animateLid, buildChest } from './chest';
 import { buildClue, orientOnSurface } from './clue';
@@ -135,6 +136,8 @@ const DECOR = new Set<ObjectKind>(['window', 'table', 'rug', 'clue', 'bookshelf'
   'schooldesk', 'schoolchair', 'screen', 'teatable', 'lantern', 'boombox', 'photoframe', 'magnifier', 'ukulele']);
 export const isDecor = (def: Pick<ObjectDef, 'kind' | 'requires' | 'lock' | 'gives'>) =>
   DECOR.has(def.kind) && def.requires == null && !def.lock && !(def.kind === 'magnifier' && def.gives);
+/** 試玩時點了會穿過去的擺飾（時鐘例外：點了可以放大看指針） */
+export const passesClicks = (def: Pick<ObjectDef, 'kind' | 'requires' | 'lock' | 'gives'>) => isDecor(def) && !isClockKind(def.kind);
 
 /** 站在地上的家具：底下加一圈淡淡的接觸陰影，看起來是放在地上，不是浮著 */
 const STANDING = new Set<ObjectKind>(['chest', 'safe', 'cabinet', 'desk', 'bookshelf', 'table', 'plant', 'candle', 'stairs',
@@ -149,7 +152,7 @@ export const MOVING_PARTS = [LID_PIVOT, DOOR_LEAF, SAFE_DOOR, DESK_DRAWER, MODEL
 export function buildObject(def: ObjectDef, ctx: BuildContext = {}): THREE.Object3D {
   // 不認得的種類（理論上讀檔時已經清掉）：畫成空的，不要讓整個畫面壞掉
   const node = behaviors[def.kind]?.build(def, ctx) ?? new THREE.Group();
-  node.userData = { ...node.userData, objectId: def.id, kind: def.kind, decor: isDecor(def) };
+  node.userData = { ...node.userData, objectId: def.id, kind: def.kind, decor: passesClicks(def) };
   if (STANDING.has(def.kind) && !def.parent) addContactShadow(node);
   applyTransform(node, def);
   return node;

@@ -9,7 +9,7 @@ import { InspectView } from '../inspect3d/inspectView';
 import { setClockHands } from '../objects/clockHands';
 import { animateButtonPress, pressButton } from '../objects/button';
 import { REVEAL, TINY, TINY_BLUR } from '../objects/clue';
-import { attachTarget, buildObject, findObjectId, isDecor, isVisible, syncObjects } from '../objects/registry';
+import { attachTarget, buildObject, findObjectId, isVisible, passesClicks, syncObjects } from '../objects/registry';
 import { applyMetalEnvironment, createMetalEnvironment, setMetalReflection } from '../scene/environment';
 import { onImageLoaded } from '../scene/imageTexture';
 import { DARK, applyTime } from '../scene/lighting';
@@ -18,8 +18,9 @@ import { buildRoom, type Room } from '../scene/room';
 import { RoomView } from '../scene/roomView';
 import { HintDialog } from '../ui/hintDialog';
 import { InventoryBar } from '../ui/inventoryBar';
+import { NoteBook } from '../ui/noteBook';
 import { LockDialog } from '../ui/lockDialog';
-import { fadeTransition, formatDuration, isPaperOpen, showEnding, showPaper, showRotateHint, tapRing, toast } from '../ui/overlays';
+import { fadeTransition, formatDuration, isPaperOpen, showEnding, showRotateHint, tapRing, toast } from '../ui/overlays';
 import { $ } from '../ui/dom';
 import { Panel } from '../ui/panel';
 import { resumeAudio, setAmbience, sound } from '../ui/sound';
@@ -117,8 +118,10 @@ export class Player {
   private readonly hintDialog = new HintDialog();
   /** 每個房間看過幾個提示 */
   private readonly hintsShown = new Map<string, number>();
-  /** 正在點的手寫紙條上寫的字：引擎送來這段文字時改成「拿起來看」，不用畫面上方的小訊息 */
-  private reading: string | null = null;
+  /** 正在點的手寫紙條（和上面寫的字）：引擎送來這段文字時改成「拿起來看」並收進包包，不用畫面上方的小訊息 */
+  private reading: { id: string; text: string } | null = null;
+  /** 讀過的紙條收在包包裡，可以貼在畫面上 */
+  private readonly notes: NoteBook;
 
   /** 進度存檔 */
   private readonly saveKey?: string;
@@ -156,6 +159,8 @@ export class Player {
     }, LOW);
     this.inventory = new InventoryBar(id => this.selectItem(id), id => partEmblem(this.engine.project, id), () => this.scheduleSave(),
       (a, b) => this.engine.canCombine(a, b));
+    this.notes = new NoteBook(() => { this.inventory.relayout(); this.scheduleSave(); }, () => this.inventory.toggleNotes(false));
+    this.inventory.attachNotes(this.notes.button, this.notes.panel);
 
     this.bindInput();
     $('hintBtn').onclick = () => this.openHints();
@@ -176,6 +181,10 @@ export class Player {
       this.elapsedBase = save.elapsed || 0;
       // 哪些東西放在道具欄、哪些在包包照上次的排；原本就有的東西不用再飛一次
       this.inventory.setLayout(save.inv);
+      this.notes.restore(save.notes, id => {
+        const o = this.engine.object(id);
+        return o?.kind === 'note' && o.message ? { name: o.name, text: o.message } : undefined;
+      });
       this.renderInventory(false);
     } else save = null;
     this.enterScene(this.engine.scene);
@@ -231,7 +240,7 @@ export class Player {
     clearTimeout(this.saveTimer);
     saveProgress(this.saveKey, {
       v: 1, engine: this.engine.snapshot(), hints: [...this.hintsShown], elapsed: this.elapsed, savedAt: Date.now(),
-      inv: this.inventory.getLayout(),
+      inv: this.inventory.getLayout(), notes: this.notes.getSave(),
     });
   }
 
@@ -684,7 +693,7 @@ export class Player {
       const id = findObjectId(h.object, true);
       const def = id ? this.engine.object(id) : undefined;
       // 點著的燭台就跟擺飾一樣，點擊穿過去
-      if (def && (isDecor(def) || (def.kind === 'candle' && this.engine.stateOf(def.id) === 'open'))) continue;
+      if (def && (passesClicks(def) || (def.kind === 'candle' && this.engine.stateOf(def.id) === 'open'))) continue;
       if (!id && findObjectId(h.object)) continue;   // 點到房間裡的擺飾本身
       return id;
     }
@@ -715,12 +724,16 @@ export class Player {
       return;
     }
     if ((def.kind === 'letter' || def.kind === 'note') && def.message) sound.paper();
-    this.reading = def.kind === 'note' && def.message ? def.message : null;
+    this.reading = def.kind === 'note' && def.message ? { id, text: def.message } : null;
     const handled = this.engine.trigger({ event: 'object.clicked', target: id });
     this.reading = null;
     if (handled) return;
     if (!this.inspected && def.inspectable) this.enterInspect(id);
     else if (def.lock && !this.engine.isSolved(id)) this.openLock(id);
+    else if (isClockKind(def.kind) && def.requires == null && this.engine.stateOf(id) !== 'locked') {
+      // 不能轉（或已經轉對了）的時鐘：放大看清楚指針
+      this.lockDialog.viewClock(def.name, this.engine.clockTime(id) ?? def.props?.time ?? '10:10');
+    }
     else if (def.kind === 'candle' && this.engine.stateOf(id) === 'locked') {
       toast('蠟燭沒點著。要找個東西點火…');
     } else if (def.requires != null && this.engine.stateOf(id) === 'locked') {
@@ -739,7 +752,11 @@ export class Player {
   private onGameEvent(e: GameEvent) {
     switch (e.type) {
       case 'message':
-        if (this.reading !== null && e.text === this.reading) showPaper(e.text);
+        if (this.reading && e.text === this.reading.text) {
+          const id = this.reading.id;
+          this.notes.collect(id, this.engine.object(id)?.name ?? '紙條', e.text);
+          this.notes.read(id);
+        }
         else toast(e.text);
         break;
       case 'inventory': this.renderInventory(); this.scheduleSave(); break;

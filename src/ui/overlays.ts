@@ -21,16 +21,28 @@ export function tapRing(x: number, y: number) {
   document.body.append(el);
 }
 
-/** 手寫紙條拿起來看：放大的便條紙，點一下或按 Esc 放回去 */
-export function showPaper(text: string) {
+/**
+ * 手寫紙條拿起來看：放大的便條紙，點一下或按 Esc 放回去。
+ * pin = 這張紙條收在「紙條」裡：下面多一個「貼在畫面上 / 從畫面上拿下來」的按鈕
+ */
+export function showPaper(text: string, pin?: { pinned: boolean; onToggle: () => void }) {
   const el = $('paperView');
   el.querySelector('p')!.textContent = text;
+  const btn = el.querySelector<HTMLButtonElement>('.paper-pin')!;
+  btn.hidden = !pin;
+  btn.textContent = pin?.pinned ? '從畫面上拿下來' : '📌 貼在畫面上';
+  el.querySelector('small')!.textContent = pin ? '已經收進「紙條」・點一下放回去' : '點一下放回去';
   const close = () => {
     el.classList.remove('show');
     removeEventListener('keydown', onKey);
   };
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') close(); };
   el.onpointerdown = close;
+  btn.onpointerdown = e => {
+    e.stopPropagation();
+    close();
+    pin?.onToggle();
+  };
   addEventListener('keydown', onKey);
   el.classList.add('show');
 }

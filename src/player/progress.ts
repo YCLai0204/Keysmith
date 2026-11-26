@@ -1,5 +1,6 @@
 import type { InventoryLayout } from '../ui/inventoryBar';
 import type { EngineSnapshot } from '../core/engine';
+import type { NoteSave } from '../ui/noteBook';
 import { $ } from '../ui/dom';
 
 /**
@@ -19,6 +20,8 @@ export interface SaveData {
   savedAt: number;
   /** 哪些道具放在道具欄的哪一格、哪些在包包（舊的存檔沒有：照拿到的順序放） */
   inv?: InventoryLayout;
+  /** 收進包包的紙條、貼在畫面上的紙條（舊的存檔沒有） */
+  notes?: NoteSave;
 }
 
 const PREFIX = 'keysmith.save.';
