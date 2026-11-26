@@ -106,6 +106,8 @@ button { font-family: inherit; }
   transition: transform .3s;
 }
 .icon-btn:hover { transform: rotate(60deg); }
+#settingsBtn { display: grid; place-items: center; padding: 0; }
+#settingsBtn svg { display: block; width: 22px; height: 22px; }
 
 /* ---------- 載入畫面 ---------- */
 #loading {
