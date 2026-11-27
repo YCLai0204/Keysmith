@@ -64,7 +64,7 @@ export function stateOptions(o: ObjectDef | undefined): Opt[] {
   switch (o?.kind) {
     case 'candle': return [['open', '點著'], ['locked', '沒點火']];
     case 'hotspot': return [['open', '打開了'], ['closed', '還沒打開']];
-    case 'key': case 'part': case 'flashlight': case 'lighter': case 'magnifier': return [['taken', '被撿走'], ['open', '還在原地']];
+    case 'key': case 'part': case 'trinket': case 'flashlight': case 'lighter': case 'magnifier': return [['taken', '被撿走'], ['open', '還在原地']];
     default: return [['open', '打開'], ['locked', '鎖著']];
   }
 }

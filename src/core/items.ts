@@ -1,4 +1,4 @@
-import type { ComboDef, ItemDef, ObjectDef, Project, Trigger } from './types';
+import type { ComboDef, ItemDef, ObjectDef, Project, TrinketLook, Trigger } from './types';
 
 /**
  * 道具的種類與道具組合。
@@ -8,20 +8,41 @@ import type { ComboDef, ItemDef, ObjectDef, Project, Trigger } from './types';
 /** 新零件的預設名稱和說明（放進背包後滑鼠移上去看得到） */
 export const PART_DEFAULT = { name: '零件', description: '好像可以和別的東西拼在一起。' };
 
-/** 以前的版本零件有四種樣子（鑰匙柄、鑰匙齒、齒輪、寶石），舊專案升級時換成 part，見 migrate.ts */
+/**
+ * 以前的版本零件有四種樣子（鑰匙柄、鑰匙齒、齒輪、寶石），舊專案升級時（版本 3 以前）換成 part，見 migrate.ts。
+ * 現在的 gear、gem 是「小東西」的樣子，和這裡無關（升級只看舊版本的專案）
+ */
 export const OLD_PART_ICONS = ['keyhead', 'keyblade', 'gear', 'gem'];
 
 /** 組合出來的道具可以是哪些樣子（名稱是給編輯器選的） */
 export const ITEM_ICON_LABEL: Record<ItemDef['icon'], string> = {
   key: '🔑 鑰匙', flashlight: '🔦 手電筒', lighter: '🔥 打火機', part: '🧩 零件', magnifier: '🔍 放大鏡',
+  watch: '⌚ 懷錶', coin: '🪙 硬幣', card: '💳 卡片', gear: '⚙️ 齒輪', battery: '🔋 電池', gem: '💎 寶石',
 };
 
 /**
- * 撿起來會放進背包的物件：鑰匙、零件、手電筒、打火機，還有設成「玩家可以撿起來用」的放大鏡
+ * 「小東西」的六種樣子：選了樣子，3D 模型（objects/trinket.ts）、背包圖示（ui/itemIcons.ts）、預設名稱和說明跟著換。
+ * size / center = 模型的大小（公尺，編輯器的碰撞箱，平放在地上，底部在 0）
+ */
+export const TRINKETS: Record<TrinketLook, { label: string; name: string; description: string; size: [number, number, number]; center: [number, number, number] }> = {
+  watch: { label: '懷錶', name: '懷錶', description: '一支蓋子闔起來的懷錶。', size: [0.078, 0.013, 0.056], center: [0.011, 0.0065, 0] },
+  coin: { label: '硬幣', name: '硬幣', description: '一枚舊銅幣。', size: [0.044, 0.005, 0.044], center: [0, 0.0025, 0] },
+  card: { label: '卡片', name: '門禁卡', description: '一張磁卡，好像可以刷開什麼。', size: [0.086, 0.003, 0.054], center: [0, 0.0015, 0] },
+  gear: { label: '齒輪', name: '齒輪', description: '一個黃銅齒輪。', size: [0.072, 0.008, 0.072], center: [0, 0.004, 0] },
+  battery: { label: '電池', name: '電池', description: '一顆電池。', size: [0.053, 0.014, 0.014], center: [0.001, 0.007, 0] },
+  gem: { label: '寶石', name: '寶石', description: '一顆紅色的寶石。', size: [0.044, 0.022, 0.044], center: [0, 0.011, 0] },
+};
+export const TRINKET_LOOKS = Object.keys(TRINKETS) as TrinketLook[];
+export const isTrinketLook = (icon: string | undefined): icon is TrinketLook => !!icon && icon in TRINKETS;
+/** 小東西現在的樣子（沒設定就是懷錶） */
+export const trinketLook = (o: Pick<ObjectDef, 'props'>): TrinketLook => (isTrinketLook(o.props?.look) ? o.props.look : 'watch');
+
+/**
+ * 撿起來會放進背包的物件：鑰匙、零件、小東西、手電筒、打火機，還有設成「玩家可以撿起來用」的放大鏡
  * （放大鏡也可以只是桌上的擺飾，沒有 gives 就是擺飾）
  */
 export const isPickupObject = (o: Pick<ObjectDef, 'kind' | 'gives'>) =>
-  o.kind === 'key' || o.kind === 'part' || o.kind === 'flashlight' || o.kind === 'lighter' || (o.kind === 'magnifier' && !!o.gives);
+  o.kind === 'key' || o.kind === 'part' || o.kind === 'trinket' || o.kind === 'flashlight' || o.kind === 'lighter' || (o.kind === 'magnifier' && !!o.gives);
 
 /** 組合的觸發：兩個道具照 id 排序，玩家先選哪一個都一樣 */
 export function comboTrigger(x: string, y: string): Extract<Trigger, { event: 'items.combined' }> {

@@ -27,13 +27,17 @@ export type TimeKey = 'day' | 'dusk' | 'night';
  * barrel 酒桶、crate 木條箱：第二批現成模型的擺飾；落地鐘和座鐘一樣可以設定指針時間、設成玩家可以轉，酒桶、木條箱的蓋子上可以放小東西。
  * schooldesk 課桌、schoolchair 課椅、medkit 醫藥箱、screen 屏風、teatable 茶几、lantern 提燈、boombox 手提音響、
  * photoframe 相框、magnifier 放大鏡、ukulele 烏克麗麗：第三批現成模型的擺飾；課桌、茶几上面可以放小東西。
+ * trinket 小東西：可以撿起來的道具，樣子可以選懷錶、硬幣、卡片、齒輪、電池、寶石（props.look，見 core/items.ts 的 TRINKETS）。
  */
 export type ObjectKind =
   | 'chest' | 'safe' | 'cabinet' | 'desk' | 'key' | 'flashlight' | 'lighter' | 'door' | 'stairs' | 'letter' | 'note'
   | 'window' | 'table' | 'rug' | 'clue' | 'hotspot' | 'bookshelf' | 'painting' | 'clock' | 'plant' | 'button' | 'candle' | 'part'
   | 'armchair' | 'sofa' | 'coffeetable' | 'vase' | 'nightstand' | 'chair' | 'mantelclock' | 'bust'
   | 'bed' | 'tv' | 'grandclock' | 'oillamp' | 'basket' | 'suitcase' | 'chalkboard' | 'stool' | 'barrel' | 'crate'
-  | 'schooldesk' | 'schoolchair' | 'medkit' | 'screen' | 'teatable' | 'lantern' | 'boombox' | 'photoframe' | 'magnifier' | 'ukulele';
+  | 'schooldesk' | 'schoolchair' | 'medkit' | 'screen' | 'teatable' | 'lantern' | 'boombox' | 'photoframe' | 'magnifier' | 'ukulele' | 'trinket';
+
+/** 「小東西」的樣子（也是撿起來後背包裡的圖示） */
+export type TrinketLook = 'watch' | 'coin' | 'card' | 'gear' | 'battery' | 'gem';
 
 /** 所有鎖共用的欄位 */
 interface LockBase {
@@ -84,9 +88,10 @@ export interface ItemDef {
   description: string;
   /**
    * 背包裡的圖示；flashlight 的道具選取時會變成「打開手電筒」；magnifier 選取時滑鼠的地方出現放大鏡（很小的字要用它看）；
-   * lighter 用了不會消失（可以點很多個燭台）；part = 零件（拼圖片）
+   * lighter 用了不會消失（可以點很多個燭台）；part = 零件（拼圖片）；
+   * watch、coin、card、gear、battery、gem = 「小東西」的六種樣子（只是樣子不同，用法和鑰匙一樣）
    */
-  icon: 'key' | 'flashlight' | 'lighter' | 'part' | 'magnifier';
+  icon: 'key' | 'flashlight' | 'lighter' | 'part' | 'magnifier' | TrinketLook;
 }
 
 /**

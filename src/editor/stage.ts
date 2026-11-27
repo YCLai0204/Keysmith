@@ -17,7 +17,7 @@ import { applyTime } from '../scene/lighting';
 import { buildRoom, type Room, type RoomColorPart } from '../scene/room';
 import { RoomView } from '../scene/roomView';
 import type { Placement } from './catalog';
-import { DOOR_Z, FOOTPRINT, clampPosition, isOnWall, overlapping } from './layout';
+import { DOOR_Z, clampPosition, isOnWall, objectFootprint, overlapping } from './layout';
 
 /** 按下後移動超過這個距離（px）才算拖曳 */
 const DRAG_THRESHOLD = 4;
@@ -261,7 +261,7 @@ export class Stage {
   /** 把外框對齊物件的碰撞箱（和碰撞判定用的是同一份尺寸，見 layout.ts 的 FOOTPRINT） */
   private fitBox(helper: THREE.LineSegments, node: THREE.Object3D, def: ObjectDef, pad = 0.02) {
     let size: THREE.Vector3, center: THREE.Vector3;
-    const fp = FOOTPRINT[def.kind];
+    const fp = objectFootprint(def);
     if (fp) {
       size = new THREE.Vector3(...fp.size);
       center = new THREE.Vector3(...fp.center);
@@ -522,7 +522,7 @@ export class Stage {
     const roots = this.pickRoots();
     const ray = new THREE.Ray(), point = new THREE.Vector3();
     for (const [id, node] of this.nodes) {
-      const fp = FOOTPRINT[this.defs.get(id)?.kind ?? 'clue'];
+      const def = this.defs.get(id), fp = def && objectFootprint(def);
       // 只給「又薄又小」的東西（鑰匙、信封、紙條）；地毯雖然薄但很大，給了會蓋住放在上面的東西
       if (!fp || Math.min(...fp.size) >= GRAB_MIN || Math.max(...fp.size) > GRAB_MAX || !isVisible(node)) continue;
       if (!roots.some(r => r === node || isDescendant(node, r))) continue;

@@ -1,9 +1,9 @@
 import { chapterLabel, moveSceneToChapter, sceneLabel, shiftScene } from '../core/chapters';
 import { ANY_LIGHTER, LIDDED } from '../core/compile';
 import { newId } from '../core/ids';
-import { PART_DEFAULT, isPickupObject } from '../core/items';
+import { PART_DEFAULT, TRINKETS, TRINKET_LOOKS, isPickupObject, isTrinketLook, trinketLook } from '../core/items';
 import { COLORS, DIRECTIONS, LOCK_LABEL, SYMBOLS, answerProblem, extendPattern, formatAnswer, isClockKind, normalizeAnswer } from '../core/locks';
-import type { Ambience, CeilingKind, Color, FloorKind, ItemDef, LockDef, LockType, ObjectDef, Project, SceneDef, LampKind, TimeKey, WallKind } from '../core/types';
+import type { Ambience, CeilingKind, Color, FloorKind, ItemDef, LockDef, LockType, ObjectDef, Project, SceneDef, LampKind, TimeKey, TrinketLook, WallKind } from '../core/types';
 import { h } from '../ui/dom';
 import { AMBIENCE_LABEL, previewAmbience } from '../ui/sound';
 import { BUTTON_COLORS } from '../objects/button';
@@ -320,7 +320,8 @@ export function renderObjectInspector(ctx: EditorContext, o: ObjectDef): HTMLEle
     o.kind === 'painting' && paintingSection(ctx, o),
     isContainable(o.kind) && placeSection(ctx, o, parent),
     o.kind === 'part' && partSection(ctx, o),
-    isPickup(o) && o.kind !== 'part' && o.gives && comboSection(ctx, o.gives, false),
+    o.kind === 'trinket' && trinketSection(ctx, o),
+    isPickup(o) && o.kind !== 'part' && o.kind !== 'trinket' && o.gives && comboSection(ctx, o.gives, false),
     o.kind === 'lighter' && section('打火機',
       h('small', { className: 'help' }, '玩家撿起來後，在背包選取打火機再點燭台，就能把蠟燭點著（用了不會不見，可以點很多個）。要讓燭台等玩家來點：選燭台，把「火」設成「玩家點火」。')),
     o.kind === 'magnifier' && magnifierSection(ctx, o),
@@ -380,6 +381,35 @@ function partSection(ctx: EditorContext, o: ObjectDef) {
       item && field('說明', text(item.description, v => ctx.edit(() => { item.description = v; }, { merge: `desc-${o.id}` }),
         { placeholder: PART_DEFAULT.description }), '玩家把滑鼠移到背包裡的零件上時看得到'),
       h('small', { className: 'help' }, '所有零件長得都一樣（一片拼圖），用名稱分辨，例如取名「鑰匙柄」「鑰匙齒」「齒輪」。設定了道具組合的話，拼圖中間的圓窗會畫著組合後變成的東西（鑰匙、手電筒或打火機）。玩家撿起來後，可以在背包和別的道具組合；也可以直接當成鑰匙（選箱子或門的「使用鑰匙」，再選這個零件）。')),
+    o.gives && comboSection(ctx, o.gives, true));
+}
+
+/** 小東西的六種樣子（按鈕上只寫名稱：表情符號在各電腦上大小、樣子不一，六個排在一起很亂） */
+const TRINKET_OPTIONS: [TrinketLook, string][] = TRINKET_LOOKS.map(k => [k, TRINKETS[k].label]);
+
+/** 換小東西的樣子：背包圖示跟著換；名稱、說明還是舊樣子的預設值時也跟著換（自己改過的不動） */
+function changeTrinketLook(item: ItemDef | undefined, from: TrinketLook, to: TrinketLook, o?: ObjectDef) {
+  const a = TRINKETS[from], b = TRINKETS[to];
+  if (o) {
+    o.props = { ...o.props, look: to };
+    if (o.name === a.name) o.name = b.name;
+  }
+  if (!item) return;
+  item.icon = to;
+  if (item.name === a.name) item.name = b.name;
+  if (item.description === a.description) item.description = b.description;
+}
+
+/** 小東西：選樣子（懷錶、硬幣、卡片、齒輪、電池、寶石）、背包裡的說明 */
+function trinketSection(ctx: EditorContext, o: ObjectDef) {
+  const item = o.gives ? ctx.project.items.find(i => i.id === o.gives) : undefined;
+  const look = trinketLook(o);
+  return h('div', {},
+    section('小東西',
+      field('樣子', seg(TRINKET_OPTIONS, look, v => ctx.edit(() => changeTrinketLook(item, look, v, o), { rebuildInspector: true }))),
+      item && field('說明', text(item.description, v => ctx.edit(() => { item.description = v; }, { merge: `desc-${o.id}` }),
+        { placeholder: TRINKETS[look].description }), '玩家把滑鼠移到背包裡的東西上時看得到'),
+      h('small', { className: 'help' }, '用法和鑰匙一樣：箱子或門的「使用鑰匙」可以選它，也可以在背包和別的道具組合。換樣子時，名稱和說明如果還沒自己改過，會跟著換成新樣子的。')),
     o.gives && comboSection(ctx, o.gives, true));
 }
 
@@ -480,6 +510,7 @@ const HIDDEN_ITEM: Record<ItemDef['icon'], { name: string; description: string }
   lighter: { name: '打火機', description: '可以點亮燭台。' },
   part: PART_DEFAULT,
   magnifier: { name: '放大鏡', description: '拿來看很小的字。' },
+  ...Object.fromEntries(TRINKET_LOOKS.map(k => [k, { name: TRINKETS[k].name, description: TRINKETS[k].description }])) as Record<TrinketLook, { name: string; description: string }>,
 };
 const HOTSPOT_SIZES: [string, string][] = [['0.1', '小'], ['0.14', '中'], ['0.2', '大']];
 
@@ -509,7 +540,10 @@ function hotspotSection(ctx: EditorContext, o: ObjectDef, parent: ObjectDef | un
       props.look === 'hidden' ? '玩家完全看不出來，只有滑鼠移過去時游標會變成手指（編輯器裡顯示成綠色半透明的框）' : undefined),
     field('大小', seg(HOTSPOT_SIZES, HOTSPOT_SIZES.find(([v]) => Number(v) === (Number(props.size) || DEFAULT_HOTSPOT_SIZE))?.[0] ?? '0.14',
       v => setProp('size', v))),
-    field('裡面藏的東西', seg<Hidden>([['none', '沒有'], ['key', '🔑 鑰匙'], ['part', '🧩 零件'], ['flashlight', '🔦 手電筒'], ['lighter', '🔥 打火機'], ['magnifier', '🔍 放大鏡']], hidden, setHidden)),
+    // 下拉選單（七種排成按鈕太擠）；小東西的六種樣子合成一個選項（預設懷錶），選了再到下面換樣子
+    field('裡面藏的東西', choose<Hidden | 'trinket'>([['none', '沒有'], ['key', '🔑 鑰匙'], ['part', '🧩 零件'], ['trinket', '⌚ 小東西（懷錶、硬幣、卡片…）'], ['flashlight', '🔦 手電筒'], ['lighter', '🔥 打火機'], ['magnifier', '🔍 放大鏡']],
+      isTrinketLook(hidden) ? 'trinket' : hidden, v => setHidden(v === 'trinket' ? 'watch' : v))),
+    item && isTrinketLook(hidden) && field('樣子', seg(TRINKET_OPTIONS, hidden, v => ctx.edit(() => changeTrinketLook(item, hidden, v), { rebuildInspector: true }))),
     item && field('東西的名稱', text(item.name, v => ctx.edit(() => { item.name = v; }, { merge: `hidden-${o.id}` })),
       hidden === 'key' ? '玩家拿到後背包裡顯示的名稱；門或箱子的「需要哪一把鑰匙」可以選它' : hidden === 'part' ? '零件長得都一樣，用名稱分辨（例如「鑰匙齒」「齒輪」）' : '玩家拿到後背包裡顯示的名稱'),
     item && comboSection(ctx, item.id, hidden === 'part'),

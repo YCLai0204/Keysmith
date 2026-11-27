@@ -17,7 +17,7 @@ import type { ObjectDef, Project, RoomStyle, Rule } from '../../core/types';
  * 總結：修理單 No.1～4 寫著金框掛鐘、落地鐘、修到一半的座鐘、櫃台的座鐘，照順序讀它們「現在」的時針：
  *       4（4:00）、7（玩家轉到 7:10）、3（3:40）、9（玩家轉到 9:35）→ 保管箱 4739 → 師傅的信（通關）。
  * 彩蛋（不影響破關）：工作室照片下面的小字「十三號在時間的背後」→ 落地鐘拿起來轉到背面的暗格 → 刻著 13 的小鑰匙
- *       → 閣樓的小保險箱 → 師傅的悄悄話。沒找到的人點小保險箱會看到「需要刻著 13 的小鑰匙」。
+ *       → 閣樓的小保險箱 → 第十三號懷錶和師傅的悄悄話。沒找到的人點小保險箱會看到「需要刻著 13 的小鑰匙」。
  * 使用者要改：店名、開門時間、價錢、鐘的時間、開店日期、修理單、師傅的信。
  */
 const WALL_Z = -2.998;   // 後牆表面再往前一點點，文字才不會和牆面閃爍
@@ -69,10 +69,11 @@ export const clockShopTemplate: Project = {
     { id: 'ck_item_key', name: '工作室的鑰匙', description: '兩半拼起來的鑰匙。', icon: 'key' },
     { id: 'ck_item_lighter', name: '打火機', description: '師傅的老打火機，還點得著。', icon: 'lighter' },
     { id: 'ck_item_medkey', name: '小鑰匙', description: '從酒桶裡找到的小鑰匙，上面有一個紅色的十字。', icon: 'key' },
-    { id: 'ck_item_battery', name: '電池', description: '一顆還有電的電池。', icon: 'part' },
+    { id: 'ck_item_battery', name: '電池', description: '一顆還有電的電池。', icon: 'battery' },
     { id: 'ck_item_torchbody', name: '沒有電池的手電筒', description: '按了沒有反應，電池盒是空的。', icon: 'part' },
     { id: 'ck_item_torch', name: '手電筒', description: '裝好電池的手電筒，可以照亮暗的地方。', icon: 'flashlight' },
     { id: 'ck_item_key13', name: '刻著 13 的小鑰匙', description: '藏在落地鐘背後的小鑰匙，上面刻著「13」。', icon: 'key' },
+    { id: 'ck_item_watch13', name: '第十三號懷錶', description: '師傅做的最後一支錶，背面刻著「13」。打開蓋子，裡面沒有指針。', icon: 'watch' },
   ],
   combos: [
     { id: 'ck_combo_key', a: 'ck_item_head', b: 'ck_item_blade', result: 'ck_item_key', message: '兩半的鑰匙剛好拼在一起，變成一把完整的鑰匙！' },
@@ -243,7 +244,7 @@ export const clockShopTemplate: Project = {
           id: 'ck3_medkit', kind: 'medkit', name: '醫藥箱', parent: 'ck3_table', position: [0, 0.499, 0], rotationY: -0.15, inspectable: true,
           requires: 'ck_item_medkey', openMessage: '醫藥箱打開了。',
         },
-        { id: 'ck3_battery', kind: 'part', name: '電池', parent: 'ck3_medkit', position: [0, 0.045, 0], rotationY: 0.3, gives: 'ck_item_battery' },
+        { id: 'ck3_battery', kind: 'trinket', name: '電池', parent: 'ck3_medkit', position: [0, 0.045, 0], rotationY: 0.3, props: { look: 'battery' }, gives: 'ck_item_battery' },
         // 醫藥箱蓋子內側的小字：貼在會動的蓋子（modelLid）上，打開後蓋子立起來才看得到
         {
           id: 'ck3_lid_tiny', kind: 'clue', name: '蓋子裡面的小字', parent: 'ck3_medkit', part: 'modelLid',
@@ -299,11 +300,16 @@ export const clockShopTemplate: Project = {
         // 彩蛋：要用落地鐘背後的「刻著 13 的小鑰匙」打開，不影響破關
         {
           id: 'ck5_safe', kind: 'safe', name: '師傅的小保險箱', position: [-2.75, 0, -1.2], rotationY: 0.55, inspectable: true,
-          requires: 'ck_item_key13', openMessage: '小鑰匙轉了一圈，保險箱打開了。', props: { skin: 'black' },
+          requires: 'ck_item_key13', openMessage: '小鑰匙轉了一圈，保險箱打開了。裡面有一支懷錶和一張紙條。', props: { skin: 'black' },
         },
         {
-          id: 'ck5_secret', kind: 'note', name: '師傅的悄悄話', parent: 'ck5_safe', position: [0, 0.046, 0],
+          id: 'ck5_secret', kind: 'note', name: '師傅的悄悄話', parent: 'ck5_safe', position: [0.06, 0.046, 0],
           message: '給最細心的學徒：\n第十三號懷錶，是我做的最後一支錶。\n它沒有指針，\n因為我還沒想好要讓它指著什麼時間。\n等你哪天想好了，就替我裝上吧。\n—— 師傅',
+        },
+        // 彩蛋的寶物：師傅的最後一支懷錶（拿到了只是紀念，不用拿去開什麼）
+        {
+          id: 'ck5_watch', kind: 'trinket', name: '第十三號懷錶', parent: 'ck5_safe', position: [-0.14, 0.046, 0.06], rotationY: 0.5,
+          props: { look: 'watch' }, gives: 'ck_item_watch13',
         },
       ],
     },

@@ -3,15 +3,27 @@ import { newId } from './ids';
 import { OLD_PART_ICONS } from './items';
 
 /** 目前的資料格式版本 */
-export const PROJECT_VERSION = 4;
+export const PROJECT_VERSION = 5;
 
 /** v4 酒桶的蓋子抬高了多少（0.84 → 0.866） */
 const BARREL_LID_RAISE = 0.026;
 
+/**
+ * v5 箱子裡的東西貼著底板：這些箱子的托盤高度（v4 的值，見 objects/containers.ts）是照鑰匙訂的，
+ * 其他東西（零件、小東西、信封…）的底部在原點，以前會浮在底板上，改成底板 + 墊高（和 editor/layout.ts 的 TOP_LIFT 一樣）。
+ * [v4 的托盤高度, 比底板高多少]
+ */
+const V4_KEY_TRAY: Partial<Record<ObjectKind, [number, number]>> = {
+  chest: [0.36, 0.01], crate: [0.28, 0.01], barrel: [0.838, 0.01], medkit: [0.045, 0.01], safe: [0.046, 0.006], suitcase: [0.029, 0.007],
+};
+const V5_LIFT: Partial<Record<ObjectKind, number>> = { letter: 0.002, note: 0.002, part: 0.001, trinket: 0.001 };
+/** v5 木條箱上面：以前照模型最高的鎖扣（0.35），改成蓋子頂面 0.337 */
+const CRATE_TOP_DROP = 0.013;
+
 /** 目前認得的物件種類（新增種類時這裡也要加，少了會編譯錯誤） */
 const KNOWN_KINDS: Record<ObjectKind, true> = {
   chest: true, safe: true, cabinet: true, desk: true, key: true, flashlight: true, lighter: true, door: true, stairs: true, letter: true, note: true,
-  window: true, table: true, rug: true, clue: true, hotspot: true, bookshelf: true, painting: true, clock: true, plant: true, button: true, candle: true, part: true,
+  window: true, table: true, rug: true, clue: true, hotspot: true, bookshelf: true, painting: true, clock: true, plant: true, button: true, candle: true, part: true, trinket: true,
   armchair: true, sofa: true, coffeetable: true, vase: true, nightstand: true, chair: true, mantelclock: true, bust: true,
   bed: true, tv: true, grandclock: true, oillamp: true, basket: true, suitcase: true, chalkboard: true, stool: true, barrel: true, crate: true,
   schooldesk: true, schoolchair: true, medkit: true, screen: true, teatable: true, lantern: true, boombox: true, photoframe: true, magnifier: true, ukulele: true,
@@ -65,6 +77,24 @@ export function migrateProject(p: Project): Project {
         if (!o.parent || !lids.has(o.parent) || o.kind === 'clue' || o.kind === 'hotspot') continue;
         o.onTop = true;
         if (lids.get(o.parent) === 'barrel') o.position = [o.position[0], o.position[1] + BARREL_LID_RAISE, o.position[2]];
+      }
+    }
+  }
+  if (version < 5) {
+    for (const scene of p.scenes) {
+      const kinds = new Map(scene.objects.map(o => [o.id, o.kind]));
+      for (const o of scene.objects) {
+        const parent = o.parent && kinds.get(o.parent);
+        // 線索、暗格、貼在箱子上的紙條（props.mount）是貼在表面上的，不是放在托盤上
+        if (!parent || o.kind === 'clue' || o.kind === 'hotspot' || o.props?.mount) continue;
+        const [x, y, z] = o.position;
+        if (parent === 'crate' && o.onTop) {
+          if (y > 0.345) o.position = [x, y - CRATE_TOP_DROP, z];
+        } else if (!o.onTop && o.kind !== 'key' && V4_KEY_TRAY[parent]) {
+          const [shelf, room] = V4_KEY_TRAY[parent]!;
+          const floor = shelf - room + (V5_LIFT[o.kind] ?? 0);
+          if (y > floor + 0.003) o.position = [x, floor, z];
+        }
       }
     }
   }

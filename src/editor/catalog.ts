@@ -1,7 +1,7 @@
 import { newId } from '../core/ids';
 import { BUTTON_COLORS } from '../objects/button';
 import { defaultDecor } from '../core/migrate';
-import { PART_DEFAULT } from '../core/items';
+import { PART_DEFAULT, TRINKETS } from '../core/items';
 import type { Color, ItemDef, ObjectDef, ObjectKind, SceneDef, Vec3 } from '../core/types';
 import { freeSpot } from './layout';
 
@@ -33,6 +33,7 @@ export const PALETTE: { id: string; icon: ObjectKind; group: string; items: { ki
     items: [
       { kind: 'key', label: '鑰匙', desc: '打開上鎖的門、箱子' },
       { kind: 'part', label: '零件', desc: '一片拼圖，名稱自己取，可以在背包組合' },
+      { kind: 'trinket', label: '小東西', desc: '懷錶、硬幣、卡片、齒輪、電池、寶石（可以換樣子），用法和鑰匙一樣' },
       { kind: 'flashlight', label: '手電筒', desc: '照出隱藏的字' },
       { kind: 'lighter', label: '打火機', desc: '點亮燭台' },
       { kind: 'magnifier', label: '放大鏡', desc: '玩家撿起來可以看很小的字' },
@@ -127,7 +128,7 @@ export const PALETTE: { id: string; icon: ObjectKind; group: string; items: { ki
 export const MAGNIFIER_DESC = '拿來看很小的字。';
 
 export const KIND_LABEL: Record<ObjectKind, string> = {
-  chest: '木箱', safe: '保險箱', cabinet: '櫃子', desk: '書桌', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', part: '零件', hotspot: '暗格', door: '門', stairs: '樓梯', letter: '信封', note: '手寫紙條',
+  chest: '木箱', safe: '保險箱', cabinet: '櫃子', desk: '書桌', key: '鑰匙', flashlight: '手電筒', lighter: '打火機', part: '零件', trinket: '小東西', hotspot: '暗格', door: '門', stairs: '樓梯', letter: '信封', note: '手寫紙條',
   window: '窗戶', table: '邊桌檯燈', rug: '地毯', clue: '線索文字', bookshelf: '書櫃', painting: '畫框', clock: '掛鐘', plant: '盆栽', button: '按鈕', candle: '燭台',
   armchair: '扶手椅', sofa: '沙發', coffeetable: '圓咖啡桌', vase: '花瓶', nightstand: '床頭櫃', chair: '高背木椅', mantelclock: '座鐘', bust: '半身像',
   bed: '床', tv: '老電視', grandclock: '落地鐘', oillamp: '油燈', basket: '藤籃', suitcase: '復古皮箱', chalkboard: '立式黑板', stool: '吧台椅', barrel: '酒桶', crate: '木條箱',
@@ -223,6 +224,13 @@ export function createObject(kind: Exclude<ObjectKind, SurfaceKind>, scene: Scen
     case 'magnifier':
       // 從物件庫加的放大鏡是玩家可以撿起來用的道具（在設定裡可以改成只是擺飾）
       item = { id: newId('item'), name: object.name, description: MAGNIFIER_DESC, icon: 'magnifier' };
+      object.gives = item.id;
+      break;
+    case 'trinket':
+      // 預設是懷錶，在右邊換樣子（名稱、說明、背包圖示跟著換）
+      object.props = { look: 'watch' };
+      object.name = TRINKETS.watch.name;
+      item = { id: newId('item'), name: object.name, description: TRINKETS.watch.description, icon: 'watch' };
       object.gives = item.id;
       break;
     case 'part':

@@ -1,3 +1,4 @@
+import { migrateProject } from '../../core/migrate';
 import type { Project } from '../../core/types';
 import { classroomTemplate } from './classroom';
 import { clockShopTemplate } from './clockShop';
@@ -14,7 +15,8 @@ export interface Template {
   make(): Project;
 }
 
-const copy = (p: Project): Project => JSON.parse(JSON.stringify(p)) as Project;
+/** 複製一份，並升級成目前的資料格式（模板寫的是當時的版本，例如 v5 才把箱子裡的東西放到底板上） */
+const copy = (p: Project): Project => migrateProject(JSON.parse(JSON.stringify(p)) as Project);
 
 export const TEMPLATES: Template[] = [
   { id: 'confession', icon: '💌', name: '告白密室', desc: '兩個房間：把合照、日期、名字和信改成你們的，拼好愛心鑰匙才能讀到告白（約 5 分鐘）', make: () => copy(confessionTemplate) },

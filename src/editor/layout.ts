@@ -1,4 +1,5 @@
 import { isOnSurface } from '../core/compile';
+import { TRINKETS, trinketLook } from '../core/items';
 import type { ObjectDef, ObjectKind, SceneDef, Vec3 } from '../core/types';
 import { CONTAINERS, holderFor, isContainer, onTopOf, type ContainerSpec } from '../objects/containers';
 import { MODEL_DECOR } from '../objects/decor';
@@ -46,9 +47,9 @@ export const FOOTPRINT: Partial<Record<ObjectKind, Footprint>> = {
 
 /**
  * 放在桌面上時要往上墊多少：鑰匙的原點在正中間（厚 2 公分），信封、紙條墊一點點才不會和桌面閃爍；
- * 箱子的托盤高度本來就留了鑰匙的空間（containers.ts），不用墊
+ * 箱子裡面：托盤高度本來就留了鑰匙的空間（containers.ts 的 keyRoom），鑰匙不用墊，其他東西先往下再墊這麼多
  */
-const TOP_LIFT: Partial<Record<ObjectKind, number>> = { key: 0.01, letter: 0.002, note: 0.002, part: 0.001 };
+const TOP_LIFT: Partial<Record<ObjectKind, number>> = { key: 0.01, letter: 0.002, note: 0.002, part: 0.001, trinket: 0.001 };
 
 /** 箱子內部托盤的半寬 / 半深 */
 /** 地板上物件中心最遠可以到哪（太前面會跑出鏡頭） */
@@ -79,8 +80,11 @@ function layerOf(def: ObjectDef): Layer | null {
 
 /** 牆上的紙條在牆面上佔 20×20 公分，中心就是物件位置 */
 const WALL_NOTE: Footprint = { size: [0.2, 0.2, 0.01], center: [0, 0, 0] };
+/** 物件的碰撞箱（小東西照樣子不同，其他照種類；線索文字沒有，用文字本身的大小） */
+export const objectFootprint = (def: Pick<ObjectDef, 'kind' | 'props'>): Footprint | undefined =>
+  def.kind === 'trinket' ? TRINKETS[trinketLook(def)] : FOOTPRINT[def.kind];
 const footprintOf = (def: ObjectDef): Footprint =>
-  (isWallMounted(def) ? WALL_NOTE : FOOTPRINT[def.kind]) ?? { size: [0.2, 0.2, 0.2], center: [0, 0.1, 0] };
+  (isWallMounted(def) ? WALL_NOTE : objectFootprint(def)) ?? { size: [0.2, 0.2, 0.2], center: [0, 0.1, 0] };
 
 /** 碰撞用的長方形：地上的東西看俯視（x, z，會旋轉），牆上的東西看正面（x, y） */
 function boxOf(def: ObjectDef, p: Vec3, rot = def.rotationY ?? 0): Box2 {
@@ -121,7 +125,10 @@ export function clampPosition(def: ObjectDef, p: Vec3, scene?: SceneDef, rot = d
     const [hx, hz] = halfExtents(def, rot);
     const kind = parentKind(def, scene);
     const tray = holderFor(def, kind) ?? CONTAINERS.chest!;
-    const y = tray.shelfY + (onTopOf(def, kind) ? TOP_LIFT[def.kind] ?? 0 : 0);
+    // 托盤高度是照鑰匙訂的箱子（keyRoom）：其他東西往下放到底板上，再墊一樣的一點點
+    const y = onTopOf(def, kind) ? tray.shelfY + (TOP_LIFT[def.kind] ?? 0)
+      : tray.keyRoom && def.kind !== 'key' ? tray.shelfY - tray.keyRoom + (TOP_LIFT[def.kind] ?? 0)
+        : tray.shelfY;
     return [clamp(p[0], -tray.hx + hx, tray.hx - hx), y, clamp(p[2], -tray.hz + hz, tray.hz - hz)];
   }
   if (isOnWall(def)) {
@@ -227,20 +234,20 @@ export function freeSpot(scene: SceneDef, def: ObjectDef): Vec3 {
   return firstFree(scene, def, grid);
 }
 
-/** 哪些物件裡面可以放哪些東西 */
+/** 哪些物件裡面可以放哪些東西（小東西都比零件小、比零件薄，放得下零件的地方都放得下） */
 const CONTAINS: Partial<Record<ObjectKind, ObjectKind[]>> = {
-  chest: ['key', 'part', 'flashlight', 'lighter', 'magnifier', 'letter', 'note'],
-  safe: ['key', 'part', 'flashlight', 'lighter', 'magnifier', 'letter', 'note'],
-  cabinet: ['key', 'part', 'flashlight', 'lighter', 'magnifier', 'letter', 'note'],
-  desk: ['key', 'part', 'magnifier', 'letter', 'note'],          // 抽屜的托盤很淺，只放扁平的東西
+  chest: ['key', 'part', 'trinket', 'flashlight', 'lighter', 'magnifier', 'letter', 'note'],
+  safe: ['key', 'part', 'trinket', 'flashlight', 'lighter', 'magnifier', 'letter', 'note'],
+  cabinet: ['key', 'part', 'trinket', 'flashlight', 'lighter', 'magnifier', 'letter', 'note'],
+  desk: ['key', 'part', 'trinket', 'magnifier', 'letter', 'note'],          // 抽屜的托盤很淺，只放扁平的東西
   // 現成模型的箱子（modelLids.ts）：照裡面的空間大小（蓋子下面的高度、托盤寬度）
-  crate: ['key', 'part', 'note'],                    // 蓋子只推開一半、木屑到蓋子只有 3 公分，放扁平的東西
-  barrel: ['key', 'part', 'note'],                   // 墊高的底到桶蓋只有 2 公分
-  suitcase: ['key', 'part', 'flashlight', 'magnifier', 'letter', 'note'],
-  medkit: ['key', 'part', 'letter', 'note'],         // 墊高的底到蓋子只有 2 公分，只放扁平的東西
+  crate: ['key', 'part', 'trinket', 'note'],                    // 蓋子只推開一半、木屑到蓋子只有 3 公分，放扁平的東西
+  barrel: ['key', 'part', 'trinket', 'note'],                   // 墊高的底到桶蓋只有 2 公分
+  suitcase: ['key', 'part', 'trinket', 'flashlight', 'magnifier', 'letter', 'note'],
+  medkit: ['key', 'part', 'trinket', 'letter', 'note'],         // 墊高的底到蓋子只有 2 公分，只放扁平的東西
 };
 /** 放在家具上面（containers.ts 的 TOPS）：道具、紙條，還有小擺飾 */
-const ON_TOP: ObjectKind[] = ['key', 'part', 'flashlight', 'lighter', 'letter', 'note', 'vase', 'mantelclock', 'bust', 'tv', 'oillamp', 'basket',
+const ON_TOP: ObjectKind[] = ['key', 'part', 'trinket', 'flashlight', 'lighter', 'letter', 'note', 'vase', 'mantelclock', 'bust', 'tv', 'oillamp', 'basket',
   'medkit', 'lantern', 'boombox', 'photoframe', 'magnifier', 'ukulele'];
 const TOP_HOLDERS: ObjectKind[] = ['coffeetable', 'nightstand', 'table', 'desk', 'cabinet', 'safe', 'bookshelf', 'barrel', 'crate', 'schooldesk', 'teatable'];
 export const canContain = (container: ObjectKind, item: ObjectKind) => CONTAINS[container]?.includes(item) ?? false;

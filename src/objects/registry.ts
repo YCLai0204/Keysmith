@@ -13,6 +13,7 @@ import { animateHotspot, buildHotspot } from './hotspot';
 import { buildKey } from './key';
 import { buildLighter } from './lighter';
 import { buildPart } from './part';
+import { buildTrinket } from './trinket';
 import { SAFE_DOOR, animateHingedDoor, buildBookshelf, buildCabinet, buildClock, buildPainting, buildPlant, buildSafe, buildStairs } from './furniture';
 import { addContactShadow } from './contactShadow';
 import { buildLetter } from './letter';
@@ -76,6 +77,7 @@ const behaviors: Record<ObjectKind, ObjectBehavior> = {
   flashlight: { build: buildFlashlight, update: hideWhenTaken },
   lighter: { build: buildLighter, update: hideWhenTaken },
   part: { build: buildPart, update: hideWhenTaken },
+  trinket: { build: buildTrinket, update: hideWhenTaken },
   door: { build: buildDoor, update: (n, s) => animateDoor(n, s === 'open') },
   safe: { build: buildSafe, update: (n, s) => animateHingedDoor(n, s === 'open') },
   cabinet: { build: buildCabinet, update: (n, s) => animateHingedDoor(n, s === 'open') },
