@@ -106,6 +106,22 @@ function search(project: Project, skip: Set<string>, fullLimit = MAX_STATES): So
   for (const o of objects.values()) {
     if (opensOnClick(o) && !usedByRules.has(o.id) && ![...objects.values()].some(c => c.parent === o.id && !c.onTop && !isOnSurface(c))) clickable.delete(o.id);
   }
+  // 撿了也用不到的道具（沒有鎖、組合、規則要它，例如放大鏡、手電筒、彩蛋的紀念品）：撿不撿都不影響能不能通關，不用試
+  // （每多一個可撿可不撿的東西，要試的進度就多一倍）。規則寫「用任何道具」時每個道具都可能有用，就不省
+  const anyItem = rules.some(r => r.when.event === 'item.used' && !r.when.item);
+  const neededItems = new Set(rules.flatMap(r => [
+    ...(r.when.event === 'item.used' ? [r.when.item] : r.when.event === 'items.combined' ? [r.when.a, r.when.b] : []),
+    ...(r.if ?? []).flatMap(c => (c.type === 'hasItem' ? [c.item] : [])),
+  ]));
+  if (!anyItem) {
+    for (const o of objects.values()) {
+      if (!o.gives || neededItems.has(o.gives) || o.ending || o.lock || o.requires || o.goto || usedByRules.has(o.id)) continue;
+      if ([...objects.values()].some(c => c.parent === o.id)) continue;
+      // 這個物件被點時只有撿起來的規則（沒有別的規則等著它被點、被打開、被拿走）
+      if (rules.some(r => 'target' in r.when && r.when.target === o.id && !r.id.startsWith(`auto_${o.id}_`))) continue;
+      clickable.delete(o.id);
+    }
+  }
 
   /** 玩家碰得到這個物件：沒被拿走，而且不在還鎖著的箱子裡 */
   const reachable = (o: ObjectDef): boolean => {

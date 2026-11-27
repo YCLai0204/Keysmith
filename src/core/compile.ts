@@ -37,8 +37,8 @@ export function isLockable(o: ObjectDef): boolean {
 /** 沒有鎖也不用鑰匙、一開始鎖著，要靠進階規則打開 */
 export const isRuleLocked = (o: ObjectDef) => !o.lock && o.requires == null && o.initialState === 'locked';
 
-/** 用了不會消失的道具：打火機可以點很多個燭台（鑰匙用一次就不見） */
-export const isReusable = (item: ItemDef | undefined) => item?.icon === 'lighter' || item?.icon === 'magnifier';
+/** 用了不會消失的道具：打火機可以點很多個燭台、門禁卡可以刷很多道門（鑰匙、硬幣用一次就不見） */
+export const isReusable = (item: ItemDef | undefined) => item?.icon === 'lighter' || item?.icon === 'magnifier' || item?.icon === 'card';
 
 /** requires 填這個 = 任何一個打火機都可以點 */
 export const ANY_LIGHTER = '*lighter';

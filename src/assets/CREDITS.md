@@ -44,3 +44,9 @@
 | `textures/blue_metal_plate/` | 保險箱的烤漆鋼板（顏色照外觀換） | [Poly Haven — Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) | CC0 |
 
 Poly Haven 的授權說明：<https://polyhaven.com/license>
+
+## 程式畫的圖
+
+| 檔案 | 用在 | 來源 |
+|---|---|---|
+| `paintings/mountain-dawn.webp`、`mountain-noon.webp`、`mountain-dusk.webp`、`mountain-rain.webp` | 深夜博物館畫廊的四幅畫（同一座山的清晨、正午、黃昏、雨後） | 自己用程式畫的（`.tmp/e2e/genpaint.mjs`），不是下載的素材 |

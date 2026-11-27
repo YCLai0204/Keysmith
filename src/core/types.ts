@@ -88,7 +88,7 @@ export interface ItemDef {
   description: string;
   /**
    * 背包裡的圖示；flashlight 的道具選取時會變成「打開手電筒」；magnifier 選取時滑鼠的地方出現放大鏡（很小的字要用它看）；
-   * lighter 用了不會消失（可以點很多個燭台）；part = 零件（拼圖片）；
+   * lighter 用了不會消失（可以點很多個燭台），card 也是（門禁卡可以刷很多道門）；part = 零件（拼圖片）；
    * watch、coin、card、gear、battery、gem = 「小東西」的六種樣子（只是樣子不同，用法和鑰匙一樣）
    */
   icon: 'key' | 'flashlight' | 'lighter' | 'part' | 'magnifier' | TrinketLook;

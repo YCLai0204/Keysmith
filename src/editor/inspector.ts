@@ -409,7 +409,9 @@ function trinketSection(ctx: EditorContext, o: ObjectDef) {
       field('樣子', seg(TRINKET_OPTIONS, look, v => ctx.edit(() => changeTrinketLook(item, look, v, o), { rebuildInspector: true }))),
       item && field('說明', text(item.description, v => ctx.edit(() => { item.description = v; }, { merge: `desc-${o.id}` }),
         { placeholder: TRINKETS[look].description }), '玩家把滑鼠移到背包裡的東西上時看得到'),
-      h('small', { className: 'help' }, '用法和鑰匙一樣：箱子或門的「使用鑰匙」可以選它，也可以在背包和別的道具組合。換樣子時，名稱和說明如果還沒自己改過，會跟著換成新樣子的。')),
+      h('small', { className: 'help' }, look === 'card'
+        ? '用法和鑰匙一樣：箱子或門的「使用鑰匙」可以選它。卡片用了不會消失，一張門禁卡可以刷開好幾道門。換樣子時，名稱和說明如果還沒自己改過，會跟著換成新樣子的。'
+        : '用法和鑰匙一樣：箱子或門的「使用鑰匙」可以選它（用一次就會消失），也可以在背包和別的道具組合。換樣子時，名稱和說明如果還沒自己改過，會跟著換成新樣子的。')),
     o.gives && comboSection(ctx, o.gives, true));
 }
 
