@@ -27,6 +27,20 @@ export function setHotspotGhost(show: boolean) {
   ghost.visible = show;
 }
 
+/**
+ * 「看不出來」的暗格在放大鏡裡的亮框：平常不畫，只有畫放大鏡的鏡片時打開（player/magnifier.ts），
+ * 拿放大鏡仔細找就看得出那裡有一塊；打開後就不再顯示。顏色亮一點（超過 1），調整亮度後還是發光的金色
+ */
+const lensGlow = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, visible: false });
+lensGlow.color.setRGB(1.6, 0.85, 0.12);
+const lensFill = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.18, depthWrite: false, visible: false });
+lensFill.color.setRGB(1.6, 0.85, 0.12);
+const HINT = 'hotspotLensHint';
+
+export function setHotspotLensHint(show: boolean) {
+  lensGlow.visible = lensFill.visible = show;
+}
+
 export function buildHotspot(def: ObjectDef): THREE.Group {
   const s = Number(def.props?.size) || DEFAULT_HOTSPOT_SIZE;
   const look = def.props?.look ?? 'panel';
@@ -59,6 +73,21 @@ export function buildHotspot(def: ObjectDef): THREE.Group {
   plate.position.set(s / 2, 0, 0.004);
   plate.castShadow = look !== 'hidden';
   pivot.add(plate);
+  if (look === 'hidden') {
+    // 放大鏡裡才看得到的亮框（四條邊）和淡淡的底色
+    const hint = new THREE.Group();
+    hint.name = HINT;
+    const t = s * 0.07;
+    for (const [w, h, x, y] of [[s, t, 0, (s - t) / 2], [s, t, 0, -(s - t) / 2], [t, s, (s - t) / 2, 0], [t, s, -(s - t) / 2, 0]]) {
+      const edge = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lensGlow);
+      edge.position.set(x, y, 0.0015);
+      hint.add(edge);
+    }
+    const fill = new THREE.Mesh(new THREE.PlaneGeometry(s, s), lensFill);
+    fill.position.z = 0.001;
+    hint.add(fill);
+    g.add(hint);
+  }
   if (look === 'panel') {
     // 四周的縫 + 一個小把手
     const t = 0.004;
@@ -88,9 +117,11 @@ export function animateHotspot(node: THREE.Object3D, open: boolean): boolean {
     if (Math.abs(lid.position.z - z) > 1e-5) { lid.position.z = z; changed = true; }
     return changed;
   }
-  // 看不出來的暗格：打開後木板變成真的木頭
+  // 看不出來的暗格：打開後木板變成真的木頭，放大鏡的亮框也不用了
   const plate = lid.children[0] as THREE.Mesh;
   if (open && plate.material === ghost) { plate.material = wood; plate.castShadow = true; changed = true; }
+  const hint = node.getObjectByName(HINT);
+  if (hint && hint.visible === open) { hint.visible = !open; changed = true; }
   const d = (open ? LID_OPEN : 0) - lid.rotation.y;
   if (Math.abs(d) < 1e-4) return changed;
   lid.rotation.y += d * 0.15;

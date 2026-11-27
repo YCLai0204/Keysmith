@@ -37,8 +37,12 @@ interface LoadedScene {
   spot?: THREE.SpotLight;
 }
 
-/** 手電筒打開時房間變多暗、光圈多大（公尺；3D 檢視裡物件比較近，光圈小一點） */
-const FLASHLIGHT_DIM = 0.25;
+/**
+ * 手電筒的亮度、光圈多大（公尺；3D 檢視裡物件比較近，光圈小一點）。
+ * 有燈的房間打開手電筒時房間不變暗（使用者要求：原本亮的房間照樣亮，手電筒只是多一圈光、照出隱藏的字）；
+ * 亮度和停電的房間一樣，太亮的話照到的地方會一片白
+ */
+const FLASHLIGHT_POWER = 15;
 const REVEAL_RADIUS = { room: 0.4, inspect: 0.16 };
 /**
  * 光圈邊緣淡出的比例：和隱藏的字一樣，半徑 55% 以內全亮、到半徑處完全暗
@@ -158,7 +162,9 @@ export class Player {
       onBack: () => this.exitInspect(),
     }, LOW);
     this.inventory = new InventoryBar(id => this.selectItem(id), id => partEmblem(this.engine.project, id), () => this.scheduleSave(),
-      (a, b) => this.engine.canCombine(a, b));
+      (a, b) => this.engine.canCombine(a, b),
+      { over: (x, y) => this.canDropAt() && !!this.pickAt(x, y, false), use: (id, x, y) => this.useDropped(id, x, y) },
+      (a, b) => this.combineDropped(a, b));
     this.notes = new NoteBook(() => { this.inventory.relayout(); this.scheduleSave(); }, () => this.inventory.toggleNotes(false));
     this.inventory.attachNotes(this.notes.button, this.notes.panel);
 
@@ -282,6 +288,8 @@ export class Player {
       else { view.scene.add(node); roots.push(node); }
     }
     room.setWindows(def.objects.filter(o => o.kind === 'window' && !o.parent).map(o => ({ x: o.position[0], y: o.position[1] })));
+    // 已經收進「紙條」的紙條（接著玩的時候）：房間裡沒有了
+    for (const o of def.objects) if (o.kind === 'note' && this.notes.has(o.id)) nodes.get(o.id)!.visible = false;
     this.settle(roots);
     // 光源一開始就放好（亮度 0），打開手電筒時才不會因為多了一盞燈讓畫面卡一下
     let spot: THREE.SpotLight | undefined;
@@ -383,9 +391,7 @@ export class Player {
   }
 
   private updateExposure() {
-    // 停電的房間本來就很暗，打開手電筒不用再調暗
-    const dim = this.flashlightOn && !this.inspected && !this.active?.def.dark ? FLASHLIGHT_DIM : 1;
-    this.renderer.toneMappingExposure = this.baseExposure * this.brightness * dim;
+    this.renderer.toneMappingExposure = this.baseExposure * this.brightness;
   }
 
   // ---------- 手電筒 ----------
@@ -422,9 +428,7 @@ export class Player {
   /** 開關手電筒、換房間、進出 3D 檢視時更新燈光與房間亮度 */
   private refreshFlashlight() {
     const on = this.flashlightOn;
-    // 停電的房間沒有調暗畫面，手電筒也不用那麼亮（不然照到的地方會一片白）
-    const power = this.active?.def.dark ? 60 * FLASHLIGHT_DIM : 60;
-    for (const s of this.scenes.values()) if (s.spot) s.spot.intensity = on && s === this.active && !this.inspected ? power : 0;
+    for (const s of this.scenes.values()) if (s.spot) s.spot.intensity = on && s === this.active && !this.inspected ? FLASHLIGHT_POWER : 0;
     REVEAL.radius.value = this.inspected ? REVEAL_RADIUS.inspect : REVEAL_RADIUS.room;
     this.updateExposure();
     if (on) this.aimFlashlight();
@@ -658,6 +662,20 @@ export class Player {
       else if (e.key === 'ArrowRight') this.turn('right');
     });
 
+    // 滑鼠右鍵：把拿著的東西放回背包（關掉手電筒、收起放大鏡、放下鑰匙）；不跳出瀏覽器的選單。
+    // 按著右鍵拖曳（3D 檢視裡移動）不算
+    // 手機長按也會送出「右鍵選單」：只算真的滑鼠右鍵（手機上按住手電筒照東西時不會被關掉）
+    let right: { x: number; y: number } | null = null;
+    addEventListener('pointerdown', e => { right = e.button === 2 && e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null; }, true);
+    addEventListener('contextmenu', e => {
+      if (!this.active || (e.target as HTMLElement).closest?.('input, textarea')) return;
+      e.preventDefault();
+      const r = right;
+      right = null;
+      if (!r || Math.hypot(e.clientX - r.x, e.clientY - r.y) > TAP_TOLERANCE.mouse) return;
+      if (this.selectedItem) this.selectItem(null);
+    });
+
     addEventListener('resize', () => {
       for (const s of this.scenes.values()) s.view.setAspect(aspect());
       this.inspectView.setAspect(aspect());
@@ -698,6 +716,35 @@ export class Player {
       return id;
     }
     return null;
+  }
+
+  /** 現在可以把道具拖進房間裡用嗎（看密碼、提示、紙條、換房間時不行） */
+  private canDropAt(): boolean {
+    return !!this.active && !this.transitioning && !this.lockDialog.isOpen && !this.hintDialog.isOpen && !isPaperOpen();
+  }
+
+  /** 把道具從道具欄拖到房間裡的東西上放下：和「選了道具再點那個東西」一樣，用在那個東西上 */
+  private useDropped(item: string, x: number, y: number): boolean {
+    if (!this.canDropAt()) return false;
+    const target = this.pickAt(x, y, matchMedia('(pointer: coarse)').matches);
+    if (!target) return false;
+    tapRing(x, y);
+    if (this.selectedItem) this.selectItem(null);
+    if (!this.engine.trigger({ event: 'item.used', item, target })) { toast('好像沒有作用…'); this.shakeObject(target); }
+    return true;
+  }
+
+  /** 把一個道具拖到另一個組得起來的道具上放下：組合 */
+  private combineDropped(a: string, b: string) {
+    const wasOn = this.toolOn;
+    this.selectedItem = null;
+    if (!this.engine.combine(a, b)) return;
+    if (wasOn) sound.switch();
+    sound.unlock();
+    this.renderInventory();
+    this.refreshHint();
+    this.refreshFlashlight();
+    this.refreshMagnifier();
   }
 
   private onObjectClicked(id: string) {
@@ -749,6 +796,16 @@ export class Player {
     }
   }
 
+  /**
+   * 讀過的紙條收進「紙條」後，房間裡（和 3D 檢視裡）的那張就拿走了（使用者要求）。
+   * 只是畫面上看不到、點不到，遊戲進度不變（紙條不影響謎題，可通關檢查也不用管它）
+   */
+  private hideNote(id: string) {
+    for (const s of this.scenes.values()) { const n = s.nodes.get(id); if (n) n.visible = false; }
+    this.inspected?.node.traverse(n => { if (n.userData.objectId === id) n.visible = false; });
+    this.needsRender = this.needsShadow = true;
+  }
+
   private onGameEvent(e: GameEvent) {
     switch (e.type) {
       case 'message':
@@ -756,6 +813,7 @@ export class Player {
           const id = this.reading.id;
           this.notes.collect(id, this.engine.object(id)?.name ?? '紙條', e.text);
           this.notes.read(id);
+          this.hideNote(id);
         }
         else toast(e.text);
         break;
@@ -830,11 +888,11 @@ export class Player {
     const item = this.selectedItem && this.engine.item(this.selectedItem);
     // 手機畫面窄，提示短一點
     const touch = matchMedia('(pointer: coarse)').matches;
-    if (item && item.icon === 'flashlight') this.panel.setHint(touch ? '🔦 手指按住拖曳照照看｜再點一次手電筒關掉' : '🔦 手電筒打開了：移動滑鼠照照看，有些字只有照到才看得到｜再點一次背包裡的手電筒關掉');
-    else if (item && item.icon === 'magnifier') this.panel.setHint(touch ? '🔍 手指按住拖曳，鏡片在手指上面｜再點一次收起來' : '🔍 拿著放大鏡：移動滑鼠看看，很小的字要用放大鏡才看得清楚｜再點一次背包裡的放大鏡收起來');
+    if (item && item.icon === 'flashlight') this.panel.setHint(touch ? '🔦 手指按住拖曳照照看｜再點一次手電筒關掉' : '🔦 手電筒打開了：移動滑鼠照照看，有些字只有照到才看得到｜按右鍵關掉');
+    else if (item && item.icon === 'magnifier') this.panel.setHint(touch ? '🔍 手指按住拖曳，鏡片在手指上面｜再點一次收起來' : '🔍 拿著放大鏡：移動滑鼠看看，很小的字要用放大鏡才看得清楚｜按右鍵收起來');
     else if (item) {
       const canCombine = this.inventory.combinable().size > 0;
-      this.panel.setHint(`已選取「${item.name}」— 點擊要使用的物件${canCombine ? '，或點亮起來的道具把兩個組合起來' : ''}`);
+      this.panel.setHint(`已選取「${item.name}」— 點擊要使用的物件${canCombine ? '，或點亮起來的道具把兩個組合起來' : ''}${touch ? '' : '｜按右鍵放回去'}`);
     }
     else if (this.inspected) this.panel.setHint(matchMedia('(pointer: coarse)').matches ? '拖曳旋轉、兩指縮放｜點一下互動' : '拖曳旋轉、滾輪縮放｜點擊物件互動');
     else {

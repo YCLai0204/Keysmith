@@ -425,6 +425,8 @@ button { font-family: inherit; }
 /* 拖曳中：圖示跟著手指 / 滑鼠，放得下的地方亮起來，原本的位置變淡 */
 .inv-drag { position: fixed; z-index: 8; width: 56px; height: 56px; pointer-events: none; transform: translate(-50%, -50%) scale(1.15); filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .6)) drop-shadow(0 0 8px rgba(255, 226, 160, .7)); }
 .inv-drag svg { width: 100%; height: 100%; }
+/* 拖到可以用的東西上（房間裡的箱子、門，或組得起來的道具）：亮青綠色的光，和「組得起來」的道具一樣 */
+.inv-drag.can-use { filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .6)) drop-shadow(0 0 10px rgba(120, 235, 190, .95)); transform: translate(-50%, -50%) scale(1.3); }
 /* 選了一個道具時，可以和它組合的道具：亮一圈青綠色的光（和選取的金色分得出來），剛選時跳一下；
    光是固定的、不一直閃（一直動的動畫會讓畫面不停更新） */
 #inventory .slot.combinable, .bag-slot.combinable, .bag-btn.combinable {

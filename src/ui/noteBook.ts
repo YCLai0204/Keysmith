@@ -74,6 +74,11 @@ export class NoteBook {
     return this.notes.length;
   }
 
+  /** 這張紙條已經收進來了（房間裡的那張就不見了） */
+  has(id: string): boolean {
+    return this.notes.some(n => n.id === id);
+  }
+
   /** 讀了一張紙條：第一次讀就收進包包（回傳 true） */
   collect(id: string, name: string, text: string): boolean {
     const old = this.notes.find(n => n.id === id);

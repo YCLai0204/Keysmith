@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LOW } from '../config';
 import { TINY, TINY_BLUR } from '../objects/clue';
+import { setHotspotLensHint } from '../objects/hotspot';
 
 /** 放大幾倍 */
 export const MAGNIFY = 4;
@@ -12,7 +13,8 @@ export const lensRadius = () => Math.round(Math.max(70, Math.min(130, Math.min(i
  * 放大鏡：在畫面上的一個圓裡，把底下的東西放大 MAGNIFY 倍。
  * 做法：同一個房間用「只看那一小塊」的鏡頭再畫一次到一張小圖上（鏡片有多大就畫多大，不是整個畫面），
  * 再把小圖用圓形貼回畫面上；黃銅框和握把是蓋在上面的 HTML。
- * 很小的字（線索文字的「很小，要用放大鏡看」）平常畫成模糊的一團，畫鏡片裡面時才是清楚的（objects/clue.ts 的 TINY）。
+ * 很小的字（線索文字的「很小，要用放大鏡看」）平常畫成模糊的一團，畫鏡片裡面時才是清楚的（objects/clue.ts 的 TINY）；
+ * 「看不出來」的暗格在鏡片裡有一圈亮框（objects/hotspot.ts 的 setHotspotLensHint）。
  * 只有畫面要重畫時才跟著畫（滑鼠移動時每秒最多 30 次），靜止時不多花顯示卡。
  */
 export class MagnifierLens {
@@ -61,11 +63,13 @@ export class MagnifierLens {
 
     const prev = renderer.getRenderTarget();
     TINY.blur.value = 0;                    // 鏡片裡很小的字是清楚的
+    setHotspotLensHint(true);               // 「看不出來」的暗格在鏡片裡有亮框
     renderer.setRenderTarget(this.target);
     renderer.clear();
     renderer.render(scene, this.camera);
     renderer.setRenderTarget(prev);
     TINY.blur.value = TINY_BLUR;
+    setHotspotLensHint(false);
 
     // 貼回畫面：圓形，中心在 (x, y)
     this.screenCamera.right = W;

@@ -50,13 +50,17 @@ export class InventoryBar {
 
   /**
    * onSelect：點了某個道具；emblemOf：零件組合後會變成什麼（畫在拼圖中間的圓窗裡，見 core/items.ts 的 partEmblem）；
-   * onLayout：玩家拖曳換了位置（存進度用）；canCombine：這兩個道具現在組合得起來嗎（選了道具時，組得起來的跳一下、亮起來）
+   * onLayout：玩家拖曳換了位置（存進度用）；canCombine：這兩個道具現在組合得起來嗎（選了道具時，組得起來的跳一下、亮起來）；
+   * world：把道具拖出道具欄、放在房間裡的東西上 = 用在那個東西上（over：拖到那裡時有沒有東西可以用，拖曳的圖示會亮起來；
+   * use：放下了，回傳 false 表示那裡沒有東西）；onCombine：拖到組得起來的道具上放下 = 組合
    */
   constructor(
     private readonly onSelect: (itemId: string) => void,
     private readonly emblemOf: (itemId: string) => ItemDef['icon'] | undefined = () => undefined,
     private readonly onLayout: () => void = () => {},
     private readonly canCombine: (a: string, b: string) => boolean = () => false,
+    private readonly world: { over: (x: number, y: number) => boolean; use: (itemId: string, x: number, y: number) => boolean } = { over: () => false, use: () => false },
+    private readonly onCombine: (a: string, b: string) => void = () => {},
   ) {
     for (let i = 0; i < SLOTS; i++) {
       const slot = document.createElement('button');
@@ -226,6 +230,7 @@ export class InventoryBar {
       const item = this.items.get(id)!;
       const cell = document.createElement('button');
       cell.className = 'bag-slot';
+      cell.dataset.item = id;
       cell.innerHTML = this.icon(id);
       cell.title = `${item.name}：${item.description}`;
       cell.classList.toggle('selected', id === this.selected);
@@ -278,7 +283,11 @@ export class InventoryBar {
         }
         ghost.style.left = `${e.clientX}px`;
         ghost.style.top = `${e.clientY}px`;
-        highlight(this.dropElement(e.clientX, e.clientY));
+        const target = this.dropElement(e.clientX, e.clientY);
+        highlight(target);
+        // 拖到組得起來的道具上、或房間裡可以用的東西上：拖曳的圖示亮起青綠色的光
+        const other = target && this.itemAt(target);
+        ghost.classList.toggle('can-use', target ? !!other && other !== src.id && this.canCombine(src.id, other) : this.world.over(e.clientX, e.clientY));
       };
       const end = (e: PointerEvent) => {
         window.removeEventListener('pointermove', move);
@@ -290,7 +299,13 @@ export class InventoryBar {
         el.classList.remove('drag-source');
         this.dragged = true;
         setTimeout(() => { this.dragged = false; });
-        if (e.type === 'pointerup') this.drop(src, this.dropSpot(e.clientX, e.clientY));
+        if (e.type !== 'pointerup') return;
+        const target = this.dropElement(e.clientX, e.clientY);
+        const other = target && this.itemAt(target);
+        if (other && other !== src.id && this.canCombine(src.id, other)) this.onCombine(src.id, other);
+        else if (!target && this.overInventory(e.clientX, e.clientY)) return;
+        else if (!target) this.world.use(src.id, e.clientX, e.clientY);
+        else this.drop(src, this.dropSpot(e.clientX, e.clientY));
       };
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', end);
@@ -298,16 +313,27 @@ export class InventoryBar {
     });
   }
 
-  /** 滑鼠下面可以放東西的地方：某一格、包包按鈕或打開的包包 */
+  /** 滑鼠下面可以放東西的地方：某一格、包包裡的某個道具、包包按鈕或打開的包包 */
   private dropElement(x: number, y: number): HTMLElement | null {
     const at = document.elementFromPoint(x, y);
-    return (at?.closest('#inventory .slot, #inventory .bag-btn, #inventory .bag-panel.open:not(.notes-panel)') as HTMLElement | null) ?? null;
+    return (at?.closest('#inventory .slot, #inventory .bag-slot, #inventory .bag-btn, #inventory .bag-panel.open:not(.notes-panel)') as HTMLElement | null) ?? null;
+  }
+
+  /** 這個地方放著哪個道具（格子、包包裡的道具）；包包按鈕、空格子是 null */
+  private itemAt(el: HTMLElement): string | null {
+    if (el.dataset.item) return el.dataset.item;
+    return el.dataset.slot !== undefined ? this.layout.slots[Number(el.dataset.slot)] ?? null : null;
+  }
+
+  /** 放在道具欄、紙條按鈕這些介面上（不是房間）：放下了也不算用在房間裡的東西 */
+  private overInventory(x: number, y: number): boolean {
+    return !!document.elementFromPoint(x, y)?.closest('#inventory, .bag-panel, button');
   }
 
   private dropSpot(x: number, y: number): Spot | null {
     const el = this.dropElement(x, y);
     if (!el) return null;
-    return el.dataset.slot !== undefined ? Number(el.dataset.slot) : 'bag';
+    return el.dataset.slot !== undefined ? Number(el.dataset.slot) : 'bag';     // 包包裡的道具上 = 放回包包
   }
 
   /** 放下：放進某一格（原本在那裡的東西換到拖過來的地方），或放回包包 */
