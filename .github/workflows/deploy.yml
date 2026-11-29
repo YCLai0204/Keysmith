@@ -1,0 +1,56 @@
+# 把鑰匠工坊放到 GitHub Pages：每次 main 有新的 commit 推上 GitHub，就自動打包（npm run build）並更新網站。
+# 第一次用之前，要到 GitHub 倉庫的 Settings → Pages，把 Source 選成「GitHub Actions」。
+# 網址：https://yclai0204.github.io/Keysmith/
+name: 部署到 GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  # 也可以在 GitHub 的 Actions 分頁手動按「Run workflow」重新部署
+  workflow_dispatch:
+
+# 部署到 Pages 需要的權限
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同時只跑一個部署；新的推上來時，還沒跑完的舊部署讓它跑完（不中途取消，網站才不會壞一半）
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 打包
+    runs-on: ubuntu-latest
+    steps:
+      - name: 取得程式
+        uses: actions/checkout@v4
+      - name: 安裝 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: 安裝套件（照 package-lock.json）
+        run: npm ci
+      - name: 打包（型別檢查 + 產生網站和遊戲檔範本）
+        run: npm run build
+      - name: 準備 Pages
+        uses: actions/configure-pages@v5
+      - name: 上傳打包好的網站（dist 資料夾）
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    name: 部署
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 發佈到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
