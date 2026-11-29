@@ -52,6 +52,15 @@
       <label>聲音</label>
       <div class="seg"><button data-sound="on">🔊 開</button><button data-sound="off">🔇 關</button></div>
     </div>
+    <!-- 背景聲（雨、風、壁爐、時鐘）和音效（撿東西、開箱…）分開調；100% 是預設的大小 -->
+    <div class="field">
+      <label>背景聲 <span id="ambienceVolVal">100%</span></label>
+      <input id="ambienceVol" type="range" min="0" max="100" step="5" value="100" aria-label="背景聲音量">
+    </div>
+    <div class="field">
+      <label>音效 <span id="effectsVolVal">100%</span></label>
+      <input id="effectsVol" type="range" min="0" max="100" step="5" value="100" aria-label="音效音量">
+    </div>
     <div class="field">
       <label>畫質</label>
       <div class="seg"><button data-q="low">低畫質</button><button data-q="high">原畫質</button></div>

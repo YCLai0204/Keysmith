@@ -51,6 +51,16 @@ export class Panel {
     });
     showSound();
 
+    // 背景聲、音效的音量拉桿（記在瀏覽器裡）；調音效時「喀」一聲讓玩家聽到多大聲
+    for (const kind of ['ambience', 'effects'] as const) {
+      const input = $<HTMLInputElement>(`${kind}Vol`), label = $(`${kind}VolVal`);
+      const show = () => { label.textContent = `${input.value}%`; };
+      input.value = String(Math.round(sound.volume(kind) * 100));
+      show();
+      input.oninput = () => { sound.setVolume(kind, Number(input.value) / 100); show(); };
+      if (kind === 'effects') input.onchange = () => { if (!sound.muted) sound.tick(); };
+    }
+
     const bright = $<HTMLInputElement>('bright'), brightVal = $('brightVal');
     bright.oninput = () => {
       const v = Number(bright.value);
