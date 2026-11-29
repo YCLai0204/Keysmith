@@ -25,9 +25,13 @@ export function tapRing(x: number, y: number) {
  * 手寫紙條拿起來看：放大的便條紙，點一下或按 Esc 放回去。
  * pin = 這張紙條收在「紙條」裡：下面多一個「貼在畫面上 / 從畫面上拿下來」的按鈕
  */
-export function showPaper(text: string, pin?: { pinned: boolean; onToggle: () => void }) {
+export function showPaper(text: string, pin?: { pinned: boolean; onToggle: () => void }, photo?: string) {
   const el = $('paperView');
   el.querySelector('p')!.textContent = text;
+  const img = el.querySelector<HTMLImageElement>('.paper-photo')!;
+  img.hidden = !photo;
+  if (photo) img.src = photo; else img.removeAttribute('src');
+  el.classList.toggle('photo', !!photo);
   const btn = el.querySelector<HTMLButtonElement>('.paper-pin')!;
   btn.hidden = !pin;
   btn.textContent = pin?.pinned ? '從畫面上拿下來' : '📌 貼在畫面上';
@@ -45,6 +49,11 @@ export function showPaper(text: string, pin?: { pinned: boolean; onToggle: () =>
   };
   addEventListener('keydown', onKey);
   el.classList.add('show');
+}
+
+/** 放大看畫框裡的照片（和紙條同一個視窗，所以遊戲裡「有紙條打開時不能點別的」的判斷照樣有效） */
+export function showPhoto(image: string, caption: string) {
+  showPaper(caption, undefined, image);
 }
 
 export const isPaperOpen = () => $('paperView').classList.contains('show');
@@ -85,11 +94,17 @@ export function formatDuration(ms: number): string {
   return h ? `${h} 小時 ${m} 分 ${s} 秒` : m ? `${m} 分 ${s} 秒` : `${s} 秒`;
 }
 
+/** 通關畫面的兩個按鈕：繼續逛逛（關掉通關畫面、留在遊戲裡）、再玩一次 */
+export interface EndingActions {
+  onContinue: () => void;
+  onReplay: () => void;
+}
+
 /**
  * 通關畫面：第一行當標題，其餘當內文，並灑下彩帶；
  * hintsUsed = 用了幾個提示（謎題沒有寫提示就不顯示），elapsed = 玩了多久（毫秒）
  */
-export function showEnding(text: string, hintsUsed?: number, elapsed?: number) {
+export function showEnding(text: string, hintsUsed: number | undefined, elapsed: number | undefined, actions: EndingActions) {
   const el = $('ending');
   const [title, ...body] = text.split('\n');
   el.querySelector('h2')!.textContent = title;
@@ -100,7 +115,11 @@ export function showEnding(text: string, hintsUsed?: number, elapsed?: number) {
   const time = el.querySelector<HTMLElement>('.ending-time')!;
   time.hidden = elapsed === undefined;
   time.textContent = elapsed === undefined ? '' : `⏱ 花了 ${formatDuration(elapsed)}`;
-  el.querySelector('button')!.onclick = () => location.reload();
+  el.querySelector<HTMLButtonElement>('.ending-replay')!.onclick = actions.onReplay;
+  el.querySelector<HTMLButtonElement>('.ending-continue')!.onclick = () => {
+    el.classList.remove('show');
+    actions.onContinue();
+  };
 
   const confetti = el.querySelector('.confetti')!;
   confetti.replaceChildren(...Array.from({ length: 80 }, () => {

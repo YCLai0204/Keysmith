@@ -9,7 +9,7 @@ import { InspectView } from '../inspect3d/inspectView';
 import { setClockHands } from '../objects/clockHands';
 import { animateButtonPress, pressButton } from '../objects/button';
 import { REVEAL, TINY, TINY_BLUR } from '../objects/clue';
-import { attachTarget, buildObject, findObjectId, isVisible, passesClicks, syncObjects } from '../objects/registry';
+import { attachTarget, buildObject, findObjectId, isPhoto, isVisible, passesClicks, syncObjects } from '../objects/registry';
 import { applyMetalEnvironment, createMetalEnvironment, setMetalReflection } from '../scene/environment';
 import { onImageLoaded } from '../scene/imageTexture';
 import { DARK, applyTime } from '../scene/lighting';
@@ -20,7 +20,7 @@ import { HintDialog } from '../ui/hintDialog';
 import { InventoryBar } from '../ui/inventoryBar';
 import { NoteBook } from '../ui/noteBook';
 import { LockDialog } from '../ui/lockDialog';
-import { fadeTransition, formatDuration, isPaperOpen, showEnding, showRotateHint, tapRing, toast } from '../ui/overlays';
+import { fadeTransition, formatDuration, isPaperOpen, showEnding, showPhoto, showRotateHint, tapRing, toast } from '../ui/overlays';
 import { $ } from '../ui/dom';
 import { Panel } from '../ui/panel';
 import { resumeAudio, setAmbience, sound } from '../ui/sound';
@@ -775,7 +775,11 @@ export class Player {
     const handled = this.engine.trigger({ event: 'object.clicked', target: id });
     this.reading = null;
     if (handled) return;
-    if (!this.inspected && def.inspectable) this.enterInspect(id);
+    if (isPhoto(def)) {
+      // 畫框裡自己的照片：放大看
+      sound.paper();
+      showPhoto(def.props!.image!, def.name);
+    } else if (!this.inspected && def.inspectable) this.enterInspect(id);
     else if (def.lock && !this.engine.isSolved(id)) this.openLock(id);
     else if (isClockKind(def.kind) && def.requires == null && this.engine.stateOf(id) !== 'locked') {
       // 不能轉（或已經轉對了）的時鐘：放大看清楚指針
@@ -831,8 +835,18 @@ export class Player {
         // 謎題裡有寫提示才顯示用了幾個
         const hasHints = this.engine.project.scenes.some(s => s.hints?.some(t => t.trim()));
         const time = this.elapsed;
-        this.stopSaving();      // 通關了：下次打開從頭玩
-        showEnding(e.text, hasHints ? [...this.hintsShown.values()].reduce((a, b) => a + b, 0) : undefined, time);
+        // 通關後可以選「繼續逛逛」留在遊戲裡（例如回去找彩蛋），所以先照常存檔；按「再玩一次」才清掉存檔
+        this.saveNow();
+        showEnding(e.text, hasHints ? [...this.hintsShown.values()].reduce((a, b) => a + b, 0) : undefined, time, {
+          onContinue: () => {
+            setAmbience(this.active.def.ambience ?? null);
+            this.needsRender = true;
+          },
+          onReplay: () => {
+            this.stopSaving();      // 從頭玩：下次打開也是從頭開始
+            location.reload();
+          },
+        });
         setAmbience(null);
         sound.win();
         break;

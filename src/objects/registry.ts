@@ -138,8 +138,11 @@ const DECOR = new Set<ObjectKind>(['window', 'table', 'rug', 'clue', 'bookshelf'
   'schooldesk', 'schoolchair', 'screen', 'teatable', 'lantern', 'boombox', 'photoframe', 'magnifier', 'ukulele']);
 export const isDecor = (def: Pick<ObjectDef, 'kind' | 'requires' | 'lock' | 'gives'>) =>
   DECOR.has(def.kind) && def.requires == null && !def.lock && !(def.kind === 'magnifier' && def.gives);
-/** 試玩時點了會穿過去的擺飾（時鐘例外：點了可以放大看指針） */
-export const passesClicks = (def: Pick<ObjectDef, 'kind' | 'requires' | 'lock' | 'gives'>) => isDecor(def) && !isClockKind(def.kind);
+/** 畫框放了自己的照片：試玩時點了可以放大看照片 */
+export const isPhoto = (def: Pick<ObjectDef, 'kind' | 'props'>) => def.kind === 'painting' && !!def.props?.image;
+
+/** 試玩時點了會穿過去的擺飾（時鐘例外：點了可以放大看指針；放了照片的畫框也例外：點了放大看照片） */
+export const passesClicks = (def: Pick<ObjectDef, 'kind' | 'requires' | 'lock' | 'gives' | 'props'>) => isDecor(def) && !isClockKind(def.kind) && !isPhoto(def);
 
 /** 站在地上的家具：底下加一圈淡淡的接觸陰影，看起來是放在地上，不是浮著 */
 const STANDING = new Set<ObjectKind>(['chest', 'safe', 'cabinet', 'desk', 'bookshelf', 'table', 'plant', 'candle', 'stairs',

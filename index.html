@@ -97,7 +97,8 @@
 
   <!-- 手寫紙條拿起來看 -->
   <div id="paperView" class="dialog">
-    <div class="paper-card"><p></p><div class="paper-foot"><small>點一下放回去</small><button class="paper-pin" hidden></button></div></div>
+    <!-- 同一個視窗也用來放大看照片（畫框裡自己的照片）：加上 .photo，紙條變成拍立得的樣子 -->
+    <div class="paper-card"><img class="paper-photo" alt="" hidden><p></p><div class="paper-foot"><small>點一下放回去</small><button class="paper-pin" hidden></button></div></div>
   </div>
 
   <!-- 提示 -->
@@ -134,7 +135,11 @@
       <p></p>
       <small class="ending-time" hidden></small>
       <small class="ending-hints" hidden></small>
-      <button class="primary">再玩一次</button>
+      <div class="ending-actions">
+        <!-- 通關後可以留在遊戲裡繼續逛（例如回去找彩蛋），不一定要從頭再玩 -->
+        <button class="ending-continue">繼續逛逛</button>
+        <button class="primary ending-replay">再玩一次</button>
+      </div>
     </div>
   </div>
   </div>

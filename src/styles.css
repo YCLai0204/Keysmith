@@ -698,6 +698,13 @@ button { font-family: inherit; }
   border-color: transparent transparent #c9a63a transparent;
 }
 #paperView.show .paper-card { transform: rotate(-2deg); }
+/* 放大看照片：白色的拍立得相紙，照片下面用手寫字寫名稱 */
+#paperView.photo .paper-card { width: min(760px, 100%); padding: 16px 16px 12px; background: #fbf8f1; }
+#paperView.photo.show .paper-card { transform: rotate(-1deg); }
+#paperView.photo .paper-card::after { display: none; }
+#paperView.photo .paper-card p { margin: 0 0 4px; font: 26px/1.5 var(--font-hand); text-align: center; }
+.paper-photo { display: block; width: 100%; height: auto; max-height: calc(100vh - 170px); object-fit: contain; margin-bottom: 10px; border-radius: 2px; background: #222; }
+.paper-photo[hidden] { display: none; }
 /* 黃色的紙上，捲動條改成深咖啡色才看得到 */
 .paper-card::-webkit-scrollbar-thumb { background-color: rgba(110, 76, 36, .35); }
 .paper-card::-webkit-scrollbar-thumb:hover { background-color: rgba(110, 76, 36, .6); }
@@ -821,6 +828,8 @@ button { font-family: inherit; }
   transition: transform .5s cubic-bezier(.3, 1.5, .5, 1);
 }
 #ending.show .ending-card { transform: none; }
+/* 通關的信很長、螢幕又矮（例如 1366 × 768 的筆電）時，卡片可以捲動，按鈕不會跑出畫面 */
+.ending-card { max-height: calc(100vh - 56px); overflow-y: auto; }
 .seal {
   position: absolute;
   top: -26px;
@@ -841,6 +850,18 @@ button { font-family: inherit; }
 .ending-card p { margin: 0 0 24px; font: 500 17px/1.8 var(--font-serif); white-space: pre-line; }
 .ending-hints, .ending-time { display: block; margin: -12px 0 20px; color: #7a6040; font-size: 13px; }
 .ending-time + .ending-hints:not([hidden]) { margin-top: -16px; }
+.ending-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+/* 「繼續逛逛」在淺色的通關卡片上：深咖啡色的框線按鈕，比「再玩一次」低調 */
+.ending-continue {
+  padding: 10px 22px;
+  border: 1.5px solid #8a6a44;
+  border-radius: 999px;
+  background: transparent;
+  color: #5a3f22;
+  font: 600 15px var(--font-serif);
+  cursor: pointer;
+}
+.ending-continue:hover { background: rgba(138, 106, 68, .12); }
 
 /* ---------- 遊戲裡的詢問（接著玩 / 重新開始）：載入畫面還在時也要看得到 ---------- */
 #askDialog { z-index: 25; }
